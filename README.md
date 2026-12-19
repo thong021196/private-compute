@@ -1,0 +1,120 @@
+# Private Compute
+
+**Self-hosted computers for people and AI agents.**
+
+[Tiếng Việt](README.vi.md)
+
+A business connects its own servers (Windows Server with Hyper-V, or Linux with Proxmox VE). Private Compute turns
+them into one private computer per employee and one per AI agent. Everyone opens their computer from any browser.
+Machines and data stay on the company's hardware, and a full audit log records who did what.
+
+![Admin overview](docs/screenshots/overview-en.png)
+
+## What it does
+
+| For | What they get |
+| --- | --- |
+| **Owners and admins** (`/app`) | Connect a server with one command. Create machines for one person, a group, a shared desk or an AI agent, with live capacity checks and job progress. Invite people and offboard them (machines, AI agents and sessions handled in one wizard, with Undo). Manage templates, backups and restores (a single file or a whole machine), policies, SSO/SCIM, billing and spend caps. Search everything with ⌘K. |
+| **Support staff** | See machine status, restart machines, and view an employee's screen **only after that employee accepts**. |
+| **Employees** (`/me`) | Open their own computers in the browser or as an installable app. Add their office PC. Attach an AI agent to their own machine to work 24/7, then watch, pause, take over or stop it. |
+| **AI agents** (MCP) | Work on their own machine through an MCP endpoint, limited to the scopes a human granted. Every tool call is checked and logged. |
+| **Platform operator** (`/ops`) | Fleet health, SLOs, staged host-agent rollout and the list of organisations. No access to customer screens or files. |
+
+There are no approval queues. The only consent step is an employee accepting a screen-view request on their own
+machine. Sign-in always uses two steps: a passkey, an authenticator app or SSO, plus recovery codes.
+
+The interface is fully bilingual (English and Vietnamese) and follows the Vercel/Geist design language: monochrome,
+colour only for status, one primary action per screen and object pages with properties and links. It works at
+390 px wide and from the keyboard alone.
+
+## Architecture
+
+```
+ Browser / installable app ──HTTPS──▶  web (Next.js 16: UI + REST /api/v1)  ──┐
+                                                                           ├──▶ PostgreSQL 16
+ AI agent ──MCP (Streamable HTTP)──▶  gateway (Fastify 5)  ──────────────────┘
+ Desktop tunnel ──WebSocket──▶        gateway ──▶ guacd ──RDP/VNC──▶ machine
+                                        ▲
+ pc-host agent on each server ──WebSocket (outbound only)──┘
+     drivers: Hyper-V (PowerShell) · Proxmox VE (REST API) · mock
+```
+
+| Workspace | Role |
+| --- | --- |
+| `packages/core` | Domain services, Drizzle schema and migrations, tenancy, RBAC, audit, jobs, SSO/SCIM, billing |
+| `packages/protocol` | Zod schemas for the host-agent protocol and MCP tools |
+| `packages/i18n` | English and Vietnamese message catalogues (parity-tested) |
+| `apps/web` | Next.js App Router UI, REST API, production cluster server (`server.mjs`) |
+| `apps/gateway` | Host-agent WebSocket hub, MCP endpoint, desktop tunnel, job dispatch, maintenance, installers |
+| `apps/host-agent` | `pc-host` CLI and service that runs on each hypervisor server |
+| `tests/load`, `tests/e2e` | Scale dataset and load tests; end-to-end suite in real Chrome |
+| `deploy/` | Dockerfiles, Docker Compose stack and host-agent installers |
+
+More detail: [docs/architecture.md](docs/architecture.md) and [docs/security.md](docs/security.md).
+
+## Run it locally
+
+Requirements: Node.js 22+, PostgreSQL 16 binaries (for `scripts/db.sh`) or any PostgreSQL 16 server, and Google
+Chrome for the end-to-end tests.
+
+```sh
+npm ci
+npm run db:start                     # PostgreSQL 16 on 127.0.0.1:54329 (data in .pgdata)
+npm run db:migrate
+npm run seed:demo -w @pc/core        # demo company "Minh An" + a platform operator
+npm run build
+npm run dev -w @pc/gateway &         # gateway on :4000
+npm run dev -w @pc/web               # web on http://localhost:3000
+```
+
+Sign in as `minh@minhan.vn` (owner). Other demo accounts: `hoang@` (admin), `khoa@` (support), `lan@`, `thu@`,
+`nam@`, `ha@` (members), all `@minhan.vn`, and `ops@privatecompute.example` (operator). Outside production the
+email code is stored in the outbox:
+
+```sh
+psql postgres://pc@127.0.0.1:54329/pc -Atc "select meta->>'code' from outbox order by created_at desc limit 1"
+```
+
+The second step uses the demo TOTP secret `PCDEMOMINHANTOTPSECRETKEYABCDEFG`: add it to any authenticator app.
+
+To try a server without real hardware, run the host agent with the mock hypervisor. In the app, choose
+**Connect a server** to get a registration code, then:
+
+```sh
+npm run dev -w @pc/host-agent -- register --server http://localhost:4000 --code PCR-XXXX-XXXX-XXXX \
+  --platform mock --config /tmp/pc-host.json --data-dir /tmp/pc-host-data
+npm run dev -w @pc/host-agent -- run --config /tmp/pc-host.json
+```
+
+## Deploy
+
+See [deploy/README.md](deploy/README.md): Docker Compose (PostgreSQL, migrations, web, gateway, guacd, MinIO), TLS
+reverse proxy, environment variables (`.env.example`), and the host-agent installers for Linux/Proxmox
+(`install-host-agent.sh`) and Windows Server/Hyper-V (`install-host-agent.ps1`).
+
+Passkeys need the app to be served from a host name (or `localhost`). Browsers reject an IP address as the WebAuthn
+relying-party ID; authenticator apps and SSO still work there.
+
+## Tests and scale
+
+```sh
+bash scripts/ci.sh                   # typecheck, lint, unit + integration tests, build
+bash scripts/ci.sh --e2e             # + every page and flow in real Chrome, EN and VI, desktop and phone width
+bash scripts/ci.sh --scale           # + 3,000 orgs / 10,000 users load test and 4,200-host gateway test
+```
+
+- What is tested, and what runs against emulators instead of real hardware: [docs/testing.md](docs/testing.md)
+- Load model, method and numbers: [docs/scale-report.md](docs/scale-report.md)
+
+## Known limits
+
+- Hyper-V, Proxmox VE and guacd are tested against protocol-faithful emulators and fixtures, not real hypervisors
+  (see [docs/testing.md](docs/testing.md)). Run the host agent on a real server before going live.
+- SSO is OpenID Connect (Google, Microsoft Entra ID, any OIDC provider). SAML and a "require SSO" switch are not built.
+- Prices are placeholders (`[PRICE]`). Spend-cap estimates need the price variables in `.env`.
+- Several gateways need host affinity (each host agent stays on one gateway). MCP sessions are stateless.
+- Single-file restore on Proxmox needs a Proxmox Backup Server storage.
+
+## License
+
+Proprietary. All rights reserved.

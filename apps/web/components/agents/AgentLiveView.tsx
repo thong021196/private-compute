@@ -1,9 +1,9 @@
 'use client';
 
 import type { AgentDto } from '@pc/core';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import Link from '@/components/ui/Link';
 import { post } from '@/lib/client-api';
 import { Icon } from '../Icon';
 import { useT } from '../i18n/I18nProvider';

@@ -1,10 +1,10 @@
 import { hosts } from '@pc/core';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { Suspense } from 'react';
 import { ConnectHostLauncher } from '@/components/hosts/HostsClient';
 import { I18nProvider } from '@/components/i18n/I18nProvider';
 import { Header } from '@/components/shell/Header';
+import Link from '@/components/ui/Link';
 import { Pager } from '@/components/ui/ListControls';
 import { Meter, Status } from '@/components/ui/Status';
 import { loadAdminShell } from '@/lib/data';

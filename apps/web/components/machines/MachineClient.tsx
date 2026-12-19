@@ -1,9 +1,9 @@
 'use client';
 
 import type { ViewRequestDto } from '@pc/core';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
+import Link from '@/components/ui/Link';
 import { del, get, patch, post, put } from '@/lib/client-api';
 import { SIZES, type SizeKey } from '@/lib/machine-ui';
 import { Icon } from '../Icon';

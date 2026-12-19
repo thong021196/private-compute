@@ -1,11 +1,11 @@
 import { machines } from '@pc/core';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { AutoFailover, Destinations, EnableOffsite, Schedule } from '@/components/backups/BackupsClient';
 import { Icon } from '@/components/Icon';
 import { I18nProvider } from '@/components/i18n/I18nProvider';
 import { BackupNowButton } from '@/components/machines/MachineClient';
 import { Header } from '@/components/shell/Header';
+import Link from '@/components/ui/Link';
 import { Status } from '@/components/ui/Status';
 import { loadAdminShell } from '@/lib/data';
 import { clientMessages, resolveLocale, serverFmt, serverT } from '@/lib/i18n';

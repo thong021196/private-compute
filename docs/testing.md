@@ -1,0 +1,127 @@
+# Testing
+
+[Tóm tắt tiếng Việt](#tóm-tắt-tiếng-việt) · Last full run: 19 December 2026, on the final build.
+
+## How to run
+
+```sh
+npm run db:start                 # PostgreSQL 16 on 127.0.0.1:54329 (tests create throw-away databases)
+bash scripts/ci.sh               # typecheck · biome lint · unit + integration tests · build
+bash scripts/ci.sh --e2e         # + end-to-end suite in real Chrome (tests/e2e/run.sh)
+bash scripts/ci.sh --scale       # + scale dataset, load tests and gateway WebSocket test
+```
+
+## Results
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Types (strict TypeScript, every workspace) | `npm run typecheck` | **pass** |
+| Lint and format (Biome, 341 files) | `npx biome check .` | **pass** |
+| Unit and integration tests | `npm test` | **475 tests in 45 files, all pass** |
+| Production build (web, gateway, host agent) | `npm run build` | **pass** |
+| End-to-end: every page, EN and VI, 1440 px and 390 px | `tests/e2e/run.sh` | **160 / 160 page loads OK** |
+| End-to-end: interactive flows, EN and VI | `tests/e2e/run.sh` | **24 / 24 flows pass in each language** |
+| Lighthouse (mobile preset), landing page EN / VI | Lighthouse 13.9.1 | performance 96 / 95 · accessibility 100 · best practices 100 · SEO 100 |
+| Lighthouse (mobile preset), signed-in admin overview EN / VI | Lighthouse 13.9.1 | performance 96–97 / 96 · accessibility 100 · best practices 100 (SEO 63 by design: `noindex`) |
+| Load: 10,000 users / 3,000 orgs at peak | `tests/load/open.ts` | **pass** (p95 44 ms, p99 96 ms, 0 errors) — see [scale-report.md](scale-report.md) |
+| Gateway: 4,200 host agents | `npm run scale -w @pc/gateway` | **pass** (0 disconnects, lag ≤ 2.6 s, 214 MB) |
+
+The first Lighthouse run of the English overview after a server restart scored 88 for performance (cold caches).
+Three repeat runs scored 96, 97 and 96.
+
+### Unit and integration tests by workspace
+
+Tests run against real PostgreSQL. `@pc/core/testing` clones a migrated template database for each test file.
+
+| Workspace | Files | Tests | What they cover |
+| --- | --- | --- | --- |
+| `packages/core` | 22 | 243 | Every service. Tenant isolation: ids from another org return NOT_FOUND, never FORBIDDEN. The RBAC matrix (SPEC §5). Audit is append-only, enforced by database triggers. Auth: email codes, TOTP replay protection, passkeys, recovery codes, rate limits, session rotation and lifetime, constant-time comparisons. Consent for screen viewing. AI agent scope checks (paths, URLs, tools). SSO (OIDC with PKCE, state, nonce and issuer/audience checks) and SCIM 2.0. Secret encryption and key rotation. Restores, billing and spend caps. Mail outbox delivery. Query performance guards. Demo seed. |
+| `apps/web` | 8 | 52 | The REST API through the real route handlers: cookie flow sign-up → MFA → org, CSRF origin check, input validation, error mapping, rate limits, passkey routes, and every route group (org and members, machines and hosts, agents, audit and ops, restore and billing) with happy paths plus auth, tenancy and RBAC failures. |
+| `apps/gateway` | 6 | 72 | Unit tests (config, desktop tokens). Integration against a fake core and against the real core with PostgreSQL: host registration and rate limits, heartbeats batched into one write, job dispatch by NOTIFY and fallback poll, provisioning end to end on the mock host, offboarding, restores, capacity changes, graceful shutdown and reconnect, MCP tools allowed inside scope and blocked outside it (traversal, sites, shell, paused or stopped agents, all audited), and desktop tokens refused when invalid, expired or replayed. The Linux installer end to end. |
+| `apps/host-agent` | 6 | 74 | The `pc-host` CLI, the agent's protocol loop and reconnects, the mock driver (sandbox and path-traversal defence), the Proxmox driver against a fake Proxmox VE API, the Hyper-V driver's generated PowerShell, and restores on all three. |
+| `packages/protocol` | 2 | 20 | Host-agent protocol and MCP tool schemas. |
+| `packages/i18n` | 1 | 14 | Same keys and placeholders in English and Vietnamese, no empty strings, balanced braces, every core error code translated, plural/select formatting, time zones, number and size formatting, Vietnamese search normalisation. |
+
+### End-to-end suite (`tests/e2e/run.sh`)
+
+The suite builds a clean stack:
+
+- a fresh database with the demo data;
+- the production builds of the gateway and the web app (the cluster server);
+- the real `pc-host` agent with the mock hypervisor;
+- Google Chrome driven by Playwright.
+
+**Pages** (`apps/web/scripts/smoke.mjs`): 40 pages per language are loaded at 1440 px and at 390 px, in Vietnamese
+and in English. Each load must return HTTP 200, show no error page, and show no untranslated message key. Uncaught
+script errors are also recorded. The pages are the landing page, sign-up, sign-in, every admin page and tab,
+the employee portal, the desktop viewer and the operator console.
+
+**Flows** (`apps/web/scripts/flows.mjs`). These 24 flows run in each language:
+
+1. ⌘K finds a machine by its name typed without accents.
+2. The connect-server wizard: a real registration code, `pc-host register`, then the wizard advances automatically.
+3. The provision wizard: template, server fit, person, review, and the job completes on the mock host.
+4. Bulk start and stop, with an Undo toast.
+5. Consent: an admin asks to see a screen, the employee accepts on `/me`, and the admin sees it live.
+6. Inviting several people at once.
+7. Emergency stop of all AI agents, the banner, then resume.
+8. Sign-up: email code, TOTP QR code, recovery codes, then the organisation.
+9. The offboarding wizard, then Undo.
+10. The add-AI-agent wizard: the token is shown once, then rotated, and scopes are saved.
+11. A policy toggle saves.
+12. Activity log CSV export.
+13. The employee adds an office PC, attaches an AI agent, and sees the viewer states.
+14. Passkey sign-up and passkey-only sign-in (WebAuthn virtual authenticator).
+15. Recovery codes and devices on `/me`; an admin signs the employee out everywhere.
+16. Reset sign-in after a lost phone.
+17. Transferring ownership and back.
+18. SSO settings: the connect wizard, a failed check explained, turning SSO on, the DNS record, and a SCIM token shown once.
+19. Office networks.
+20. Restoring a single file from a real mock backup.
+21. Restoring a whole machine as a new copy.
+22. The spending cap.
+23. The AI live view.
+24. The installable app (manifest and service worker).
+
+Screenshots of every page and flow step are in `docs/screenshots/`.
+
+The separate SSO script (`apps/web/scripts/sso-e2e.ts`) signs in through an in-process OIDC provider: sign-up with
+SSO, first SSO login with MFA set-up, the error path, and an existing account. It passed 4/4 during development and is
+not part of `run.sh`.
+
+## Emulators and contract tests (no real hardware here)
+
+The build machine has no hypervisor, no Windows, no Docker daemon and no guacd. Everything that talks to real
+infrastructure is tested against faithful fakes. **This is not the same as running on real servers.**
+
+| Real system | How it is tested | Not covered |
+| --- | --- | --- |
+| **Proxmox VE** | `apps/host-agent/test/fakes/fake-pve.ts` implements every REST endpoint the driver uses: paths, `PVEAPIToken` auth, form-encoded parameters with repeated array keys, `{data}` envelopes, UPID tasks moving from running to stopped, the guest agent, sendkey, vzdump, storage content, file-restore and qmrestore. | A real Proxmox cluster, real storage and timing, and Proxmox Backup Server. |
+| **Hyper-V** | The generated PowerShell is asserted line by line. `ConvertTo-Json` outputs captured as fixtures are parsed (`apps/host-agent/test/fixtures/hyperv`). Injection safety is checked with a PowerShell literal tokenizer. | Running on Windows Server and real VHDX operations. |
+| **guacd / RDP** | A TCP fake answers the Guacamole handshake, so the tunnel path and the single-use, 60-second desktop tokens are tested. The viewer's "no guacd" error state is tested in the browser. | A real RDP or VNC session. |
+| **Identity providers** (Google, Microsoft Entra ID, generic OIDC) | An in-process OIDC provider (`startFakeOidc` in `@pc/core/testing`): discovery, PKCE, ID token signing and claim rules per provider. | Real Google or Microsoft tenants. |
+| **SMTP** | The outbox relay is tested with a fake transport: retries, backoff, redaction of codes after delivery. | A real mail server. |
+| **Docker / Compose, Windows installer** | Reviewed and syntax-checked. The Linux installer runs end to end in `apps/gateway/test/installer.test.ts` (with `--no-service`). | `docker compose up`, and the `.ps1` installer on Windows. |
+
+**Before going live:** connect one real Proxmox VE server and one Windows Server with Hyper-V through the installers.
+Provision, open a desktop through guacd, back up and restore once on each, and sign in through your real identity
+provider.
+
+---
+
+## Tóm tắt tiếng Việt
+
+- **Kiểm tra kiểu, lint, build:** đạt toàn bộ.
+- **Kiểm thử đơn vị và tích hợp:** 475 bài trong 45 tệp, tất cả đạt, chạy trên PostgreSQL thật. Các bài bao phủ cách
+  ly giữa các doanh nghiệp, phân quyền, nhật ký không sửa được, đăng nhập hai bước, đồng ý xem màn hình, giới hạn
+  quyền AI agent, SSO/SCIM, mã hóa bí mật, sao lưu và khôi phục, và toàn bộ REST API.
+- **Kiểm thử đầu-cuối trên Chrome thật:** 160/160 lượt mở trang đạt (40 trang × 2 ngôn ngữ × màn hình máy tính và
+  điện thoại). 24/24 luồng thao tác đạt ở cả tiếng Việt và tiếng Anh, từ đăng ký, kết nối máy chủ, cấp máy, đồng ý
+  xem màn hình, AI agent, khôi phục, đến SSO.
+- **Lighthouse:** trang giới thiệu đạt hiệu năng 95–96, trang tổng quan đạt 96–97. Khả năng truy cập và thực hành
+  tốt đều đạt 100.
+- **Quy mô:** 10.000 người dùng và 3.000 doanh nghiệp đạt ngưỡng ở giờ cao điểm. 4.200 máy chủ kết nối gateway cùng
+  lúc không rớt kết nối nào. Chi tiết trong [scale-report.md](scale-report.md).
+- **Phần chưa thử trên phần cứng thật:** Proxmox VE, Hyper-V, guacd (màn hình từ xa), nhà cung cấp đăng nhập thật và
+  Docker được kiểm thử bằng trình giả lập đúng giao thức. Trước khi đưa vào dùng, cần chạy thử một lần trên một máy
+  chủ Proxmox và một máy chủ Windows Hyper-V thật.

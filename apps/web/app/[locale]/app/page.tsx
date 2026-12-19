@@ -1,12 +1,12 @@
 import { type OverviewDto, orgs } from '@pc/core';
 import { formatLongDate } from '@pc/i18n';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { ResendInvite } from '@/components/admin/ResendInvite';
 import { SetupCard, type SetupStep } from '@/components/admin/SetupCard';
 import { Icon } from '@/components/Icon';
 import { I18nProvider } from '@/components/i18n/I18nProvider';
 import { Header } from '@/components/shell/Header';
+import Link from '@/components/ui/Link';
 import { initials, MeterRow, Status } from '@/components/ui/Status';
 import { auditSentence } from '@/lib/audit-text';
 import { loadAdminShell } from '@/lib/data';

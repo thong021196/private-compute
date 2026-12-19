@@ -1,8 +1,8 @@
 'use client';
 
-import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
+import Link from '@/components/ui/Link';
 import { post } from '@/lib/client-api';
 import { Icon, type IconName } from '../Icon';
 import { useT } from '../i18n/I18nProvider';

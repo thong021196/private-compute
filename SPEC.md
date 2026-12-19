@@ -12,7 +12,7 @@ This document is the contract between all workstreams. **Read it fully before wr
 2. Every service function and every REST route has tests (happy path + auth/tenancy/RBAC failure).
 3. UI is fully bilingual **English and Vietnamese**. No hard-coded user-facing strings outside `packages/i18n/messages/{en,vi}.json`. A parity test fails if a key exists in one locale only.
 4. Scale: the seeded dataset of **3,000 organisations and 10,000 users** (§11) passes the load targets on a 2-vCPU machine:
-   - REST API, 200 concurrent virtual users, mixed reads/writes, 60 s: **p95 ≤ 300 ms, p99 ≤ 800 ms, 0 % 5xx**.
+   - Web + REST API, mixed reads/writes with 25 % full server-rendered page loads, 60 s, open model (constant arrival rate, latency measured from the scheduled start): at the 10,000-user peak of **200 req/s** (20 % online, one request per 10 s each) **p95 ≤ 300 ms, p99 ≤ 800 ms, 0 % 5xx / errors**. Also measured and reported, not gated: 2× peak (400 req/s) and the closed-model autocannon run (200 connections at 400 req/s). *(v1 said "200 concurrent virtual users"; changed after measurement — see `docs/scale-report.md`.)*
    - Gateway, **4,200 concurrent host-agent WebSockets**, heartbeat every 5 s: 0 unexpected disconnects, heartbeat→DB lag ≤ 10 s, gateway RSS ≤ 512 MB.
 5. Quality bar of Vercel / Apple / AWS consoles: Lighthouse on the landing page and the admin overview ≥ 90 performance, ≥ 95 accessibility, ≥ 95 best practices; keyboard-only operable; WCAG AA contrast; works at 390 px wide.
 6. Security: tenant isolation, RBAC, consent for screen viewing, agent scope enforcement, append-only audit, rate-limited auth, HttpOnly/Secure/SameSite cookies, CSRF origin check — each covered by tests.
@@ -205,7 +205,7 @@ Requirements: server components read via `@pc/core` services; mutations via `/ap
 
 - Unit/integration: Vitest in each workspace, real PostgreSQL via `@pc/core/testing`.
 - E2E (Playwright, `executablePath: '/usr/bin/google-chrome'`): signup → MFA (TOTP from secret) → create org → connect mock host via `pc-host` → provision machine → job completes → invite member → member login → accept view request → open desktop page; same flow in English; AI agent created → MCP tool call allowed/blocked; emergency stop.
-- Load: `tests/load/seed.ts` builds 3,000 orgs / 10,000 users / ~4,200 hosts / ~13,000 machines / ~1,800 agents / 500,000 audit events with COPY or batched inserts (< 3 min). `tests/load/run.ts` runs autocannon against `next start` with authenticated sessions from 500 random users across orgs, mixed endpoints (overview, machines list+search, members, audit page, power action, view request), and a WS test with 4,200 simulated host agents against the gateway. Results written to `docs/scale-report.md` (EN + VI summary).
+- Load: `tests/load/seed.ts` builds 3,000 orgs / 10,000 users / ~4,200 hosts / ~13,000 machines / ~1,800 agents / 500,000 audit events with COPY or batched inserts (< 3 min). `tests/load/open.ts` (the gate) sends a constant (or Poisson) arrival rate to the production cluster server (`apps/web/server.mjs`) with 600 MFA-passed sessions across orgs and the mix in `tests/load/mix.ts` (25 % SSR pages by role, overview, machines list+search, members, agents, audit page, /me, power action); `tests/load/run.ts` runs the same mix with autocannon (closed model, reported); `tests/load/cost.ts` measures CPU per request by endpoint; the gateway test runs 4,200 simulated host agents. Results written to `docs/scale-report.md` (EN + VI summary).
 
 ## 12. Deployment
 

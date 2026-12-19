@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { Icon } from '@/components/Icon';
 import { I18nProvider } from '@/components/i18n/I18nProvider';
 import { DeleteOrg, OrgFieldCard, RegionCard, TransferOwnership } from '@/components/settings/SettingsClient';
 import { SettingsNav } from '@/components/settings/SettingsNav';
 import { Header } from '@/components/shell/Header';
+import Link from '@/components/ui/Link';
 import { loadAdminShell } from '@/lib/data';
 import { clientMessages, resolveLocale, serverT } from '@/lib/i18n';
 import { canManage, requireStaff } from '@/lib/server';

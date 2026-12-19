@@ -1,7 +1,7 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import Link from '@/components/ui/Link';
 import { get } from '@/lib/client-api';
 import { Icon } from '../Icon';
 import { useT } from '../i18n/I18nProvider';

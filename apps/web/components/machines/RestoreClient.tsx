@@ -1,9 +1,9 @@
 'use client';
 
 import type { BackupEntryDto, JobDto, RestoreTargetDto } from '@pc/core';
-import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from '@/components/ui/Link';
 import { get, post, qs } from '@/lib/client-api';
 import { jobErrorMessage } from '@/lib/job-errors';
 import { Icon } from '../Icon';

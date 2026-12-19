@@ -1,7 +1,7 @@
 'use client';
 
-import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
+import Link from '@/components/ui/Link';
 import { useT } from '../i18n/I18nProvider';
 
 /** EN / VI switcher that keeps the current path and query. */

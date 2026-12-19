@@ -5,6 +5,7 @@ Every control below is enforced in `packages/core` (so the web API, the gateway 
 ## Identity and sessions
 - **Two factors are mandatory for everyone**, owners included. First factor: email code (6 digits, 10 min, 5 attempts, 5 codes per 15 min per address), passkey (WebAuthn), or OpenID Connect SSO (Google Workspace, Microsoft Entra ID, any OIDC provider; authorization code + PKCE S256 + state + nonce, ID-token signature/issuer/audience/expiry/nonce/domain checks). Second factor: TOTP, passkey, or a single-use recovery code.
 - Session cookie `pc_session`: 32 random bytes, `HttpOnly`, `SameSite=Lax`, `Secure` in production; only `sha256(token)` is stored. The session id is replaced after MFA, org switch, role change and ownership transfer. "Sign out everywhere" exists for users and admins.
+- The web app caches a session's resolved context (user, org, role) for at most 5 seconds. Any change to the session, membership, user or org clears it at once in the same process and, through `NOTIFY pc_ctx`, in every other process; if that listener is down, the cache is bypassed. Pre-MFA sessions and failures are never cached.
 - **SCIM 2.0** (`/api/v1/scim/v2`) creates, updates and offboards members from the company directory; token shown once, stored hashed, requires an enabled SSO connection.
 - CSRF: every non-GET request must carry an `Origin` equal to `APP_URL` (plus explicit `EXTRA_ORIGINS`). A test walks every route file to enforce it.
 - Token and code comparisons are constant-time; a source scan test fails on `===` comparisons of hashes or tokens.

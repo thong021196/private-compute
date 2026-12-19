@@ -1,11 +1,11 @@
 import { machines, members } from '@pc/core';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { Suspense } from 'react';
 import { Icon } from '@/components/Icon';
 import { I18nProvider } from '@/components/i18n/I18nProvider';
 import { CreateGroup, CsvImport, InviteLauncher } from '@/components/people/PeopleClient';
 import { Header } from '@/components/shell/Header';
+import Link from '@/components/ui/Link';
 import { LinkTabs } from '@/components/ui/LinkTabs';
 import { Chips, Pager, SearchBox } from '@/components/ui/ListControls';
 import { initials, Status } from '@/components/ui/Status';

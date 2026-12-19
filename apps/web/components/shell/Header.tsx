@@ -1,5 +1,5 @@
-import Link from 'next/link';
 import type { ReactNode } from 'react';
+import Link from '@/components/ui/Link';
 import type { TFunction } from '@/lib/i18n';
 import { Bell } from './Bell';
 import { FindButton } from './FindButton';

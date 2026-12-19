@@ -2,8 +2,8 @@
 
 import type { DesktopGrant, ViewRequestDto } from '@pc/core';
 import type Guacamole from 'guacamole-common-js';
-import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from '@/components/ui/Link';
 import { ApiError, get, post } from '@/lib/client-api';
 import { Icon } from '../Icon';
 import { useT } from '../i18n/I18nProvider';

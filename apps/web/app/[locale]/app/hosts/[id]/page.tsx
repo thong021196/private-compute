@@ -1,11 +1,11 @@
 import { audit, type HostDto, hosts, machines } from '@pc/core';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { HostNameForm, IncidentSim, RemoveHost } from '@/components/hosts/HostsClient';
 import { Icon } from '@/components/Icon';
 import { I18nProvider } from '@/components/i18n/I18nProvider';
 import { Header } from '@/components/shell/Header';
+import Link from '@/components/ui/Link';
 import { LinkTabs } from '@/components/ui/LinkTabs';
 import { MeterRow, Status } from '@/components/ui/Status';
 import { auditSentence } from '@/lib/audit-text';

@@ -1,5 +1,5 @@
-import Link from 'next/link';
 import { Suspense } from 'react';
+import Link from '@/components/ui/Link';
 import type { Locale, TFunction } from '@/lib/i18n';
 import { Icon } from '../Icon';
 import { LangSwitch } from '../ui/LangSwitch';

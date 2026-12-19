@@ -1,6 +1,5 @@
 import { type AgentDto, agents, audit, hosts, type MachineDto, machines } from '@pc/core';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Icon } from '@/components/Icon';
 import { I18nProvider } from '@/components/i18n/I18nProvider';
@@ -15,6 +14,7 @@ import {
 } from '@/components/machines/MachineClient';
 import { RestoreLaunchers } from '@/components/machines/RestoreClient';
 import { Header } from '@/components/shell/Header';
+import Link from '@/components/ui/Link';
 import { LinkTabs } from '@/components/ui/LinkTabs';
 import { initials, MeterRow, Status } from '@/components/ui/Status';
 import { actorName, auditSentence } from '@/lib/audit-text';

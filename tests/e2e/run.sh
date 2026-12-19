@@ -12,8 +12,9 @@ DB_NAME="pc_e2e"
 DB="${PGURL%/*}/$DB_NAME"
 WEB_PORT="${E2E_WEB_PORT:-3300}"
 GW_PORT="${E2E_GW_PORT:-4300}"
-BASE="http://127.0.0.1:$WEB_PORT"
-GW="http://127.0.0.1:$GW_PORT"
+# Passkeys need a host name: browsers reject an IP address as the WebAuthn relying-party ID.
+BASE="http://localhost:$WEB_PORT"
+GW="http://localhost:$GW_PORT"
 OUT="${E2E_SHOTS:-$ROOT/tests/e2e/results}"
 mkdir -p "$OUT"
 LOGS="$OUT/logs"; mkdir -p "$LOGS"
@@ -31,14 +32,14 @@ createdb -h 127.0.0.1 -p 54329 -U pc "$DB_NAME"
 DATABASE_URL="$DB" npm run migrate -w @pc/core >/dev/null
 DATABASE_URL="$DB" npm run seed:demo -w @pc/core >/dev/null
 
-export DATABASE_URL="$DB" APP_URL="$BASE" GATEWAY_URL="$GW" GATEWAY_PUBLIC_WS="ws://127.0.0.1:$GW_PORT" RP_ID=127.0.0.1 NODE_ENV=production
+export DATABASE_URL="$DB" APP_URL="$BASE" GATEWAY_URL="$GW" GATEWAY_PUBLIC_WS="ws://localhost:$GW_PORT" RP_ID=localhost NODE_ENV=production
 export DESKTOP_TOKEN_KEY="${DESKTOP_TOKEN_KEY:-$(printf 'e2e%.0s' {1..22} | sha256sum | cut -c1-64)}"
 
 echo "▶ gateway :$GW_PORT"
 GATEWAY_PORT="$GW_PORT" node apps/gateway/dist/main.js >"$LOGS/gateway.log" 2>&1 &
 GW_PID=$!
 echo "▶ web :$WEB_PORT"
-(cd apps/web && PORT="$WEB_PORT" npx next start -p "$WEB_PORT" >"$LOGS/web.log" 2>&1) &
+(cd apps/web && PORT="$WEB_PORT" exec node server.mjs >"$LOGS/web.log" 2>&1) &
 WEB_PID=$!
 for i in $(seq 1 90); do
   curl -sf "$BASE/api/v1/health" >/dev/null && curl -sf "$GW/health" >/dev/null && break

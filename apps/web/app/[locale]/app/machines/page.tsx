@@ -1,6 +1,5 @@
 import { type MachineKind, machines } from '@pc/core';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { Suspense } from 'react';
 import { Icon } from '@/components/Icon';
 import { I18nProvider } from '@/components/i18n/I18nProvider';
@@ -8,6 +7,7 @@ import { CreateTemplate } from '@/components/machines/CreateTemplate';
 import { MachineTable } from '@/components/machines/MachineTable';
 import { ProvisionLauncher } from '@/components/machines/ProvisionWizard';
 import { Header } from '@/components/shell/Header';
+import Link from '@/components/ui/Link';
 import { LinkTabs } from '@/components/ui/LinkTabs';
 import { Chips, Pager, SearchBox } from '@/components/ui/ListControls';
 import { loadAdminShell } from '@/lib/data';

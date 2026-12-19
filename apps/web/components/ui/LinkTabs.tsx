@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/ui/Link';
 
 /** Navigational tabs (each tab is a link; current one has aria-current). */
 export function LinkTabs({

@@ -14,15 +14,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import autocannon from 'autocannon';
-import {
-  attachMachines,
-  ENDPOINTS,
-  type Endpoint,
-  type Session,
-  SSR_SHARE,
-  sessions,
-  WEIGHTED,
-} from './mix';
+import { attachMachines, ENDPOINTS, type Endpoint, type Session, SSR_SHARE, sessions, WEIGHTED } from './mix';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BASE = process.env.BASE_URL ?? 'http://127.0.0.1:3100';

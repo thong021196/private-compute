@@ -13,3 +13,4 @@ coverage/
 *.tsbuildinfo
 next-env.d.ts
 tests/e2e/results/
+/tests/load/results/sessions.json

@@ -1,6 +1,5 @@
 import { type AgentDto, type MachineDto, type MemberDto, machines } from '@pc/core';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { Icon } from '@/components/Icon';
 import { MyRestoreFileButton } from '@/components/machines/RestoreClient';
 import {
@@ -15,6 +14,7 @@ import {
 } from '@/components/me/MeClient';
 import { InstallApp } from '@/components/pwa/InstallApp';
 import { Header } from '@/components/shell/Header';
+import Link from '@/components/ui/Link';
 import { Status } from '@/components/ui/Status';
 import { loadMyMachines, loadUserShell, loadVisibleAgents } from '@/lib/data';
 import { resolveLocale, serverFmt, serverT } from '@/lib/i18n';

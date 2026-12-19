@@ -134,7 +134,7 @@ if (transport) await deliverOutbox(db, transport); // → { claimed, sent, retri
   with `{ rotate: true }`, used by the routes, which set the new cookie). `POST /orgs/switch` rotates too.
 - Privilege change (role change, ownership transfer) flags the person's sessions (`rotate_required`); the next API
   call in `handler()` rotates (`auth.rotateSessionIfDue`, one winner under concurrency) and sets the new cookie; the old
-  id keeps working for 60 s so parallel requests do not fail. Privileges themselves are always read live from the DB.
+  id keeps working for 60 s so parallel requests do not fail. Privileges are read from the DB, or in the web app from a ≤ 5 s session cache that every change to sessions, memberships, users (name/operator) and orgs (deletion/network policy) invalidates immediately in the same process and via `NOTIFY pc_ctx` in the others (details: `docs/progress/perf.md`, "Session cache: security semantics").
 - `POST /api/v1/auth/logout-all` (+ `auth.logoutEverywhere`) ends every session of the user in every org.
 - Regression tests: cookie flags (HttpOnly, SameSite=Lax, Path, Max-Age, Secure on https/production), token never in
   JSON, CSRF on **every** non-GET route (walks all route files; SCIM = bearer only), auth on every GET route (public

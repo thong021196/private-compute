@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/ui/Link';
 import type { TFunction } from '@/lib/i18n';
 
 export type SettingsKey = 'general' | 'security' | 'session' | 'remote' | 'ai' | 'billing';

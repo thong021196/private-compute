@@ -1,6 +1,6 @@
 import { headers } from 'next/headers';
-import Link from 'next/link';
 import { Icon } from '@/components/Icon';
+import Link from '@/components/ui/Link';
 import { serverT } from '@/lib/i18n';
 
 export default async function NotFound() {

@@ -1,8 +1,8 @@
-import Link from 'next/link';
 import { Icon, type IconName } from '@/components/Icon';
 import { I18nProvider } from '@/components/i18n/I18nProvider';
 import { TopBar } from '@/components/public/TopBar';
 import { InstallApp } from '@/components/pwa/InstallApp';
+import Link from '@/components/ui/Link';
 import { resolveLocale, serverT } from '@/lib/i18n';
 
 export const dynamic = 'force-static';

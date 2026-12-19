@@ -1,11 +1,11 @@
 import { type AgentDto, agents, audit, machines } from '@pc/core';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { AgentControls, LivePanel, RotateToken, ScopesEditor } from '@/components/agents/AgentsClient';
 import { Icon } from '@/components/Icon';
 import { I18nProvider } from '@/components/i18n/I18nProvider';
 import { Header } from '@/components/shell/Header';
+import Link from '@/components/ui/Link';
 import { LinkTabs } from '@/components/ui/LinkTabs';
 import { Status } from '@/components/ui/Status';
 import { agentBadge } from '@/lib/agent-ui';
