@@ -1,0 +1,14 @@
+node_modules/
+.next/
+dist/
+coverage/
+*.log
+.env
+.env.local
+/.pgdata/
+/tests/e2e/test-results/
+/tests/e2e/playwright-report/
+/tests/load/results/*.raw.json
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts

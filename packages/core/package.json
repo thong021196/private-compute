@@ -1,0 +1,22 @@
+{
+  "name": "@pc/core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./schema": "./src/schema.ts", "./contracts": "./src/contracts.ts", "./testing": "./src/testing.ts" },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run",
+    "migrate": "tsx src/migrate.ts",
+    "generate": "drizzle-kit generate",
+    "seed:demo": "tsx src/seed-demo.ts"
+  },
+  "dependencies": {
+    "@simplewebauthn/server": "14.2.1",
+    "drizzle-orm": "0.45.4",
+    "otplib": "13.6.0",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": { "@types/pg": "8.23.1", "drizzle-kit": "0.31.11" }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "@pc/protocol",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc --noEmit -p .", "test": "vitest run --passWithNoTests" },
+  "dependencies": { "zod": "4.6.7" }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "@pc/load-tests",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "seed": "tsx seed.ts", "run": "tsx run.ts", "typecheck": "tsc --noEmit -p ." },
+  "dependencies": { "@pc/core": "*", "autocannon": "9.0.0", "pg": "8.23.1", "ws": "8.23.4" },
+  "devDependencies": { "@types/ws": "8.18.2" }
+}
