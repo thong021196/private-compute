@@ -1,0 +1,62 @@
+# syntax=docker/dockerfile:1.7
+# Private Compute gateway (host-agent WebSocket, MCP endpoint, desktop tunnel).
+# Build from the repository root:  docker build -f deploy/Dockerfile.gateway -t private-compute/gateway .
+# The same image runs migrations:  docker run --rm -e DATABASE_URL=… private-compute/gateway node dist/migrate.js
+ARG NODE_IMAGE=node:22.12-bookworm-slim
+
+# ---------- dependencies (workspace manifests only, for layer caching) ----------
+FROM ${NODE_IMAGE} AS manifests
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY packages/core/package.json packages/core/
+COPY packages/i18n/package.json packages/i18n/
+COPY packages/protocol/package.json packages/protocol/
+COPY apps/gateway/package.json apps/gateway/
+COPY apps/host-agent/package.json apps/host-agent/
+COPY apps/web/package.json apps/web/
+COPY tests/e2e/package.json tests/e2e/
+COPY tests/load/package.json tests/load/
+
+FROM manifests AS deps
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --workspace=@pc/gateway --workspace=@pc/host-agent --include-workspace-root --no-audit --no-fund
+
+# ---------- build: bundle gateway (+ core/protocol sources) and the single-file host agent ----------
+FROM deps AS build
+COPY tsconfig.base.json ./
+COPY packages/core packages/core
+COPY packages/protocol packages/protocol
+COPY apps/gateway apps/gateway
+COPY apps/host-agent apps/host-agent
+RUN npm run build -w @pc/host-agent && npm run build -w @pc/gateway
+
+# ---------- production dependencies only ----------
+FROM manifests AS prod-deps
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --workspace=@pc/gateway --omit=dev --no-audit --no-fund \
+ && mkdir -p apps/gateway/node_modules
+
+# ---------- runtime ----------
+FROM ${NODE_IMAGE} AS runtime
+ENV NODE_ENV=production \
+    GATEWAY_HOST=0.0.0.0 \
+    GATEWAY_PORT=4000 \
+    PC_DOWNLOADS_DIR=/app/downloads
+RUN groupadd --system --gid 10001 pc \
+ && useradd --system --uid 10001 --gid pc --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin pc
+WORKDIR /app/apps/gateway
+COPY --from=prod-deps /app/node_modules /app/node_modules
+COPY --from=prod-deps /app/apps/gateway/node_modules ./node_modules
+COPY --from=build /app/apps/gateway/package.json ./package.json
+COPY --from=build /app/apps/gateway/dist ./dist
+# The bundled core resolves migrations relative to dist/ → ../drizzle
+COPY --from=build /app/packages/core/drizzle ./drizzle
+# Served at /downloads/pc-host.mjs and /install/{linux,win}
+COPY --from=build /app/apps/host-agent/dist/cli.js /app/downloads/pc-host.mjs
+COPY deploy/install-host-agent.sh deploy/install-host-agent.ps1 /app/downloads/
+USER pc:pc
+EXPOSE 4000
+STOPSIGNAL SIGTERM
+HEALTHCHECK --interval=15s --timeout=3s --start-period=15s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.GATEWAY_PORT||4000)+'/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+CMD ["node", "--enable-source-maps", "dist/main.js"]

@@ -1,0 +1,54 @@
+# syntax=docker/dockerfile:1.7
+# Private Compute web app (Next.js UI + REST API /api/v1).
+# Build from the repository root:  docker build -f deploy/Dockerfile.web -t private-compute/web .
+ARG NODE_IMAGE=node:22.12-bookworm-slim
+
+FROM ${NODE_IMAGE} AS manifests
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY packages/core/package.json packages/core/
+COPY packages/i18n/package.json packages/i18n/
+COPY packages/protocol/package.json packages/protocol/
+COPY apps/gateway/package.json apps/gateway/
+COPY apps/host-agent/package.json apps/host-agent/
+COPY apps/web/package.json apps/web/
+COPY tests/e2e/package.json tests/e2e/
+COPY tests/load/package.json tests/load/
+
+FROM manifests AS deps
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --workspace=@pc/web --include-workspace-root --no-audit --no-fund
+
+FROM deps AS build
+ENV NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production
+COPY tsconfig.base.json ./
+COPY packages packages
+COPY apps/web apps/web
+RUN npm run build -w @pc/web
+
+FROM manifests AS prod-deps
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --workspace=@pc/web --omit=dev --no-audit --no-fund \
+ && mkdir -p apps/web/node_modules
+
+FROM ${NODE_IMAGE} AS runtime
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
+RUN groupadd --system --gid 10001 pc \
+ && useradd --system --uid 10001 --gid pc --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin pc
+WORKDIR /app
+COPY --from=prod-deps /app/node_modules ./node_modules
+COPY --from=prod-deps /app/package.json ./package.json
+# Workspace packages are imported as TypeScript sources (transpilePackages) at build time and
+# resolved through node_modules/@pc/* symlinks at run time.
+COPY --from=build /app/packages ./packages
+COPY --from=prod-deps /app/apps/web/node_modules ./apps/web/node_modules
+COPY --from=build /app/apps/web/package.json /app/apps/web/next.config.ts ./apps/web/
+COPY --from=build /app/apps/web/public ./apps/web/public
+COPY --from=build --chown=pc:pc /app/apps/web/.next ./apps/web/.next
+USER pc:pc
+WORKDIR /app/apps/web
+EXPOSE 3000
+STOPSIGNAL SIGTERM
+HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+CMD ["node", "/app/node_modules/next/dist/bin/next", "start", "-p", "3000"]

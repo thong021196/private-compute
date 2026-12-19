@@ -1,0 +1,197 @@
+{
+  "base": "http://127.0.0.1:3100",
+  "at": "2026-12-19T12:21:13.994Z",
+  "sessions": 600,
+  "mixed": {
+    "rate": 400,
+    "connections": 200,
+    "duration": 60,
+    "requests": 15502,
+    "rps": 258,
+    "p50": 396,
+    "p90": 1347,
+    "p97_5": 2052,
+    "p99": 2309,
+    "max": 6048,
+    "non2xx": 0,
+    "errors": 0,
+    "timeouts": 0,
+    "status": {
+      "200": {
+        "count": 15502
+      }
+    }
+  },
+  "perEndpoint": {
+    "overview": {
+      "requests": 800,
+      "rps": 100,
+      "p50": 26,
+      "p90": 74,
+      "p97_5": 226,
+      "p99": 258,
+      "max": 305,
+      "non2xx": 0,
+      "errors": 0,
+      "timeouts": 0,
+      "status": {
+        "200": {
+          "count": 800
+        }
+      }
+    },
+    "machines.list": {
+      "requests": 800,
+      "rps": 100,
+      "p50": 21,
+      "p90": 43,
+      "p97_5": 77,
+      "p99": 129,
+      "max": 220,
+      "non2xx": 0,
+      "errors": 0,
+      "timeouts": 0,
+      "status": {
+        "200": {
+          "count": 800
+        }
+      }
+    },
+    "machines.search": {
+      "requests": 800,
+      "rps": 100,
+      "p50": 25,
+      "p90": 50,
+      "p97_5": 84,
+      "p99": 141,
+      "max": 234,
+      "non2xx": 0,
+      "errors": 0,
+      "timeouts": 0,
+      "status": {
+        "200": {
+          "count": 800
+        }
+      }
+    },
+    "members.list": {
+      "requests": 800,
+      "rps": 100,
+      "p50": 22,
+      "p90": 46,
+      "p97_5": 80,
+      "p99": 131,
+      "max": 215,
+      "non2xx": 0,
+      "errors": 0,
+      "timeouts": 0,
+      "status": {
+        "200": {
+          "count": 800
+        }
+      }
+    },
+    "agents.list": {
+      "requests": 800,
+      "rps": 100,
+      "p50": 21,
+      "p90": 43,
+      "p97_5": 76,
+      "p99": 131,
+      "max": 215,
+      "non2xx": 0,
+      "errors": 0,
+      "timeouts": 0,
+      "status": {
+        "200": {
+          "count": 800
+        }
+      }
+    },
+    "audit.page": {
+      "requests": 802,
+      "rps": 100,
+      "p50": 18,
+      "p90": 36,
+      "p97_5": 66,
+      "p99": 108,
+      "max": 180,
+      "non2xx": 0,
+      "errors": 0,
+      "timeouts": 0,
+      "status": {
+        "200": {
+          "count": 802
+        }
+      }
+    },
+    "me": {
+      "requests": 800,
+      "rps": 100,
+      "p50": 26,
+      "p90": 51,
+      "p97_5": 72,
+      "p99": 91,
+      "max": 135,
+      "non2xx": 0,
+      "errors": 0,
+      "timeouts": 0,
+      "status": {
+        "200": {
+          "count": 800
+        }
+      }
+    },
+    "machines.power": {
+      "requests": 800,
+      "rps": 100,
+      "p50": 26,
+      "p90": 51,
+      "p97_5": 79,
+      "p99": 100,
+      "max": 150,
+      "non2xx": 0,
+      "errors": 0,
+      "timeouts": 0,
+      "status": {
+        "200": {
+          "count": 800
+        }
+      }
+    },
+    "page.app": {
+      "requests": 488,
+      "rps": 61,
+      "p50": 161,
+      "p90": 315,
+      "p97_5": 392,
+      "p99": 463,
+      "max": 695,
+      "non2xx": 0,
+      "errors": 0,
+      "timeouts": 0,
+      "status": {
+        "200": {
+          "count": 488
+        }
+      }
+    }
+  },
+  "saturation": {
+    "requests": 5594,
+    "rps": 280,
+    "p50": 596,
+    "p90": 775,
+    "p97_5": 2101,
+    "p99": 3425,
+    "max": 5845,
+    "non2xx": 0,
+    "errors": 0,
+    "timeouts": 0,
+    "status": {
+      "200": {
+        "count": 5594
+      }
+    }
+  }
+}

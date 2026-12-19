@@ -3,7 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts", "./schema": "./src/schema.ts", "./contracts": "./src/contracts.ts", "./testing": "./src/testing.ts" },
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema.ts",
+    "./contracts": "./src/contracts.ts",
+    "./testing": "./src/testing.ts"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
@@ -14,9 +19,16 @@
   "dependencies": {
     "@simplewebauthn/server": "14.2.1",
     "drizzle-orm": "0.45.4",
+    "jose": "6.3.1",
+    "nodemailer": "10.6.8",
     "otplib": "13.6.0",
     "pg": "8.23.1",
     "zod": "4.6.7"
   },
-  "devDependencies": { "@types/pg": "8.23.1", "drizzle-kit": "0.31.11" }
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "@types/smtp-server": "3.5.13",
+    "drizzle-kit": "0.31.11",
+    "smtp-server": "3.22.1"
+  }
 }

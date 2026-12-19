@@ -1,0 +1,189 @@
+# Deploying Private Compute
+
+[Tiếng Việt](README.vi.md)
+
+This folder contains everything needed to run Private Compute on your own server and to connect
+hypervisor hosts to it.
+
+| File                     | Purpose                                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------ |
+| `docker-compose.yml`     | Single-server stack: PostgreSQL 16, migrations, gateway, web, guacd, MinIO                       |
+| `Dockerfile.gateway`     | Gateway image (multi-stage, non-root, also runs migrations and serves the host-agent installers) |
+| `Dockerfile.web`         | Web app image (Next.js UI + REST API, multi-stage, non-root)                                     |
+| `install-host-agent.sh`  | Installs `pc-host` on a Linux / Proxmox VE server as a hardened systemd service                  |
+| `install-host-agent.ps1` | Installs `pc-host` on Windows Server with Hyper-V as a native Windows service                    |
+
+## 1. Run the platform with Docker Compose
+
+Requirements: Docker Engine 24+ with Compose v2, 2 vCPU / 4 GB RAM or more, ports 3000 and 4000 (or a reverse proxy).
+
+```sh
+cp .env.example .env                       # at the repository root
+openssl rand -hex 32                       # → DESKTOP_TOKEN_KEY (run again for DATA_ENC_KEY)
+openssl rand -base64 24                    # → POSTGRES_PASSWORD, MINIO_ROOT_PASSWORD
+$EDITOR .env                               # set the secrets and the public URLs
+docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
+docker compose -f deploy/docker-compose.yml ps
+curl -s http://localhost:4000/health       # {"status":"ok",...}
+```
+
+Then open `APP_URL` (default http://localhost:3000), create the first account and organisation, and
+connect a server (section 2).
+
+What starts:
+
+| Service    | Port                | Notes                                                                                                                                  |
+| ---------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `postgres` | internal            | data in the `pgdata` volume                                                                                                            |
+| `migrate`  | —                   | one-shot `node dist/migrate.js`; `web` and `gateway` wait for it to succeed                                                            |
+| `gateway`  | 4000                | host-agent WebSocket `/v1/agent`, MCP `/v1/mcp/:agentId`, desktop tunnel `/v1/desktop`, installers `/install/*`, `/health`, `/metrics` |
+| `web`      | 3000                | UI and REST API `/api/v1`                                                                                                              |
+| `guacd`    | internal            | remote desktop proxy used by the gateway                                                                                               |
+| `minio`    | 127.0.0.1:9000/9001 | off-site backup bucket `pc-backups` with object lock (COMPLIANCE, 30 days by default)                                                  |
+
+### TLS and reverse proxy
+
+In production put a TLS reverse proxy in front of `web` and `gateway`, then set `APP_URL=https://app.example.com`,
+`GATEWAY_URL=https://gw.example.com`, `GATEWAY_PUBLIC_WS=wss://gw.example.com` and `GATEWAY_TRUST_PROXY=1`.
+The gateway needs WebSocket upgrades on `/v1/agent` and `/v1/desktop`. Example (Caddy):
+
+```caddyfile
+app.example.com {
+  reverse_proxy web:3000
+}
+gw.example.com {
+  reverse_proxy gateway:4000   # Caddy proxies WebSocket upgrades automatically
+}
+```
+
+For nginx, set `proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";`
+and `proxy_read_timeout 120s;` on the gateway location.
+
+### Gateway settings
+
+All variables are listed with defaults in `.env.example`. The most relevant:
+
+| Variable                        | Default              | Meaning                                                                                                                                                                                                    |
+| ------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                  | —                    | PostgreSQL connection string                                                                                                                                                                               |
+| `DESKTOP_TOKEN_KEY`             | —                    | 64 hex chars (AES-256); must be identical for web and gateway. Without it the desktop tunnel is disabled in production                                                                                     |
+| `DATA_ENC_KEY`                  | —                    | 64 hex chars; encrypts secrets at rest (TOTP seeds, SSO client secrets, S3 keys). Required in production, identical for web, gateway and migrate. Rotate with `DATA_ENC_KEY_ID` + `DATA_ENC_PREVIOUS_KEYS` |
+| `GUACD_HOST` / `GUACD_PORT`     | `127.0.0.1` / `4822` | guacd address                                                                                                                                                                                              |
+| `GATEWAY_PORT`                  | `4000`               | listen port                                                                                                                                                                                                |
+| `GATEWAY_HEARTBEAT_SEC`         | `5`                  | heartbeat interval sent to host agents                                                                                                                                                                     |
+| `GATEWAY_FLUSH_MS`              | `2000`               | heartbeats are written in one batched UPDATE at this interval                                                                                                                                              |
+| `GATEWAY_OFFLINE_AFTER_MS`      | `120000`             | a host silent for this long is marked offline (sweeper every 30 s)                                                                                                                                         |
+| `GATEWAY_STALE_JOB_MS`          | `900000`             | jobs that stop reporting progress for this long are re-queued                                                                                                                                              |
+| `GATEWAY_MAINTENANCE_MS`        | `600000`             | housekeeping: deletes machines of offboarded members after the 30-day grace period and purges expired sessions/codes (one replica at a time)                                                               |
+| `SMTP_URL`                      | —                    | outgoing email (`smtps://user:pass@host:465` or `smtp://…:587` with STARTTLS); the gateway sends the outbox every `GATEWAY_MAIL_MS` (15 s). Empty → mail stays queued                                      |
+| `GATEWAY_ACTION_TIMEOUT_MS`     | `30000`              | AI agent tool call timeout                                                                                                                                                                                 |
+| `GATEWAY_TRUST_PROXY`           | `0`                  | trust `X-Forwarded-*` from your reverse proxy                                                                                                                                                              |
+| `GATEWAY_AUTH_FAILURES_PER_MIN` | `120`                | failed token checks per client IP per minute before further attempts get 429 (no database lookups)                                                                                                         |
+| `LOG_LEVEL`                     | `info`               | JSON logs on stdout; tokens and secrets are redacted                                                                                                                                                       |
+
+Raise the open-file limit for large fleets: one descriptor per connected host (the compose file sets 65,536).
+
+### Upgrades
+
+```sh
+git pull
+docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
+```
+
+`migrate` runs first (migrations are advisory-locked and idempotent). When the gateway restarts, host
+agents reconnect with exponential backoff and jitter, and jobs that were running continue on the host
+and report their result after reconnecting.
+
+## 2. Connect a server (host agent)
+
+In the admin console open **Servers › Connect server**, choose the operating system and copy the command.
+It contains a one-time registration code (`PCR-XXXX-XXXX-XXXX`, valid 24 hours). The gateway serves the
+installers and the agent itself, so the host only needs to reach the gateway URL (and nodejs.org once, for
+the Node.js runtime).
+
+### Linux / Proxmox VE
+
+```sh
+curl -fsSL https://gw.example.com/install/linux | sudo sh -s -- --code PCR-XXXX-XXXX-XXXX
+```
+
+The installer:
+
+1. installs Node.js 22 in `/opt/private-compute/node` (SHA-256 checked against nodejs.org);
+2. downloads `pc-host` from the gateway (`/downloads/pc-host.mjs`, SHA-256 checked);
+3. on Proxmox VE creates the user `pc-host@pve` with roles `PVEVMAdmin`, `PVEDatastoreUser`, `PVEAuditor`
+   (and `PVESDNUser` on PVE 8) and an API token, and trusts `/etc/pve/pve-root-ca.pem`;
+4. registers the server (configuration in `/etc/pc-host/config.json`, mode 0600, owned by the `pc-host` user);
+5. installs the systemd unit `pc-host.service` (runs as `pc-host`, `ProtectSystem=strict`, no capabilities).
+
+Options: `--server URL`, `--name NAME`, `--platform proxmox|mock`, `--pve-token-id ID --pve-token-secret SECRET`
+(use an existing token), `--pve-node`, `--pve-storage` (default `local-lvm`), `--pve-backup-storage` (default `local`),
+`--pve-template VMID`, `--no-service`, `--uninstall [--purge]`. Re-running the installer upgrades the agent.
+
+Day-to-day:
+
+```sh
+pc-host status                 # connection, last heartbeat, running jobs
+journalctl -u pc-host -f       # logs (JSON)
+systemctl restart pc-host
+```
+
+### Windows Server / Hyper-V
+
+From an elevated **Windows PowerShell 5.1** prompt:
+
+```powershell
+iwr https://gw.example.com/install/win -UseBasicParsing | iex; Install-PcHost -Code PCR-XXXX-XXXX-XXXX
+```
+
+The installer installs Node.js 22 and `pc-host` in `C:\Program Files\PrivateCompute`, restricts
+`C:\ProgramData\PrivateCompute` (configuration and token) to SYSTEM and Administrators, registers the
+server and installs the Windows service `pc-host`. The service is a small native wrapper compiled on the
+machine with the .NET Framework (no NSSM or third-party binaries): automatic (delayed) start, restart on
+failure via `sc.exe failure`, graceful stop. Logs: `C:\ProgramData\PrivateCompute\pc-host.log`.
+
+```powershell
+pc-host status
+Restart-Service pc-host
+Uninstall-PcHost            # add -Purge to delete the configuration
+```
+
+AI agent file and command actions on Hyper-V use PowerShell Direct and need a guest administrator
+credential readable by the service account (LocalSystem). Create it once from a SYSTEM context, for example:
+
+```powershell
+$cred = Get-Credential   # guest administrator account of your agent templates
+$xml = 'C:\ProgramData\PrivateCompute\guest-credential.xml'
+$tmp = "$env:TEMP\pc-cred.xml"; $cred | Export-Clixml $tmp   # temporary, user-encrypted
+# Re-export as SYSTEM so DPAPI binds it to the service account:
+$action = New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -Command `"Import-Clixml '$tmp' | Export-Clixml '$xml'`""
+Register-ScheduledTask -TaskName pc-cred -Action $action -User SYSTEM -RunLevel Highest | Start-ScheduledTask
+```
+
+(The temporary file must be readable by SYSTEM; delete it and the task afterwards.)
+
+### Trying it without a hypervisor
+
+`--platform mock` (Linux) or `-Platform mock` (Windows) installs a simulated hypervisor: machines are
+created in seconds, and AI agent file actions work on a real sandbox folder per machine.
+
+## 3. Monitoring
+
+- `GET /health` → `{"status":"ok","hosts":N,"jobListener":true}` (503 while shutting down).
+- `GET /metrics` (Prometheus text): `pc_gateway_connected_hosts`, `pc_gateway_messages_per_second`,
+  `pc_gateway_messages_received_total{type}`, `pc_gateway_heartbeat_flush_seconds`, `…_flush_max_seconds`,
+  `pc_gateway_heartbeat_lag_seconds`, `pc_gateway_jobs_dispatched_total{type}`, `pc_gateway_mcp_tool_calls_total{tool,result}`,
+  `pc_gateway_desktop_sessions_active`, `process_resident_memory_bytes`, `process_cpu_seconds_total`.
+
+Scale test (`npm run scale -w @pc/gateway`): 4,200 concurrent host agents with a heartbeat every 5 s on 2 vCPU —
+results in `tests/load/results/gateway-scale.json`.
+
+## 4. What was validated where
+
+- Gateway, host agent, drivers and protocol: unit + integration tests (real PostgreSQL, real WebSockets, MCP SDK client).
+- Proxmox driver: against an in-process fake of the Proxmox VE REST API. Hyper-V driver: generated PowerShell is
+  asserted and fixture outputs parsed. Neither was run on real hardware in CI.
+- `install-host-agent.sh`: executed end to end in tests (download, checksum, wrapper, registration as an
+  unprivileged user, agent connects, upgrade, uninstall) with `--no-service`; the systemd unit is reviewed.
+- `install-host-agent.ps1`, the Dockerfiles and `docker-compose.yml`: reviewed and syntax-checked (YAML parsed);
+  Docker and Windows were not available in the build environment, so images were not built there.

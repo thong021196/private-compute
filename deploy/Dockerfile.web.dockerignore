@@ -1,0 +1,16 @@
+# BuildKit uses <Dockerfile>.dockerignore next to the Dockerfile (build context = repository root).
+**/node_modules
+**/dist
+**/.next
+**/coverage
+**/*.log
+**/*.tsbuildinfo
+.git
+.pgdata
+.env
+.env.*
+!.env.example
+tests/load/results
+tests/e2e/test-results
+tests/e2e/playwright-report
+apps/web/.next

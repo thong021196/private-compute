@@ -11,6 +11,19 @@ export function newId(prefix: string, bytes = 10): string {
 }
 
 export const ID_PREFIX = {
-  org: 'org', user: 'usr', group: 'grp', invite: 'inv', host: 'hst', template: 'tpl', machine: 'mch',
-  agent: 'agt', job: 'job', batch: 'bat', view: 'vrq', backup: 'bak', code: 'ecd', outbox: 'out', recovery: 'rcv',
+  org: 'org',
+  user: 'usr',
+  group: 'grp',
+  invite: 'inv',
+  host: 'hst',
+  template: 'tpl',
+  machine: 'mch',
+  agent: 'agt',
+  job: 'job',
+  batch: 'bat',
+  view: 'vrq',
+  backup: 'bak',
+  code: 'ecd',
+  outbox: 'out',
+  recovery: 'rcv',
 } as const;

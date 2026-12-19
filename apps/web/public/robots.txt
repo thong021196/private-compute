@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /vi$
+Allow: /en$
+Disallow: /api/
+Disallow: /vi/app
+Disallow: /en/app
+Disallow: /vi/me
+Disallow: /en/me
+Disallow: /vi/ops
+Disallow: /en/ops
+Disallow: /vi/session
+Disallow: /en/session

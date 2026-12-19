@@ -1,0 +1,159 @@
+# Private Compute — single-server deployment.
+#
+#   cp .env.example .env            # at the repository root; set POSTGRES_PASSWORD, DESKTOP_TOKEN_KEY, DATA_ENC_KEY,
+#                                   # MINIO_ROOT_PASSWORD, URLs and (optional) SMTP_URL
+#   docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
+#
+# Services: postgres (16), migrate (one-shot), gateway (:4000), web (:3000), guacd (internal), minio (+ bucket init).
+# Put a TLS reverse proxy (Caddy, nginx, Traefik) in front of web and gateway in production and set
+# APP_URL / GATEWAY_URL / GATEWAY_PUBLIC_WS to the public https:// / wss:// addresses.
+name: private-compute
+
+x-app-env: &app-env
+  NODE_ENV: production
+  DATABASE_URL: postgres://pc:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/pc
+  APP_URL: ${APP_URL:-http://localhost:3000}
+  GATEWAY_URL: ${GATEWAY_URL:-http://localhost:4000}
+  GATEWAY_PUBLIC_WS: ${GATEWAY_PUBLIC_WS:-ws://localhost:4000}
+  RP_ID: ${RP_ID:-localhost}
+  RP_NAME: ${RP_NAME:-Private Compute}
+  DESKTOP_TOKEN_KEY: ${DESKTOP_TOKEN_KEY:?set DESKTOP_TOKEN_KEY (64 hex chars) in .env}
+  DATA_ENC_KEY: ${DATA_ENC_KEY:?set DATA_ENC_KEY (64 hex chars) in .env}
+  DATA_ENC_KEY_ID: ${DATA_ENC_KEY_ID:-v1}
+  DATA_ENC_PREVIOUS_KEYS: ${DATA_ENC_PREVIOUS_KEYS:-}
+  MAIL_FROM: ${MAIL_FROM:-Private Compute <no-reply@privatecompute.example>}
+  SMTP_URL: ${SMTP_URL:-}
+  SMTP_ALLOW_PLAINTEXT: ${SMTP_ALLOW_PLAINTEXT:-0}
+  SSO_ALLOW_PRIVATE_NETWORKS: ${SSO_ALLOW_PRIVATE_NETWORKS:-0}
+
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+services:
+  postgres:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pc
+      POSTGRES_DB: pc
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    command: ["postgres", "-c", "max_connections=300", "-c", "shared_buffers=256MB"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pc -d pc"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    shm_size: 256mb
+
+  migrate:
+    image: private-compute/gateway:${PC_VERSION:-latest}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.gateway
+    command: ["node", "dist/migrate.js"]
+    environment:
+      <<: *app-env # migrate re-encrypts secrets at rest, so it needs the DATA_ENC_* keys too
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    <<: *hardening
+
+  gateway:
+    image: private-compute/gateway:${PC_VERSION:-latest}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.gateway
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      GATEWAY_HOST: 0.0.0.0
+      GATEWAY_PORT: "4000"
+      GATEWAY_TRUST_PROXY: ${GATEWAY_TRUST_PROXY:-0}
+      GATEWAY_DB_POOL: ${GATEWAY_DB_POOL:-20}
+      GUACD_HOST: guacd
+      GUACD_PORT: "4822"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    ports:
+      - "${GATEWAY_BIND:-0.0.0.0}:4000:4000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      guacd:
+        condition: service_started
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    read_only: true
+    tmpfs:
+      - /tmp
+    stop_grace_period: 20s
+    <<: *hardening
+
+  web:
+    image: private-compute/web:${PC_VERSION:-latest}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+    ports:
+      - "${WEB_BIND:-0.0.0.0}:3000:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 20s
+    <<: *hardening
+
+  guacd:
+    # Remote desktop proxy (RDP/VNC/SSH). Internal only: reached by the gateway at guacd:4822.
+    image: guacamole/guacd:1.5.5
+    restart: unless-stopped
+
+  minio:
+    # S3-compatible object storage for off-site backups (object lock = immutable copies).
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-pc-admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
+    volumes:
+      - minio:/data
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-pc-admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
+      BACKUP_BUCKET: ${BACKUP_BUCKET:-pc-backups}
+      BACKUP_IMMUTABLE_DAYS: ${BACKUP_IMMUTABLE_DAYS:-30}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        mc alias set pc http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" &&
+        mc mb --ignore-existing --with-lock "pc/$$BACKUP_BUCKET" &&
+        mc retention set --default COMPLIANCE "$${BACKUP_IMMUTABLE_DAYS}d" "pc/$$BACKUP_BUCKET"
+    restart: "no"
+
+volumes:
+  pgdata:
+  minio:

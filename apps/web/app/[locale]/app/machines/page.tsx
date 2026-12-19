@@ -1,0 +1,170 @@
+import { type MachineKind, machines, orgs } from '@pc/core';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { Suspense } from 'react';
+import { Icon } from '@/components/Icon';
+import { I18nProvider } from '@/components/i18n/I18nProvider';
+import { CreateTemplate } from '@/components/machines/CreateTemplate';
+import { MachineTable } from '@/components/machines/MachineTable';
+import { ProvisionLauncher } from '@/components/machines/ProvisionWizard';
+import { Header } from '@/components/shell/Header';
+import { LinkTabs } from '@/components/ui/LinkTabs';
+import { Chips, Pager, SearchBox } from '@/components/ui/ListControls';
+import { clientMessages, resolveLocale, serverFmt, serverT } from '@/lib/i18n';
+import { canManage, listParams, requireStaff, type SearchParams, soft } from '@/lib/server';
+
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+  const { t } = serverT(await resolveLocale(params));
+  return { title: t('meta.machines') };
+}
+
+const KINDS: (MachineKind | 'all')[] = ['all', 'employee', 'shared', 'agent', 'physical'];
+
+export default async function MachinesPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ locale: string }>;
+  searchParams: SearchParams;
+}) {
+  const locale = await resolveLocale(params);
+  const { t } = serverT(locale);
+  const { ctx, role } = await requireStaff(locale, `/${locale}/app/machines`);
+  const sp = await searchParams;
+  const { q, cursor, limit, one } = listParams(sp);
+  const view = one('view') === 'templates' ? 'templates' : 'all';
+  const kindParam = one('kind');
+  const kind = KINDS.includes(kindParam as MachineKind) && kindParam !== 'all' ? (kindParam as MachineKind) : undefined;
+  const manage = canManage(role);
+  const base = `/${locale}/app`;
+  const [org, page, templates, running] = await Promise.all([
+    orgs.getOrg(ctx),
+    view === 'all'
+      ? machines.listMachines(ctx, { q, cursor, limit, kind })
+      : soft(machines.listMachines(ctx, { limit: 1 }), null, 'listMachines'),
+    view === 'templates' ? soft(machines.listTemplates(ctx), [], 'listTemplates') : Promise.resolve([]),
+    soft(
+      machines.listMachines(ctx, { status: 'running', limit: 1 }).then((r) => r.total),
+      0,
+      'running count',
+    ),
+  ]);
+  const fmt = serverFmt(locale, org.timezone);
+  const counts = page?.counts ?? { all: 0, employee: 0, shared: 0, agent: 0, physical: 0 };
+  return (
+    <I18nProvider
+      locale={locale}
+      timeZone={org.timezone}
+      messages={clientMessages(locale, ['machines', 'provision', 'templates'])}
+    >
+      <Header t={t} crumbs={[{ label: org.name, href: base }, { label: t('nav.machines') }]} />
+      <main id="main" className="wrap">
+        <div className="ph">
+          <div>
+            <h1 className="h1">{t('machines.title')}</h1>
+            <p className="sub">{t('machines.countLine', { total: counts.all, running })}</p>
+          </div>
+          {manage ? (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {view === 'templates' ? <CreateTemplate /> : null}
+              <Suspense fallback={null}>
+                <ProvisionLauncher />
+              </Suspense>
+            </div>
+          ) : null}
+        </div>
+        <LinkTabs
+          label={t('machines.title')}
+          current={view}
+          tabs={[
+            { key: 'all', label: t('machines.tabAll'), href: `${base}/machines` },
+            { key: 'templates', label: t('machines.tabTemplates'), href: `${base}/machines?view=templates` },
+          ]}
+        />
+        {view === 'all' && page ? (
+          <>
+            <div className="toolbar">
+              <Suspense fallback={null}>
+                <SearchBox label={t('machines.search')} placeholder={t('machines.searchPh')} />
+                <Chips
+                  label={t('machines.col.kind')}
+                  param="kind"
+                  options={KINDS.map((k) => ({
+                    value: k,
+                    label: k === 'all' ? t('common.all') : t(`common.kind.${k}`),
+                    count: fmt.num(counts[k]),
+                  }))}
+                />
+              </Suspense>
+            </div>
+            <MachineTable
+              rows={page.items}
+              canPower
+              emptyAction={
+                q || kind ? (
+                  <Link href={`${base}/machines`} className="btn btn-secondary btn-sm">
+                    {t('common.clearFilters')}
+                  </Link>
+                ) : null
+              }
+            />
+            <Suspense fallback={null}>
+              <Pager
+                shown={page.items.length}
+                total={page.total}
+                nextCursor={page.nextCursor}
+                unit={t('machines.unit')}
+                limit={limit}
+              />
+            </Suspense>
+          </>
+        ) : (
+          <>
+            <p className="small muted" style={{ margin: '0 0 16px' }}>
+              {t('templates.intro')}
+            </p>
+            {templates.length === 0 ? (
+              <div className="card empty">
+                <div className="h3">{t('templates.emptyT')}</div>
+                <div className="small muted">{t('templates.emptyD')}</div>
+              </div>
+            ) : (
+              <div className="grid g3">
+                {templates.map((tp) => (
+                  <div className="card" key={tp.id}>
+                    <div className="card-b">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                        <span className={`otile${tp.forAgents ? ' ai' : ''}`}>
+                          <Icon name={tp.forAgents ? 'ai' : 'layers'} />
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                          <h2 className="h3">{tp.name}</h2>
+                          <div className="small muted">{tp.os}</div>
+                        </div>
+                      </div>
+                      <p className="small muted" style={{ margin: '12px 0 0' }}>
+                        {tp.apps || t('templates.noApps')}
+                      </p>
+                    </div>
+                    <div className="card-f">
+                      <span>{t('templates.usedBy', { count: tp.usedBy })}</span>
+                      {manage ? (
+                        <Link
+                          href={`${base}/machines?view=templates&new=1&tpl=${tp.id}`}
+                          className="btn btn-secondary btn-sm"
+                          scroll={false}
+                        >
+                          {t('templates.use')}
+                        </Link>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </main>
+    </I18nProvider>
+  );
+}

@@ -21,6 +21,10 @@ export interface Ctx {
   actor: Actor;
   ip?: string | null;
   now?: () => Date; // injectable clock for tests
+  /** Additive (set by ctxFromSession): network policy status for this request (session.from / officeCidrs). */
+  network?: { from: OrgPolicies['session']['from']; allowed: boolean };
+  /** Additive (set by ctxFromSession): the session id must be rotated (privilege changed). See auth.rotateSessionIfDue. */
+  sessionRotationDue?: boolean;
 }
 
 // ---------- Common ----------
@@ -48,12 +52,23 @@ export interface OrgPolicies {
     from: 'anywhere' | 'office' | 'office_vpn';
     idleLockMinutes: 15 | 30 | 60;
     selfAddPhysical: boolean;
+    /** Additive: office (and VPN egress) networks, IPv4/IPv6 CIDR. Required when `from` is not 'anywhere'. */
+    officeCidrs: string[];
   };
   remote: { alwaysAsk: true; banner: true; audit: true; vendorSupportUntil: string | null };
   ai: { employeeAttach: boolean; maxPerMachine: 1 | 2 | 3; keepOn: boolean; blockWeb: true; recordDays: 0 | 30 };
   backup: {
     offsite: 'pc_cloud' | 's3';
-    s3?: { endpoint: string; bucket: string; accessKeyId: string; objectLock: boolean };
+    s3?: {
+      endpoint: string;
+      bucket: string;
+      accessKeyId: string;
+      objectLock: boolean;
+      /** Additive, server-managed: a secret access key is stored encrypted (never returned). */
+      secretKeySet?: boolean;
+      /** Additive, write-only (policy PATCH): stored encrypted in org_secrets; `null` removes it. Never returned. */
+      secretAccessKey?: string | null;
+    };
     schedule: 'daily_2300' | 'twice_daily';
     keepDaily: number;
     keepWeekly: number;
@@ -85,6 +100,19 @@ export interface MemberDto {
   machineCount: number;
   mfa: 'passkey' | 'totp' | 'passkey+totp' | 'none';
   lastSeenAt: string | null;
+  /** Additive: membership creation time. */
+  joinedAt?: string;
+}
+
+export interface InvitePreview {
+  orgId: string;
+  orgName: string;
+  orgLocale: 'en' | 'vi';
+  inviterName: string | null;
+  email: string;
+  role: Role;
+  expiresAt: string;
+  status: 'pending' | 'accepted' | 'expired';
 }
 
 export interface GroupDto {
@@ -112,6 +140,8 @@ export interface HostDto {
   agentVersion: string;
   lastSeenAt: string | null;
   createdAt: string;
+  /** Additive: last known LAN/public address reported at registration. */
+  ip?: string | null;
 }
 
 export type MachineKind = 'employee' | 'shared' | 'agent' | 'physical';
@@ -170,6 +200,8 @@ export interface AgentDto {
   scopes: AgentScopes;
   mcpUrl: string;
   createdAt: string;
+  /** Additive: when the current MCP token was issued. */
+  tokenCreatedAt?: string;
 }
 
 export interface JobDto {
@@ -194,6 +226,8 @@ export interface ViewRequestDto {
   reason: string;
   status: 'pending' | 'accepted' | 'denied' | 'ended' | 'expired';
   expiresAt: string;
+  /** Additive: machine display name. */
+  machineName?: string;
 }
 
 export interface AuditDto {
@@ -214,10 +248,22 @@ export interface OverviewDto {
   members: { total: number; invited: number };
   agents: { total: number; active: number; resting: number };
   hosts: { total: number; online: number };
-  attention: { kind: 'disk' | 'backup' | 'invite' | 'host_offline'; severity: 'warn' | 'info' | 'error'; targetId: string; data: Record<string, string | number> }[];
+  attention: {
+    kind: 'disk' | 'backup' | 'invite' | 'host_offline';
+    severity: 'warn' | 'info' | 'error';
+    targetId: string;
+    data: Record<string, string | number>;
+  }[];
   activeAgents: AgentDto[];
   recentAudit: AuditDto[];
-  setup: { hostConnected: boolean; templateCreated: boolean; memberInvited: boolean; agentAdded: boolean; backupOffsite: boolean; ssoConnected: boolean };
+  setup: {
+    hostConnected: boolean;
+    templateCreated: boolean;
+    memberInvited: boolean;
+    agentAdded: boolean;
+    backupOffsite: boolean;
+    ssoConnected: boolean;
+  };
 }
 
 export interface UsageDto {
@@ -242,21 +288,91 @@ export interface AuthService {
   /** Sends a 6-digit code to the email (writes outbox). Rate limited: 5 per 15 min per email. */
   requestEmailCode(db: Db, input: { email: string; purpose: 'signup' | 'login'; ip?: string }): Promise<{ sent: true }>;
   /** Verifies code (max 5 attempts). Creates the user for signup. Returns a session token with mfaPassed=false. */
-  verifyEmailCode(db: Db, input: { email: string; code: string; name?: string; ip?: string; userAgent?: string }): Promise<{ sessionToken: string; userId: string; isNew: boolean; needsMfaSetup: boolean }>;
+  verifyEmailCode(
+    db: Db,
+    input: { email: string; code: string; name?: string; locale?: 'en' | 'vi'; ip?: string; userAgent?: string },
+  ): Promise<{ sessionToken: string; userId: string; isNew: boolean; needsMfaSetup: boolean }>;
   beginTotpSetup(db: Db, userId: string): Promise<{ secret: string; otpauthUrl: string }>;
-  confirmTotp(db: Db, sessionToken: string, code: string): Promise<{ recoveryCodes: string[] }>;
-  verifyTotp(db: Db, sessionToken: string, code: string): Promise<{ ok: true }>;
-  useRecoveryCode(db: Db, sessionToken: string, code: string): Promise<{ ok: true }>;
+  /** Additive: `opts.rotate` → MFA completion rotates the session id (new token returned as `sessionToken`). */
+  confirmTotp(
+    db: Db,
+    sessionToken: string,
+    code: string,
+    opts?: RotateOpts,
+  ): Promise<{ recoveryCodes: string[]; sessionToken?: string }>;
+  verifyTotp(
+    db: Db,
+    sessionToken: string,
+    code: string,
+    opts?: RotateOpts,
+  ): Promise<{ ok: true; sessionToken?: string }>;
+  useRecoveryCode(
+    db: Db,
+    sessionToken: string,
+    code: string,
+    opts?: RotateOpts,
+  ): Promise<{ ok: true; sessionToken?: string }>;
   passkeyRegistrationOptions(db: Db, userId: string, rpId: string, origin: string): Promise<unknown>;
-  passkeyRegistrationVerify(db: Db, sessionToken: string, response: unknown, rpId: string, origin: string): Promise<{ ok: true; recoveryCodes: string[] }>;
+  passkeyRegistrationVerify(
+    db: Db,
+    sessionToken: string,
+    response: unknown,
+    rpId: string,
+    origin: string,
+    opts?: RotateOpts,
+  ): Promise<{ ok: true; recoveryCodes: string[]; sessionToken?: string }>;
   passkeyAuthOptions(db: Db, email: string, rpId: string): Promise<unknown>;
-  passkeyAuthVerify(db: Db, email: string, response: unknown, rpId: string, origin: string, meta: { ip?: string; userAgent?: string }): Promise<{ sessionToken: string; userId: string }>;
+  passkeyAuthVerify(
+    db: Db,
+    email: string,
+    response: unknown,
+    rpId: string,
+    origin: string,
+    meta: { ip?: string; userAgent?: string },
+  ): Promise<{ sessionToken: string; userId: string }>;
   /** Resolves a session cookie. Returns null when missing/expired. */
-  getSession(db: Db, sessionToken: string): Promise<{ userId: string; orgId: string | null; mfaPassed: boolean; expiresAt: Date } | null>;
-  switchOrg(db: Db, sessionToken: string, orgId: string): Promise<void>;
+  getSession(
+    db: Db,
+    sessionToken: string,
+  ): Promise<{ userId: string; orgId: string | null; mfaPassed: boolean; expiresAt: Date } | null>;
+  /** Additive: `opts.rotate` issues a new session id (returned) and invalidates the old one atomically. */
+  switchOrg(db: Db, sessionToken: string, orgId: string, opts?: RotateOpts): Promise<{ sessionToken?: string }>;
   logout(db: Db, sessionToken: string): Promise<void>;
   /** Builds a Ctx for the session's current org (throws UNAUTHENTICATED / MFA_REQUIRED / FORBIDDEN). */
   ctxFromSession(db: Db, sessionToken: string, ip?: string | null): Promise<Ctx>;
+  /** Additive: user + session facts for /api/v1/me (works before MFA and without an org). */
+  whoami(db: Db, sessionToken: string): Promise<WhoAmI>;
+  /** Additive: Ctx for the operator console (users.is_operator + MFA). */
+  operatorCtxFromSession(db: Db, sessionToken: string, ip?: string | null): Promise<Ctx>;
+  /** Additive: housekeeping of expired sessions/codes/challenges/rate-limit windows. */
+  purgeExpired(db: Db): Promise<void>;
+  /** Additive: replaces the session id now (old token dies immediately). UNAUTHENTICATED when missing/expired. */
+  rotateSession(db: Db, sessionToken: string): Promise<{ sessionToken: string }>;
+  /**
+   * Additive: rotates only when a privilege change flagged the session (Ctx.sessionRotationDue). The old token keeps
+   * working for `graceSec` (default 60 s) so parallel requests do not fail. Null when nothing was due.
+   */
+  rotateSessionIfDue(db: Db, sessionToken: string, graceSec?: number): Promise<{ sessionToken: string } | null>;
+  /** Additive: ends every session of the signed-in user in every organisation (this device included). */
+  logoutEverywhere(db: Db, sessionToken: string): Promise<{ ended: number }>;
+}
+
+export interface RotateOpts {
+  rotate?: boolean;
+}
+
+export interface WhoAmI {
+  user: { id: string; email: string; name: string; locale: 'en' | 'vi'; isOperator: boolean };
+  session: {
+    orgId: string | null;
+    mfaPassed: boolean;
+    expiresAt: string;
+    /** Additive: first factor of this session. */
+    authMethod?: 'email' | 'passkey' | 'sso';
+    /** Additive: SSO sessions are pinned to the connection's organisation. */
+    pinnedOrgId?: string | null;
+  };
+  mfa: { totp: boolean; passkeys: number; recoveryCodesLeft: number };
 }
 
 export interface OrgService {
@@ -268,30 +384,101 @@ export interface OrgService {
   overview(ctx: Ctx): Promise<OverviewDto>;
   usage(ctx: Ctx): Promise<UsageDto>;
   deleteOrg(ctx: Ctx, confirmName: string): Promise<void>;
+  /** Additive: owner hands ownership to an active member and becomes admin. */
+  transferOwnership(ctx: Ctx, toUserId: string): Promise<void>;
 }
 
 export interface MemberService {
-  listMembers(ctx: Ctx, q: ListQuery & { role?: Role | 'admin_any'; status?: 'invited' | 'active' | 'suspended' }): Promise<Page<MemberDto>>;
+  listMembers(
+    ctx: Ctx,
+    q: ListQuery & { role?: Role | 'admin_any'; status?: 'invited' | 'active' | 'suspended'; groupId?: string },
+  ): Promise<Page<MemberDto>>;
   getMember(ctx: Ctx, userId: string): Promise<MemberDto>;
-  invite(ctx: Ctx, input: { emails: string[]; role: Role; groupId?: string | null; provisionMachine?: boolean }): Promise<{ invited: number; skipped: string[] }>;
+  invite(
+    ctx: Ctx,
+    input: { emails: string[]; role: Role; groupId?: string | null; provisionMachine?: boolean },
+  ): Promise<{ invited: number; skipped: string[] }>;
   acceptInvite(db: Db, input: { token: string; userId: string }): Promise<{ orgId: string }>;
   resendInvite(ctx: Ctx, email: string): Promise<void>;
+  /** Additive: public invite landing data (the token is the secret). */
+  previewInvite(db: Db, token: string): Promise<InvitePreview>;
   updateMember(ctx: Ctx, userId: string, patch: { role?: Role; groupIds?: string[] }): Promise<MemberDto>;
   /** Offboarding: suspend + end sessions + reassign machine/agents. Reversible for 30 days via reactivate. */
-  offboard(ctx: Ctx, userId: string, input: { machine: 'transfer' | 'keep_off' | 'delete_30d'; transferTo?: string; agentsTo?: string | null }): Promise<void>;
+  offboard(
+    ctx: Ctx,
+    userId: string,
+    input: { machine: 'transfer' | 'keep_off' | 'delete_30d'; transferTo?: string; agentsTo?: string | null },
+  ): Promise<void>;
   reactivate(ctx: Ctx, userId: string): Promise<void>;
   listGroups(ctx: Ctx): Promise<GroupDto[]>;
-  createGroup(ctx: Ctx, input: { name: string; templateId?: string | null; autoProvision?: boolean }): Promise<GroupDto>;
+  createGroup(
+    ctx: Ctx,
+    input: { name: string; templateId?: string | null; autoProvision?: boolean },
+  ): Promise<GroupDto>;
+  /** Additive: what an offboarding will affect (wizard preview). */
+  offboardPreview(
+    ctx: Ctx,
+    userId: string,
+  ): Promise<{
+    machines: { id: string; name: string; kind: string; status: string }[];
+    agents: { id: string; name: string; status: string }[];
+  }>;
+  /** Additive: a member's signed-in devices in this org (admin or self). */
+  listSessions(ctx: Ctx, userId: string): Promise<SessionDto[]>;
+  /** Additive: ends every session of the member in this org (admin or self). */
+  signOutEverywhere(ctx: Ctx, userId: string): Promise<{ ended: number }>;
+  /** Additive: removes the member's MFA factors so they enrol again (lost phone). Guarded, see docs. */
+  resetLogin(ctx: Ctx, userId: string): Promise<void>;
+}
+
+export interface SessionDto {
+  id: string; // short, non-secret handle (prefix of the stored hash)
+  createdAt: string;
+  expiresAt: string;
+  ip: string | null;
+  userAgent: string | null;
+  mfaPassed: boolean;
 }
 
 export interface HostService {
   createRegistrationCode(ctx: Ctx): Promise<{ code: string; expiresAt: string }>; // e.g. PCR-7F3K-92QD-LM8X, 24h, single use
   /** Called by gateway when a host agent registers with a code. Returns the long-lived host token (shown once). */
-  registerHost(db: Db, input: { code: string; name: string; platform: 'hyperv' | 'proxmox' | 'mock'; os: string; cpuCores: number; ramMb: number; diskGb: number; agentVersion: string; ip?: string }): Promise<{ hostId: string; orgId: string; token: string }>;
+  registerHost(
+    db: Db,
+    input: {
+      code: string;
+      name: string;
+      platform: 'hyperv' | 'proxmox' | 'mock';
+      os: string;
+      cpuCores: number;
+      ramMb: number;
+      diskGb: number;
+      agentVersion: string;
+      ip?: string;
+    },
+  ): Promise<{ hostId: string; orgId: string; token: string }>;
   authenticateHost(db: Db, token: string): Promise<{ hostId: string; orgId: string } | null>;
   /** Batched heartbeat write (gateway coalesces). */
-  recordHeartbeats(db: Db, beats: { hostId: string; cpuPct: number; diskUsedGb: number; at: Date; vms?: { externalRef: string; status: 'running' | 'stopped' }[] }[]): Promise<void>;
+  recordHeartbeats(
+    db: Db,
+    beats: {
+      hostId: string;
+      cpuPct: number;
+      diskUsedGb: number;
+      at: Date;
+      vms?: { externalRef: string; status: 'running' | 'stopped' }[];
+    }[],
+  ): Promise<void>;
   markStaleHostsOffline(db: Db, olderThanMs: number): Promise<{ hostId: string; orgId: string }[]>;
+  /**
+   * Additive: host agent reconnected (hello) — store its current hardware. Audits `host.capacity_change`
+   * (with before/after) only when a value actually changed. Returns the changed field names.
+   */
+  updateCapacity(
+    db: Db,
+    hostId: string,
+    input: { cpuCores: number; ramMb: number; diskGb: number; diskUsedGb: number; os?: string; agentVersion?: string },
+  ): Promise<{ changed: string[] }>;
   listHosts(ctx: Ctx, q?: ListQuery): Promise<Page<HostDto>>;
   getHost(ctx: Ctx, hostId: string): Promise<HostDto>;
   updateHost(ctx: Ctx, hostId: string, patch: { name?: string; location?: string }): Promise<HostDto>;
@@ -299,64 +486,331 @@ export interface HostService {
 }
 
 export interface MachineService {
-  listMachines(ctx: Ctx, q: ListQuery & { kind?: MachineKind; status?: MachineStatus; hostId?: string; mine?: boolean }): Promise<Page<MachineDto> & { counts: Record<MachineKind | 'all', number> }>;
+  listMachines(
+    ctx: Ctx,
+    q: ListQuery & {
+      kind?: MachineKind;
+      status?: MachineStatus;
+      hostId?: string;
+      mine?: boolean;
+      ownerUserId?: string;
+    },
+  ): Promise<Page<MachineDto> & { counts: Record<MachineKind | 'all', number> }>;
   getMachine(ctx: Ctx, machineId: string): Promise<MachineDto>;
   /** Provision one or many machines (group). Validates host capacity. Creates jobs (create_vm) in one batch. */
-  provision(ctx: Ctx, input: {
-    target: { type: 'user'; userId: string } | { type: 'group'; groupId: string } | { type: 'shared'; name: string; userIds: string[] } | { type: 'agent'; agentId?: string; name?: string };
-    templateId: string;
-    size: 'small' | 'medium' | 'large'; // 2/4GB/80, 4/8GB/120, 8/16GB/200
-    hostId: string;
-  }): Promise<{ batchId: string; machineIds: string[]; jobIds: string[] }>;
+  provision(
+    ctx: Ctx,
+    input: {
+      target:
+        | { type: 'user'; userId: string }
+        | { type: 'group'; groupId: string }
+        | { type: 'shared'; name: string; userIds: string[] }
+        | { type: 'agent'; agentId?: string; name?: string };
+      templateId: string;
+      size: 'small' | 'medium' | 'large'; // 2/4GB/80, 4/8GB/120, 8/16GB/200
+      hostId: string;
+    },
+  ): Promise<{ batchId: string; machineIds: string[]; jobIds: string[] }>;
   /** Physical PC self-registration by an employee (policy session.selfAddPhysical). */
-  addPhysical(ctx: Ctx, input: { name: string; hostname: string; os: string; cpu: string; ramMb: number }): Promise<MachineDto>;
+  addPhysical(
+    ctx: Ctx,
+    input: { name: string; hostname: string; os: string; cpu: string; ramMb: number; location?: string },
+  ): Promise<MachineDto>;
   power(ctx: Ctx, machineIds: string[], action: 'start' | 'stop' | 'restart'): Promise<{ jobIds: string[] }>;
   resize(ctx: Ctx, machineId: string, size: 'small' | 'medium' | 'medium_plus' | 'large'): Promise<{ jobId: string }>;
   rename(ctx: Ctx, machineId: string, name: string): Promise<MachineDto>;
   remove(ctx: Ctx, machineId: string, confirmName: string): Promise<{ jobId: string | null }>;
   setAccess(ctx: Ctx, machineId: string, userIds: string[]): Promise<void>; // shared machines only
   listTemplates(ctx: Ctx): Promise<TemplateDto[]>;
-  createTemplate(ctx: Ctx, input: { name: string; os: string; apps: string; forAgents: boolean; sourceRef: string }): Promise<TemplateDto>;
+  createTemplate(
+    ctx: Ctx,
+    input: { name: string; os: string; apps: string; forAgents: boolean; sourceRef: string },
+  ): Promise<TemplateDto>;
   /** Desktop access. Owner/shared user → 'use'. Admin/support on employee machine → requires accepted view request. Agent/shared machines → admins can view directly. */
   grantDesktop(ctx: Ctx, machineId: string, opts?: { viewRequestId?: string }): Promise<DesktopGrant>;
-  requestView(ctx: Ctx, machineId: string, input: { mode: 'view' | 'control'; reason: string }): Promise<ViewRequestDto>;
+  requestView(
+    ctx: Ctx,
+    machineId: string,
+    input: { mode: 'view' | 'control'; reason: string },
+  ): Promise<ViewRequestDto>;
   decideView(ctx: Ctx, requestId: string, decision: 'accept' | 'deny'): Promise<ViewRequestDto>; // only the machine owner
   endView(ctx: Ctx, requestId: string): Promise<void>;
   listPendingViewRequestsForMe(ctx: Ctx): Promise<ViewRequestDto[]>;
-  listJobs(ctx: Ctx, q: ListQuery & { batchId?: string; machineId?: string }): Promise<Page<JobDto>>;
+  /** Additive: one view request (requester, machine owner or staff). */
+  getViewRequest(ctx: Ctx, requestId: string): Promise<ViewRequestDto>;
+  listJobs(
+    ctx: Ctx,
+    q: ListQuery & { batchId?: string; machineId?: string; status?: JobDto['status'] },
+  ): Promise<Page<JobDto>>;
   /** Gateway → core: host agent reports progress. */
-  updateJobFromHost(db: Db, hostId: string, update: { jobId: string; status: JobDto['status']; progress: number; step: string; error?: string; result?: Record<string, unknown> }): Promise<void>;
-  claimJobsForHost(db: Db, hostId: string, limit: number): Promise<{ id: string; type: string; machineId: string | null; payload: Record<string, unknown> }[]>;
-  listBackups(ctx: Ctx, machineId: string): Promise<{ id: string; startedAt: string; sizeBytes: number; offsite: boolean; status: string }[]>;
+  updateJobFromHost(
+    db: Db,
+    hostId: string,
+    update: {
+      jobId: string;
+      status: JobDto['status'];
+      progress: number;
+      step: string;
+      error?: string;
+      result?: Record<string, unknown>;
+    },
+  ): Promise<void>;
+  claimJobsForHost(
+    db: Db,
+    hostId: string,
+    limit: number,
+  ): Promise<{ id: string; type: string; machineId: string | null; payload: Record<string, unknown> }[]>;
+  listBackups(
+    ctx: Ctx,
+    machineId: string,
+  ): Promise<
+    { id: string; startedAt: string; sizeBytes: number; offsite: boolean; status: string; finishedAt?: string | null }[]
+  >;
   backupNow(ctx: Ctx, machineIds?: string[]): Promise<{ jobIds: string[] }>;
-  backupStatus(ctx: Ctx): Promise<{ rule32110: { copies: boolean; media: boolean; offsite: { ok: boolean; missing: { id: string; name: string }[] }; immutable: boolean; restoreTest: { ok: boolean; at: string | null } }; lastRunAt: string | null; offsiteGb: number; perMachine: { id: string; name: string; lastAt: string | null; sizeBytes: number; offsite: boolean; status: string }[] }>;
+  backupStatus(ctx: Ctx): Promise<{
+    rule32110: {
+      copies: boolean;
+      media: boolean;
+      offsite: { ok: boolean; missing: { id: string; name: string }[] };
+      immutable: boolean;
+      restoreTest: { ok: boolean; at: string | null };
+    };
+    lastRunAt: string | null;
+    offsiteGb: number;
+    perMachine: {
+      id: string;
+      name: string;
+      lastAt: string | null;
+      sizeBytes: number;
+      offsite: boolean;
+      status: string;
+    }[];
+  }>;
   enableOffsite(ctx: Ctx, machineIds: string[]): Promise<void>;
+  /** Additive: gateway sweeper — jobs claimed ('running') but silent for olderThanMs go back to 'queued'. */
+  requeueStaleJobs(db: Db, olderThanMs: number): Promise<number>;
+  /** Additive: sweeper — deletes machines whose offboarding grace period (delete_after) has passed. */
+  purgeScheduledDeletions(db: Db): Promise<{ machineIds: string[] }>;
+  /** Additive: people on a shared machine's access list. */
+  getAccess(ctx: Ctx, machineId: string): Promise<{ userId: string; name: string; email: string }[]>;
 }
 
 export interface AgentService {
-  listAgents(ctx: Ctx, q: ListQuery & { status?: 'active' | 'not_active'; onEmployeeMachine?: boolean }): Promise<Page<AgentDto>>;
+  listAgents(
+    ctx: Ctx,
+    q: ListQuery & { status?: 'active' | 'not_active'; onEmployeeMachine?: boolean; ownerUserId?: string },
+  ): Promise<Page<AgentDto>>;
   getAgent(ctx: Ctx, agentId: string): Promise<AgentDto>;
   /** Returns the MCP token once. */
-  createAgent(ctx: Ctx, input: { name: string; tool: string; ownerUserId: string; placement: 'new_machine' | 'connect_only' | 'employee_machine'; machineId?: string; hostId?: string; templateId?: string; scopes?: Partial<AgentScopes> }): Promise<{ agent: AgentDto; token: string }>;
+  createAgent(
+    ctx: Ctx,
+    input: {
+      name: string;
+      tool: string;
+      ownerUserId: string;
+      placement: 'new_machine' | 'connect_only' | 'employee_machine';
+      machineId?: string;
+      hostId?: string;
+      templateId?: string;
+      size?: 'small' | 'medium' | 'large';
+      task?: string;
+      scopes?: Partial<AgentScopes>;
+    },
+  ): Promise<{ agent: AgentDto; token: string }>;
   updateScopes(ctx: Ctx, agentId: string, scopes: Partial<AgentScopes>): Promise<AgentDto>;
   setStatus(ctx: Ctx, agentId: string, status: 'active' | 'paused' | 'stopped'): Promise<AgentDto>;
   stopAll(ctx: Ctx): Promise<{ stopped: number }>;
   resumeAll(ctx: Ctx): Promise<{ resumed: number }>;
   rotateToken(ctx: Ctx, agentId: string): Promise<{ token: string }>;
-  authenticateAgent(db: Db, token: string): Promise<{ agentId: string; orgId: string; status: string; scopes: AgentScopes; machineId: string | null; label: string } | null>;
+  authenticateAgent(
+    db: Db,
+    token: string,
+  ): Promise<{
+    agentId: string;
+    orgId: string;
+    status: string;
+    scopes: AgentScopes;
+    machineId: string | null;
+    label: string;
+  } | null>;
   /** Scope check used by the MCP gateway before forwarding a tool call. Writes an audit event (ok/blocked). */
-  authorizeAction(ctx: Ctx, action: { tool: string; path?: string; url?: string; app?: string }): Promise<{ allowed: boolean; reason?: string }>;
+  authorizeAction(
+    ctx: Ctx,
+    action: { tool: string; path?: string; url?: string; app?: string },
+  ): Promise<{ allowed: boolean; reason?: string }>;
+  /** Additive: agents attached to a machine. */
+  listForMachine(ctx: Ctx, machineId: string): Promise<AgentDto[]>;
 }
 
 export interface AuditService {
-  record(ctx: Ctx, e: { action: string; targetType?: string; targetId?: string; targetLabel?: string; result?: AuditDto['result']; meta?: Record<string, unknown> }): Promise<void>;
-  list(ctx: Ctx, q: ListQuery & { actorType?: 'user' | 'agent' | 'system'; since?: string; targetId?: string }): Promise<Page<AuditDto>>;
+  record(
+    ctx: Ctx,
+    e: {
+      action: string;
+      targetType?: string;
+      targetId?: string;
+      targetLabel?: string;
+      result?: AuditDto['result'];
+      meta?: Record<string, unknown>;
+      orgId?: string | null;
+    },
+  ): Promise<void>;
+  /** Additive filters: actorType 'host', action (exact, or prefix when it ends with '.'), result. */
+  list(
+    ctx: Ctx,
+    q: ListQuery & {
+      actorType?: 'user' | 'agent' | 'system' | 'host';
+      since?: string;
+      targetId?: string;
+      action?: string;
+      result?: AuditDto['result'];
+    },
+  ): Promise<Page<AuditDto>>;
   exportCsv(ctx: Ctx, q: { since?: string }): Promise<string>;
 }
 
 export interface OperatorService {
-  platformStats(ctx: Ctx): Promise<{ orgs: number; users: number; agents: number; hosts: number; hostsOffline: number; machines: number }>;
-  listOrgs(ctx: Ctx, q: ListQuery & { filter?: 'issue' | 'old_agent' | 'trial' }): Promise<Page<{ id: string; name: string; slug: string; plan: string; users: number; agents: number; hosts: number; hostsOffline: number; agentVersion: string; createdAt: string }>>;
+  platformStats(
+    ctx: Ctx,
+  ): Promise<{ orgs: number; users: number; agents: number; hosts: number; hostsOffline: number; machines: number }>;
+  listOrgs(
+    ctx: Ctx,
+    q: ListQuery & { filter?: 'issue' | 'old_agent' | 'trial' },
+  ): Promise<
+    Page<{
+      id: string;
+      name: string;
+      slug: string;
+      plan: string;
+      users: number;
+      agents: number;
+      hosts: number;
+      hostsOffline: number;
+      agentVersion: string;
+      createdAt: string;
+    }>
+  >;
+}
+
+// ---------- Security & identity (additive) ----------
+export type SsoProvider = 'google' | 'microsoft' | 'oidc';
+
+export interface SsoDomainDto {
+  domain: string;
+  verified: boolean;
+  verifiedAt: string | null;
+  /** DNS TXT record to create to prove control of the domain. */
+  txtName: string;
+  txtValue: string;
+}
+
+export interface SsoConnectionDto {
+  id: string;
+  provider: SsoProvider;
+  name: string;
+  issuer: string;
+  clientId: string;
+  /** The client secret is write-only; this is always true once stored. */
+  clientSecretSet: boolean;
+  tenantId: string | null;
+  allowedDomains: string[];
+  domains: SsoDomainDto[];
+  enabled: boolean;
+  jitProvision: boolean;
+  /** Redirect URI to register at the identity provider. */
+  redirectUri: string;
+  createdAt: string;
+  updatedAt: string;
+  lastTestedAt: string | null;
+  lastTestOk: boolean | null;
+  lastLoginAt: string | null;
+}
+
+export interface SsoConnectionInput {
+  provider: SsoProvider;
+  name?: string;
+  /** Generic OIDC only (Google/Microsoft issuers are derived). */
+  issuer?: string;
+  /** Microsoft Entra ID directory (tenant) id, a GUID. */
+  tenantId?: string;
+  clientId: string;
+  clientSecret: string;
+  allowedDomains: string[];
+  enabled?: boolean;
+  /** Create memberships for unknown people from a verified domain (no invite needed). */
+  jitProvision?: boolean;
+}
+
+export interface SsoTestResult {
+  ok: boolean;
+  issuer?: string;
+  authorizationEndpoint?: string;
+  tokenEndpoint?: string;
+  jwksUri?: string;
+  /** Stable reason when not ok: discovery_failed | issuer_mismatch | jwks_failed | invalid_discovery. */
+  error?: string;
+}
+
+export interface SsoLoginResult {
+  sessionToken: string;
+  userId: string;
+  orgId: string;
+  locale: 'en' | 'vi';
+  needsMfaSetup: boolean;
+  /** Where the browser goes after the MFA step: /{locale}/app (staff) or /{locale}/me (member). */
+  next: string;
+  /** Path of the MFA step (always required after SSO): verify or set up. */
+  redirect: string;
+}
+
+export interface SsoService {
+  listConnections(ctx: Ctx): Promise<SsoConnectionDto[]>;
+  createConnection(ctx: Ctx, input: SsoConnectionInput): Promise<SsoConnectionDto>;
+  updateConnection(
+    ctx: Ctx,
+    connectionId: string,
+    patch: Partial<Omit<SsoConnectionInput, 'provider'>>,
+  ): Promise<SsoConnectionDto>;
+  deleteConnection(ctx: Ctx, connectionId: string): Promise<void>;
+  /** Fetches the discovery document + JWKS and records the result. */
+  testConnection(ctx: Ctx, connectionId: string): Promise<SsoTestResult>;
+  /** Checks the DNS TXT record for one of the connection's domains. */
+  verifyDomain(ctx: Ctx, connectionId: string, domain: string): Promise<SsoDomainDto>;
+  /** Which connection handles an email address (by domain). */
+  discover(
+    db: Db,
+    input: { email: string; ip?: string | null },
+  ): Promise<
+    { sso: false } | { sso: true; connectionId: string; provider: SsoProvider; name: string; orgName: string }
+  >;
+  /** Builds the IdP authorization URL (code + PKCE S256 + state + nonce stored server-side, 10 min, single use). */
+  startLogin(
+    db: Db,
+    input: { connectionId: string; locale?: 'en' | 'vi'; emailHint?: string; ip?: string | null },
+  ): Promise<{ redirectUrl: string; browserBinding: string; expiresAt: string }>;
+  /** Handles the IdP callback; creates a pre-MFA session pinned to the connection's org. */
+  completeLogin(
+    db: Db,
+    input: {
+      code?: string;
+      state?: string;
+      error?: string;
+      browserBinding: string | null;
+      ip?: string | null;
+      userAgent?: string | null;
+    },
+  ): Promise<SsoLoginResult>;
+}
+
+export interface ScimConfigDto {
+  enabled: boolean;
+  /** SCIM base URL to paste into the identity provider. */
+  baseUrl: string;
+  tokenHint: string | null;
+  createdAt: string | null;
+  lastUsedAt: string | null;
+  /** SCIM can be turned on once an SSO connection is enabled. */
+  ssoReady: boolean;
 }
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] };

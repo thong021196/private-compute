@@ -4,16 +4,29 @@ import * as schema from './schema';
 
 export type Db = NodePgDatabase<typeof schema> & { $client: pg.Pool };
 
+// int8 (count(*), bigint sums) → JS number when safe; ids stay text because we cast explicitly.
+pg.types.setTypeParser(20, (v) => {
+  const n = Number(v);
+  return Number.isSafeInteger(n) ? n : v;
+});
+
 let shared: Db | null = null;
 
 /** Creates a pooled Drizzle client. `max` defaults to 20 connections per process. */
 export function createDb(url = process.env.DATABASE_URL ?? 'postgres://pc@127.0.0.1:54329/pc', max = 20): Db {
   const pool = new pg.Pool({ connectionString: url, max, idleTimeoutMillis: 30_000 });
+  // An idle client error must not crash the process (e.g. the server restarts).
+  pool.on('error', (err) => console.error('[pc/core] idle pg client error:', err.message));
   return drizzle(pool, { schema }) as Db;
 }
 
 /** Process-wide singleton used by apps (web, gateway). Tests create their own. */
 export function getDb(): Db {
-  if (!shared) shared = createDb();
+  if (!shared) shared = createDb(undefined, Number(process.env.DB_POOL_MAX ?? 20));
   return shared;
+}
+
+/** Overrides the process-wide Db (tests of route handlers / gateway). Pass null to reset. */
+export function setDb(db: Db | null): void {
+  shared = db;
 }

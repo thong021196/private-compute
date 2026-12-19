@@ -47,46 +47,78 @@ const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' 
 const createdAt = () => ts('created_at').notNull().defaultNow();
 
 /** Organisation (tenant). settings holds the policy document (see contracts.ts OrgPolicies). */
-export const orgs = pgTable('orgs', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  slug: text('slug').notNull().unique(),
-  plan: text('plan').notNull().default('standard'),
-  locale: text('locale').notNull().default('vi'),
-  timezone: text('timezone').notNull().default('Asia/Ho_Chi_Minh'),
-  settings: jsonb('settings').notNull().default(sql`'{}'::jsonb`),
-  createdAt: createdAt(),
-  deletedAt: ts('deleted_at'),
-});
+export const orgs = pgTable(
+  'orgs',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    slug: text('slug').notNull().unique(),
+    plan: text('plan').notNull().default('standard'),
+    locale: text('locale').notNull().default('vi'),
+    timezone: text('timezone').notNull().default('Asia/Ho_Chi_Minh'),
+    settings: jsonb('settings').notNull().default(sql`'{}'::jsonb`),
+    createdAt: createdAt(),
+    deletedAt: ts('deleted_at'),
+    /** Set by agents.stopAll (org-wide emergency stop); cleared by resumeAll / individual resume. */
+    agentsHaltedAt: ts('agents_halted_at'),
+    /** Diacritic-folded search text (pc_fold, see migration 0000). */
+    search: text('search').generatedAlwaysAs(sql`pc_fold(name || ' ' || slug)`),
+  },
+  (t) => [
+    index('orgs_created_idx').on(t.createdAt, t.id),
+    index('orgs_search_trgm_idx').using('gin', t.search.op('gin_trgm_ops')),
+  ],
+);
 
 /** Global identity. A user can belong to several orgs through memberships. */
-export const users = pgTable('users', {
-  id: text('id').primaryKey(),
-  email: text('email').notNull().unique(),
-  name: text('name').notNull(),
-  locale: text('locale').notNull().default('vi'),
-  isOperator: boolean('is_operator').notNull().default(false),
-  createdAt: createdAt(),
-});
+export const users = pgTable(
+  'users',
+  {
+    id: text('id').primaryKey(),
+    email: text('email').notNull().unique(),
+    name: text('name').notNull(),
+    locale: text('locale').notNull().default('vi'),
+    isOperator: boolean('is_operator').notNull().default(false),
+    createdAt: createdAt(),
+    search: text('search').generatedAlwaysAs(sql`pc_fold(name || ' ' || email)`),
+  },
+  (t) => [index('users_search_trgm_idx').using('gin', t.search.op('gin_trgm_ops'))],
+);
 
 export const memberships = pgTable(
   'memberships',
   {
-    orgId: text('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
-    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => orgs.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
     role: roleEnum('role').notNull().default('member'),
     status: memberStatusEnum('status').notNull().default('active'),
     createdAt: createdAt(),
     lastSeenAt: ts('last_seen_at'),
+    /** Offboarding (reversible for 30 days via members.reactivate). */
+    offboardedAt: ts('offboarded_at'),
+    offboard: jsonb('offboard').notNull().default(sql`'{}'::jsonb`),
+    /** Directory sync: SCIM externalId and who created the membership ('scim' | 'sso_jit' | null). */
+    scimExternalId: text('scim_external_id'),
+    provisionedBy: text('provisioned_by'),
   },
-  (t) => [primaryKey({ columns: [t.orgId, t.userId] }), index('memberships_user_idx').on(t.userId)],
+  (t) => [
+    primaryKey({ columns: [t.orgId, t.userId] }),
+    index('memberships_user_idx').on(t.userId),
+    index('memberships_org_created_idx').on(t.orgId, t.createdAt, t.userId),
+  ],
 );
 
 export const groups = pgTable(
   'groups',
   {
     id: text('id').primaryKey(),
-    orgId: text('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => orgs.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     templateId: text('template_id'),
     autoProvision: boolean('auto_provision').notNull().default(false),
@@ -98,17 +130,23 @@ export const groups = pgTable(
 export const groupMembers = pgTable(
   'group_members',
   {
-    groupId: text('group_id').notNull().references(() => groups.id, { onDelete: 'cascade' }),
-    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    groupId: text('group_id')
+      .notNull()
+      .references(() => groups.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
   },
-  (t) => [primaryKey({ columns: [t.groupId, t.userId] })],
+  (t) => [primaryKey({ columns: [t.groupId, t.userId] }), index('group_members_user_idx').on(t.userId)],
 );
 
 export const invites = pgTable(
   'invites',
   {
     id: text('id').primaryKey(),
-    orgId: text('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => orgs.id, { onDelete: 'cascade' }),
     email: text('email').notNull(),
     role: roleEnum('role').notNull().default('member'),
     groupId: text('group_id'),
@@ -119,7 +157,7 @@ export const invites = pgTable(
     acceptedAt: ts('accepted_at'),
     createdAt: createdAt(),
   },
-  (t) => [index('invites_org_idx').on(t.orgId)],
+  (t) => [index('invites_org_idx').on(t.orgId, t.email)],
 );
 
 // ---------- Auth ----------
@@ -127,15 +165,23 @@ export const sessions = pgTable(
   'sessions',
   {
     id: text('id').primaryKey(), // sha256(token) hex
-    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
     orgId: text('org_id'),
     mfaPassed: boolean('mfa_passed').notNull().default(false),
     ip: text('ip'),
     userAgent: text('user_agent'),
     createdAt: createdAt(),
     expiresAt: ts('expires_at').notNull(),
+    /** How the first factor was proven: 'email' | 'passkey' | 'sso'. */
+    authMethod: text('auth_method').notNull().default('email'),
+    /** SSO sessions stay inside the connection's organisation (switchOrg refuses others). */
+    pinnedOrgId: text('pinned_org_id'),
+    /** Set on privilege change (role change); the next API request rotates the session id. */
+    rotateRequired: boolean('rotate_required').notNull().default(false),
   },
-  (t) => [index('sessions_user_idx').on(t.userId)],
+  (t) => [index('sessions_user_idx').on(t.userId), index('sessions_expires_idx').on(t.expiresAt)],
 );
 
 export const emailCodes = pgTable(
@@ -150,20 +196,48 @@ export const emailCodes = pgTable(
     consumedAt: ts('consumed_at'),
     createdAt: createdAt(),
   },
-  (t) => [index('email_codes_email_idx').on(t.email)],
+  (t) => [index('email_codes_email_idx').on(t.email, t.createdAt)],
 );
 
 export const totpSecrets = pgTable('totp_secrets', {
-  userId: text('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
   secret: text('secret').notNull(),
   confirmedAt: ts('confirmed_at'),
+  /** Last accepted RFC 6238 time step (replay protection). */
+  lastStep: bigint('last_step', { mode: 'number' }).notNull().default(0),
+});
+
+/** Server-side WebAuthn challenges (5 min expiry, single use). */
+export const webauthnChallenges = pgTable(
+  'webauthn_challenges',
+  {
+    id: text('id').primaryKey(),
+    kind: text('kind').notNull(), // 'register' | 'login'
+    userId: text('user_id'),
+    email: text('email'),
+    challenge: text('challenge').notNull(),
+    expiresAt: ts('expires_at').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('webauthn_challenges_user_idx').on(t.userId), index('webauthn_challenges_email_idx').on(t.email)],
+);
+
+/** Fixed-window counters for rate limiting (auth attempts, code requests, registrations). */
+export const rateLimits = pgTable('rate_limits', {
+  key: text('key').primaryKey(),
+  windowStart: ts('window_start').notNull().defaultNow(),
+  count: integer('count').notNull().default(0),
 });
 
 export const webauthnCredentials = pgTable(
   'webauthn_credentials',
   {
     id: text('id').primaryKey(), // credential id (base64url)
-    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
     publicKey: text('public_key').notNull(), // base64url
     counter: integer('counter').notNull().default(0),
     transports: jsonb('transports').notNull().default(sql`'[]'::jsonb`),
@@ -177,28 +251,139 @@ export const recoveryCodes = pgTable(
   'recovery_codes',
   {
     id: text('id').primaryKey(),
-    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
     codeHash: text('code_hash').notNull(),
     usedAt: ts('used_at'),
   },
   (t) => [index('recovery_user_idx').on(t.userId)],
 );
 
-/** Outgoing email (dev + tests read it; production relays it via SMTP worker). */
-export const outbox = pgTable('outbox', {
-  id: text('id').primaryKey(),
-  to: text('to').notNull(),
-  subject: text('subject').notNull(),
-  body: text('body').notNull(),
-  meta: jsonb('meta').notNull().default(sql`'{}'::jsonb`),
+/** Outgoing email (dev + tests read it; production relays it via the SMTP worker `deliverOutbox`). */
+export const outbox = pgTable(
+  'outbox',
+  {
+    id: text('id').primaryKey(),
+    to: text('to').notNull(),
+    subject: text('subject').notNull(),
+    body: text('body').notNull(),
+    meta: jsonb('meta').notNull().default(sql`'{}'::jsonb`),
+    createdAt: createdAt(),
+    sentAt: ts('sent_at'),
+    /** HTML alternative (plain text `body` is always sent too). */
+    html: text('html'),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: ts('next_attempt_at').notNull().defaultNow(),
+    lastError: text('last_error'),
+    /** Dead letter: permanent SMTP failure or too many attempts. */
+    failedAt: ts('failed_at'),
+  },
+  (t) => [index('outbox_pending_idx').on(t.nextAttemptAt).where(sql`sent_at is null and failed_at is null`)],
+);
+
+// ---------- Security & identity ----------
+/** Per-org OpenID Connect connections (Google Workspace, Microsoft Entra ID, generic OIDC). */
+export const ssoConnections = pgTable(
+  'sso_connections',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => orgs.id, { onDelete: 'cascade' }),
+    provider: text('provider').notNull(), // 'google' | 'microsoft' | 'oidc'
+    name: text('name').notNull().default(''),
+    issuer: text('issuer').notNull(),
+    clientId: text('client_id').notNull(),
+    /** AES-256-GCM envelope (lib/secret-box), AAD = connection id. Never returned. */
+    clientSecretEnc: text('client_secret_enc').notNull(),
+    tenantId: text('tenant_id'),
+    allowedDomains: text('allowed_domains').array().notNull().default(sql`'{}'::text[]`),
+    enabled: boolean('enabled').notNull().default(false),
+    jitProvision: boolean('jit_provision').notNull().default(false),
+    createdBy: text('created_by'),
+    createdAt: createdAt(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+    lastTestedAt: ts('last_tested_at'),
+    lastTestOk: boolean('last_test_ok'),
+    lastLoginAt: ts('last_login_at'),
+  },
+  (t) => [
+    index('sso_connections_org_idx').on(t.orgId),
+    index('sso_connections_domains_idx').using('gin', t.allowedDomains),
+  ],
+);
+
+/** Email-domain claims per org. DNS TXT verification proves control (one org per verified domain). */
+export const ssoDomains = pgTable(
+  'sso_domains',
+  {
+    orgId: text('org_id')
+      .notNull()
+      .references(() => orgs.id, { onDelete: 'cascade' }),
+    domain: text('domain').notNull(),
+    token: text('token').notNull(),
+    verifiedAt: ts('verified_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.orgId, t.domain] }),
+    uniqueIndex('sso_domains_verified_idx').on(t.domain).where(sql`verified_at is not null`),
+  ],
+);
+
+/** OIDC login transactions: state (hashed), nonce (hashed), PKCE verifier (encrypted). 10 min, single use. */
+export const ssoStates = pgTable(
+  'sso_states',
+  {
+    id: text('id').primaryKey(), // sha256(state)
+    connectionId: text('connection_id')
+      .notNull()
+      .references(() => ssoConnections.id, { onDelete: 'cascade' }),
+    orgId: text('org_id').notNull(),
+    nonceHash: text('nonce_hash').notNull(),
+    codeVerifierEnc: text('code_verifier_enc').notNull(),
+    browserHash: text('browser_hash').notNull(),
+    locale: text('locale').notNull().default('vi'),
+    emailHint: text('email_hint'),
+    createdAt: createdAt(),
+    expiresAt: ts('expires_at').notNull(),
+  },
+  (t) => [index('sso_states_expires_idx').on(t.expiresAt)],
+);
+
+/** One SCIM bearer token per org (sha256 stored, shown once). */
+export const scimTokens = pgTable('scim_tokens', {
+  orgId: text('org_id')
+    .primaryKey()
+    .references(() => orgs.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  tokenHint: text('token_hint').notNull().default(''),
+  createdBy: text('created_by'),
   createdAt: createdAt(),
-  sentAt: ts('sent_at'),
+  lastUsedAt: ts('last_used_at'),
 });
+
+/** Reversible org secrets (e.g. S3 secret access key), AES-256-GCM envelope with AAD = org id + name. */
+export const orgSecrets = pgTable(
+  'org_secrets',
+  {
+    orgId: text('org_id')
+      .notNull()
+      .references(() => orgs.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    valueEnc: text('value_enc').notNull(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.name] })],
+);
 
 // ---------- Infrastructure ----------
 export const registrationCodes = pgTable('registration_codes', {
   codeHash: text('code_hash').primaryKey(),
-  orgId: text('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  orgId: text('org_id')
+    .notNull()
+    .references(() => orgs.id, { onDelete: 'cascade' }),
   createdBy: text('created_by'),
   expiresAt: ts('expires_at').notNull(),
   usedAt: ts('used_at'),
@@ -209,7 +394,9 @@ export const hosts = pgTable(
   'hosts',
   {
     id: text('id').primaryKey(),
-    orgId: text('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => orgs.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     location: text('location').notNull().default(''),
     platform: platformEnum('platform').notNull(),
@@ -225,15 +412,22 @@ export const hosts = pgTable(
     tokenHash: text('token_hash').notNull().unique(),
     lastSeenAt: ts('last_seen_at'),
     createdAt: createdAt(),
+    search: text('search').generatedAlwaysAs(sql`pc_fold(name || ' ' || location)`),
   },
-  (t) => [index('hosts_org_idx').on(t.orgId), index('hosts_status_seen_idx').on(t.status, t.lastSeenAt)],
+  (t) => [
+    index('hosts_org_idx').on(t.orgId, t.createdAt, t.id),
+    // Status only (not last_seen_at) so 2-second heartbeat batches stay HOT updates; the sweeper scans few rows.
+    index('hosts_status_idx').on(t.status),
+  ],
 );
 
 export const templates = pgTable(
   'templates',
   {
     id: text('id').primaryKey(),
-    orgId: text('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => orgs.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     os: text('os').notNull(),
     apps: text('apps').notNull().default(''),
@@ -248,7 +442,9 @@ export const machines = pgTable(
   'machines',
   {
     id: text('id').primaryKey(),
-    orgId: text('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => orgs.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     kind: machineKindEnum('kind').notNull(),
     hostId: text('host_id').references(() => hosts.id, { onDelete: 'set null' }),
@@ -265,19 +461,29 @@ export const machines = pgTable(
     location: text('location'), // physical machines
     lastBackupAt: ts('last_backup_at'),
     createdAt: createdAt(),
+    /** Driver/physical details, e.g. { hostname, cpu } for physical PCs. */
+    meta: jsonb('meta').notNull().default(sql`'{}'::jsonb`),
+    /** Scheduled deletion after offboarding (delete_30d). Cleared by reactivate. */
+    deleteAfter: ts('delete_after'),
+    search: text('search').generatedAlwaysAs(sql`pc_fold(name)`),
   },
   (t) => [
     index('machines_org_created_idx').on(t.orgId, t.createdAt, t.id),
     index('machines_owner_idx').on(t.ownerUserId),
-    index('machines_host_idx').on(t.hostId),
+    index('machines_host_idx').on(t.hostId, t.status),
+    index('machines_host_ref_idx').on(t.hostId, t.externalRef),
   ],
 );
 
 export const machineAccess = pgTable(
   'machine_access',
   {
-    machineId: text('machine_id').notNull().references(() => machines.id, { onDelete: 'cascade' }),
-    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    machineId: text('machine_id')
+      .notNull()
+      .references(() => machines.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
   },
   (t) => [primaryKey({ columns: [t.machineId, t.userId] }), index('machine_access_user_idx').on(t.userId)],
 );
@@ -286,11 +492,15 @@ export const aiAgents = pgTable(
   'ai_agents',
   {
     id: text('id').primaryKey(),
-    orgId: text('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => orgs.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     slug: text('slug').notNull(),
     tool: text('tool').notNull(), // Claude, ChatGPT, Hermes, Claude Code, Codex, Other
-    ownerUserId: text('owner_user_id').notNull().references(() => users.id),
+    ownerUserId: text('owner_user_id')
+      .notNull()
+      .references(() => users.id),
     machineId: text('machine_id'),
     onEmployeeMachine: boolean('on_employee_machine').notNull().default(false),
     status: agentStatusEnum('status').notNull().default('active'),
@@ -298,15 +508,26 @@ export const aiAgents = pgTable(
     tokenHash: text('token_hash').notNull().unique(),
     scopes: jsonb('scopes').notNull().default(sql`'{}'::jsonb`), // AgentScopes
     createdAt: createdAt(),
+    tokenCreatedAt: ts('token_created_at').notNull().defaultNow(),
+    /** Status before an org-wide stop (restored by resumeAll). */
+    preStopStatus: agentStatusEnum('pre_stop_status'),
+    search: text('search').generatedAlwaysAs(sql`pc_fold(name || ' ' || slug || ' ' || task)`),
   },
-  (t) => [index('ai_agents_org_idx').on(t.orgId), uniqueIndex('ai_agents_org_slug_idx').on(t.orgId, t.slug)],
+  (t) => [
+    index('ai_agents_org_idx').on(t.orgId, t.createdAt, t.id),
+    uniqueIndex('ai_agents_org_slug_idx').on(t.orgId, t.slug),
+    index('ai_agents_machine_idx').on(t.machineId),
+    index('ai_agents_owner_idx').on(t.ownerUserId),
+  ],
 );
 
 export const jobs = pgTable(
   'jobs',
   {
     id: text('id').primaryKey(),
-    orgId: text('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => orgs.id, { onDelete: 'cascade' }),
     hostId: text('host_id'),
     machineId: text('machine_id'),
     batchId: text('batch_id'), // bulk operations
@@ -323,8 +544,10 @@ export const jobs = pgTable(
   },
   (t) => [
     index('jobs_host_status_idx').on(t.hostId, t.status),
-    index('jobs_org_created_idx').on(t.orgId, t.createdAt),
+    index('jobs_queued_idx').on(t.hostId, t.createdAt).where(sql`status = 'queued'`),
+    index('jobs_org_created_idx').on(t.orgId, t.createdAt, t.id),
     index('jobs_batch_idx').on(t.batchId),
+    index('jobs_machine_idx').on(t.machineId),
   ],
 );
 
@@ -332,9 +555,15 @@ export const viewRequests = pgTable(
   'view_requests',
   {
     id: text('id').primaryKey(),
-    orgId: text('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
-    machineId: text('machine_id').notNull().references(() => machines.id, { onDelete: 'cascade' }),
-    requesterId: text('requester_id').notNull().references(() => users.id),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => orgs.id, { onDelete: 'cascade' }),
+    machineId: text('machine_id')
+      .notNull()
+      .references(() => machines.id, { onDelete: 'cascade' }),
+    requesterId: text('requester_id')
+      .notNull()
+      .references(() => users.id),
     mode: text('mode').notNull().default('view'), // 'view' | 'control'
     reason: text('reason').notNull().default(''),
     status: viewStatusEnum('status').notNull().default('pending'),
@@ -342,15 +571,22 @@ export const viewRequests = pgTable(
     expiresAt: ts('expires_at').notNull(),
     decidedAt: ts('decided_at'),
   },
-  (t) => [index('view_requests_machine_idx').on(t.machineId, t.status)],
+  (t) => [
+    index('view_requests_machine_idx').on(t.machineId, t.status),
+    index('view_requests_org_idx').on(t.orgId, t.status),
+  ],
 );
 
 export const backups = pgTable(
   'backups',
   {
     id: text('id').primaryKey(),
-    orgId: text('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
-    machineId: text('machine_id').notNull().references(() => machines.id, { onDelete: 'cascade' }),
+    orgId: text('org_id')
+      .notNull()
+      .references(() => orgs.id, { onDelete: 'cascade' }),
+    machineId: text('machine_id')
+      .notNull()
+      .references(() => machines.id, { onDelete: 'cascade' }),
     startedAt: ts('started_at').notNull().defaultNow(),
     finishedAt: ts('finished_at'),
     sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull().default(0),
@@ -378,6 +614,12 @@ export const auditEvents = pgTable(
     result: resultEnum('result').notNull().default('ok'),
     ip: text('ip'),
     meta: jsonb('meta').notNull().default(sql`'{}'::jsonb`),
+    search: text('search').generatedAlwaysAs(sql`pc_fold(actor_label || ' ' || action || ' ' || target_label)`),
   },
-  (t) => [index('audit_org_at_idx').on(t.orgId, t.at), index('audit_org_actor_idx').on(t.orgId, t.actorType, t.at)],
+  (t) => [
+    index('audit_org_at_idx').on(t.orgId, t.at, t.id),
+    index('audit_org_actor_idx').on(t.orgId, t.actorType, t.at),
+    index('audit_org_actor_id_idx').on(t.orgId, t.actorId, t.at),
+    index('audit_org_target_idx').on(t.orgId, t.targetId, t.at),
+  ],
 );

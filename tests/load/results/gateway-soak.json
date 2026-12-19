@@ -1,0 +1,89 @@
+{
+  "generatedAt": "2026-12-19T10:30:29.909Z",
+  "machine": {
+    "cpus": 2,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "memTotalMb": 8024,
+    "node": "v22.23.5",
+    "fdLimit": 20000
+  },
+  "config": {
+    "hosts": 4200,
+    "orgs": 3000,
+    "heartbeatSec": 5,
+    "durationSec": 180,
+    "flushIntervalMs": 2000,
+    "connectConcurrency": 250,
+    "gatewayBuild": "apps/gateway/dist/main.js (NODE_ENV=production)"
+  },
+  "connect": {
+    "connected": 4200,
+    "failed": 0,
+    "totalMs": 4574,
+    "p50Ms": 267,
+    "p95Ms": 371,
+    "p99Ms": 388,
+    "maxMs": 413
+  },
+  "heartbeats": {
+    "sentInSteadyState": 152912,
+    "expectedApprox": 151200
+  },
+  "unexpectedDisconnects": 0,
+  "unexpectedCloseCodes": {},
+  "socketErrors": 0,
+  "heartbeatToDbLag": {
+    "method": "observed(hosts.last_seen_at changed, polled every 500 ms) − send time of newest heartbeat ≤ last_seen_at",
+    "samples": 151706,
+    "p50Ms": 1165,
+    "p95Ms": 2065,
+    "p99Ms": 2137,
+    "maxMs": 2188,
+    "gatewayReceiveToCommitMaxMs": 2101,
+    "gatewayReceiveToCommitMaxSinceStartMs": 2101
+  },
+  "maxHostStalenessMs": 6708,
+  "flush": {
+    "steadyCount": 90,
+    "avgMs": 21.9,
+    "p95Ms": 36,
+    "maxMs": 46,
+    "avgBatch": 1686,
+    "maxBatch": 2138,
+    "connectPhaseMaxMs": 100
+  },
+  "gateway": {
+    "rssIdleMb": 144.7,
+    "rssAfterConnectMb": 167.1,
+    "rssSteadyAvgMb": 182.5,
+    "rssMaxMb": 185.4,
+    "cpuSteadyAvgPct": 4.8,
+    "cpuSteadyMaxPct": 44.2,
+    "cpuConnectPhaseMaxPct": 67.9,
+    "messagesPerSecond": 838.9,
+    "gracefulStopMs": 37,
+    "exitCode": 0
+  },
+  "database": {
+    "hostsOnline": 4200,
+    "hostsSeenWithin10s": 4200
+  },
+  "disconnect": {
+    "totalMs": 567,
+    "connectedAfter": 0
+  },
+  "targets": {
+    "unexpectedDisconnects": 0,
+    "lagMaxMs": 10000,
+    "rssMaxMb": 512
+  },
+  "checks": {
+    "allConnected": true,
+    "unexpectedDisconnects": true,
+    "lag": true,
+    "rss": true,
+    "allHostsFreshInDb": true,
+    "allReleased": true
+  },
+  "pass": true
+}

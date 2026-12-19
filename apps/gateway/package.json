@@ -6,9 +6,10 @@
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "start": "node dist/main.js",
-    "build": "tsup src/main.ts --format esm --target node22 --out-dir dist --clean --noExternal @pc/core --noExternal @pc/protocol",
+    "build": "tsup",
     "typecheck": "tsc --noEmit -p .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "scale": "tsup && tsx test/scale/ws-scale.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
@@ -19,5 +20,9 @@
     "ws": "8.23.4",
     "zod": "4.6.7"
   },
-  "devDependencies": { "@types/ws": "8.18.2", "tsup": "9.0.0" }
+  "devDependencies": {
+    "@pc/host-agent": "^1.0.0",
+    "@types/ws": "8.18.2",
+    "tsup": "9.0.0"
+  }
 }

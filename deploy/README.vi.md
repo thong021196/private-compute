@@ -1,0 +1,185 @@
+# Triển khai Private Compute
+
+[English](README.md)
+
+Thư mục này chứa mọi thứ cần để chạy Private Compute trên máy chủ của bạn và kết nối các máy chủ ảo hoá vào hệ thống.
+
+| Tệp                      | Công dụng                                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `docker-compose.yml`     | Bộ chạy trên một máy: PostgreSQL 16, migration, gateway, web, guacd, MinIO                                   |
+| `Dockerfile.gateway`     | Image gateway (nhiều giai đoạn, không chạy bằng root; đồng thời chạy migration và phục vụ bộ cài host agent) |
+| `Dockerfile.web`         | Image ứng dụng web (giao diện Next.js + REST API, nhiều giai đoạn, không chạy bằng root)                     |
+| `install-host-agent.sh`  | Cài `pc-host` trên máy chủ Linux / Proxmox VE thành dịch vụ systemd đã gia cố bảo mật                        |
+| `install-host-agent.ps1` | Cài `pc-host` trên Windows Server có Hyper-V thành dịch vụ Windows                                           |
+
+## 1. Chạy nền tảng bằng Docker Compose
+
+Yêu cầu: Docker Engine 24+ kèm Compose v2, tối thiểu 2 vCPU / 4 GB RAM, cổng 3000 và 4000 (hoặc reverse proxy).
+
+```sh
+cp .env.example .env                       # ở thư mục gốc của repo
+openssl rand -hex 32                       # → DESKTOP_TOKEN_KEY (chạy lại lần nữa cho DATA_ENC_KEY)
+openssl rand -base64 24                    # → POSTGRES_PASSWORD, MINIO_ROOT_PASSWORD
+$EDITOR .env                               # điền các khoá bí mật và địa chỉ công khai
+docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
+docker compose -f deploy/docker-compose.yml ps
+curl -s http://localhost:4000/health       # {"status":"ok",...}
+```
+
+Sau đó mở `APP_URL` (mặc định http://localhost:3000), tạo tài khoản và tổ chức đầu tiên, rồi kết nối máy chủ (mục 2).
+
+Các dịch vụ được khởi động:
+
+| Dịch vụ    | Cổng                | Ghi chú                                                                                                                                    |
+| ---------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `postgres` | nội bộ              | dữ liệu nằm trong volume `pgdata`                                                                                                          |
+| `migrate`  | —                   | chạy một lần `node dist/migrate.js`; `web` và `gateway` chờ bước này thành công                                                            |
+| `gateway`  | 4000                | WebSocket cho host agent `/v1/agent`, MCP `/v1/mcp/:agentId`, đường hầm màn hình `/v1/desktop`, bộ cài `/install/*`, `/health`, `/metrics` |
+| `web`      | 3000                | giao diện và REST API `/api/v1`                                                                                                            |
+| `guacd`    | nội bộ              | proxy màn hình từ xa mà gateway sử dụng                                                                                                    |
+| `minio`    | 127.0.0.1:9000/9001 | bucket sao lưu ngoài `pc-backups` bật object lock (COMPLIANCE, mặc định 30 ngày)                                                           |
+
+### TLS và reverse proxy
+
+Khi chạy thật, đặt một reverse proxy có TLS trước `web` và `gateway`, rồi đặt `APP_URL=https://app.example.com`,
+`GATEWAY_URL=https://gw.example.com`, `GATEWAY_PUBLIC_WS=wss://gw.example.com` và `GATEWAY_TRUST_PROXY=1`.
+Gateway cần nâng cấp WebSocket trên `/v1/agent` và `/v1/desktop`. Ví dụ với Caddy:
+
+```caddyfile
+app.example.com {
+  reverse_proxy web:3000
+}
+gw.example.com {
+  reverse_proxy gateway:4000   # Caddy tự chuyển tiếp WebSocket
+}
+```
+
+Với nginx, đặt `proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";`
+và `proxy_read_timeout 120s;` cho location của gateway.
+
+### Cấu hình gateway
+
+Toàn bộ biến môi trường và giá trị mặc định có trong `.env.example`. Các biến quan trọng nhất:
+
+| Biến                            | Mặc định             | Ý nghĩa                                                                                                                                                                                                        |
+| ------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                  | —                    | chuỗi kết nối PostgreSQL                                                                                                                                                                                       |
+| `DESKTOP_TOKEN_KEY`             | —                    | 64 ký tự hex (AES-256); web và gateway phải dùng cùng một khoá. Thiếu khoá thì đường hầm màn hình bị tắt khi chạy thật                                                                                         |
+| `DATA_ENC_KEY`                  | —                    | 64 ký tự hex; mã hoá các bí mật lưu trữ (mã TOTP, client secret SSO, khoá S3). Bắt buộc khi chạy thật, web, gateway và migrate phải dùng cùng khoá. Đổi khoá bằng `DATA_ENC_KEY_ID` + `DATA_ENC_PREVIOUS_KEYS` |
+| `GUACD_HOST` / `GUACD_PORT`     | `127.0.0.1` / `4822` | địa chỉ guacd                                                                                                                                                                                                  |
+| `GATEWAY_PORT`                  | `4000`               | cổng lắng nghe                                                                                                                                                                                                 |
+| `GATEWAY_HEARTBEAT_SEC`         | `5`                  | chu kỳ heartbeat gửi cho host agent                                                                                                                                                                            |
+| `GATEWAY_FLUSH_MS`              | `2000`               | heartbeat được ghi bằng một lệnh UPDATE gộp sau mỗi khoảng này                                                                                                                                                 |
+| `GATEWAY_OFFLINE_AFTER_MS`      | `120000`             | máy chủ im lặng quá thời gian này bị đánh dấu ngoại tuyến (quét mỗi 30 giây)                                                                                                                                   |
+| `GATEWAY_STALE_JOB_MS`          | `900000`             | tác vụ không báo tiến độ quá thời gian này được đưa lại vào hàng đợi                                                                                                                                           |
+| `GATEWAY_MAINTENANCE_MS`        | `600000`             | dọn dẹp định kỳ: xoá máy của nhân viên đã nghỉ sau 30 ngày ân hạn và xoá phiên/mã đã hết hạn (mỗi lần chỉ một bản gateway chạy)                                                                                |
+| `SMTP_URL`                      | —                    | gửi email (`smtps://user:pass@host:465` hoặc `smtp://…:587` có STARTTLS); gateway gửi hàng đợi outbox mỗi `GATEWAY_MAIL_MS` (15 giây). Để trống → email nằm lại trong hàng đợi                                 |
+| `GATEWAY_ACTION_TIMEOUT_MS`     | `30000`              | thời gian chờ tối đa cho một lệnh công cụ của AI agent                                                                                                                                                         |
+| `GATEWAY_TRUST_PROXY`           | `0`                  | tin tiêu đề `X-Forwarded-*` từ reverse proxy                                                                                                                                                                   |
+| `GATEWAY_AUTH_FAILURES_PER_MIN` | `120`                | số lần kiểm tra token sai mỗi phút cho một IP trước khi trả 429 (không truy vấn cơ sở dữ liệu)                                                                                                                 |
+| `LOG_LEVEL`                     | `info`               | log JSON ra stdout; token và khoá bí mật đều được che                                                                                                                                                          |
+
+Với đội máy lớn, hãy nâng giới hạn số tệp mở: mỗi máy chủ kết nối dùng một descriptor (file compose đặt 65.536).
+
+### Nâng cấp
+
+```sh
+git pull
+docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
+```
+
+`migrate` chạy trước (migration có khoá advisory và chạy lại an toàn). Khi gateway khởi động lại, host agent tự kết nối
+lại với thời gian chờ tăng dần có ngẫu nhiên; tác vụ đang chạy vẫn tiếp tục trên máy chủ và báo kết quả sau khi kết nối lại.
+
+## 2. Kết nối máy chủ (host agent)
+
+Trong trang quản trị, mở **Máy chủ › Kết nối máy chủ**, chọn hệ điều hành và sao chép lệnh. Lệnh có sẵn mã đăng ký dùng
+một lần (`PCR-XXXX-XXXX-XXXX`, hiệu lực 24 giờ). Gateway phục vụ cả bộ cài lẫn chương trình agent, nên máy chủ chỉ cần
+truy cập được địa chỉ gateway (và nodejs.org một lần để tải Node.js).
+
+### Linux / Proxmox VE
+
+```sh
+curl -fsSL https://gw.example.com/install/linux | sudo sh -s -- --code PCR-XXXX-XXXX-XXXX
+```
+
+Bộ cài sẽ:
+
+1. cài Node.js 22 vào `/opt/private-compute/node` (kiểm tra SHA-256 với nodejs.org);
+2. tải `pc-host` từ gateway (`/downloads/pc-host.mjs`, kiểm tra SHA-256);
+3. trên Proxmox VE, tạo người dùng `pc-host@pve` với các vai trò `PVEVMAdmin`, `PVEDatastoreUser`, `PVEAuditor`
+   (và `PVESDNUser` trên PVE 8) cùng một API token, đồng thời tin cậy `/etc/pve/pve-root-ca.pem`;
+4. đăng ký máy chủ (cấu hình ở `/etc/pc-host/config.json`, quyền 0600, thuộc người dùng `pc-host`);
+5. cài dịch vụ systemd `pc-host.service` (chạy bằng `pc-host`, `ProtectSystem=strict`, không có capability nào).
+
+Tuỳ chọn: `--server URL`, `--name TÊN`, `--platform proxmox|mock`, `--pve-token-id ID --pve-token-secret SECRET`
+(dùng token có sẵn), `--pve-node`, `--pve-storage` (mặc định `local-lvm`), `--pve-backup-storage` (mặc định `local`),
+`--pve-template VMID`, `--no-service`, `--uninstall [--purge]`. Chạy lại bộ cài để nâng cấp agent.
+
+Thao tác hằng ngày:
+
+```sh
+pc-host status                 # trạng thái kết nối, heartbeat gần nhất, tác vụ đang chạy
+journalctl -u pc-host -f       # log (JSON)
+systemctl restart pc-host
+```
+
+### Windows Server / Hyper-V
+
+Mở **Windows PowerShell 5.1** với quyền quản trị:
+
+```powershell
+iwr https://gw.example.com/install/win -UseBasicParsing | iex; Install-PcHost -Code PCR-XXXX-XXXX-XXXX
+```
+
+Bộ cài đặt Node.js 22 và `pc-host` vào `C:\Program Files\PrivateCompute`, giới hạn thư mục
+`C:\ProgramData\PrivateCompute` (cấu hình và token) chỉ cho SYSTEM và Administrators, đăng ký máy chủ và cài dịch vụ
+Windows `pc-host`. Dịch vụ là một trình bao nhỏ được biên dịch ngay trên máy bằng .NET Framework (không dùng NSSM hay
+phần mềm bên thứ ba): tự khởi động (trễ), tự chạy lại khi lỗi qua `sc.exe failure`, dừng nhẹ nhàng.
+Log: `C:\ProgramData\PrivateCompute\pc-host.log`.
+
+```powershell
+pc-host status
+Restart-Service pc-host
+Uninstall-PcHost            # thêm -Purge để xoá cấu hình
+```
+
+Các thao tác tệp và lệnh của AI agent trên Hyper-V dùng PowerShell Direct, cần một thông tin đăng nhập quản trị của máy
+khách mà tài khoản dịch vụ (LocalSystem) đọc được. Tạo một lần trong ngữ cảnh SYSTEM, ví dụ:
+
+```powershell
+$cred = Get-Credential   # tài khoản quản trị trong mẫu máy dành cho AI agent
+$xml = 'C:\ProgramData\PrivateCompute\guest-credential.xml'
+$tmp = "$env:TEMP\pc-cred.xml"; $cred | Export-Clixml $tmp   # tạm thời, mã hoá theo người dùng hiện tại
+# Xuất lại bằng SYSTEM để DPAPI gắn với tài khoản dịch vụ:
+$action = New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -Command `"Import-Clixml '$tmp' | Export-Clixml '$xml'`""
+Register-ScheduledTask -TaskName pc-cred -Action $action -User SYSTEM -RunLevel Highest | Start-ScheduledTask
+```
+
+(Tệp tạm phải đọc được bởi SYSTEM; xoá tệp tạm và tác vụ sau khi xong.)
+
+### Dùng thử không cần máy ảo hoá
+
+`--platform mock` (Linux) hoặc `-Platform mock` (Windows) cài một trình ảo hoá mô phỏng: máy được tạo trong vài giây,
+và thao tác tệp của AI agent chạy trên một thư mục sandbox thật cho từng máy.
+
+## 3. Giám sát
+
+- `GET /health` → `{"status":"ok","hosts":N,"jobListener":true}` (trả 503 khi đang tắt).
+- `GET /metrics` (định dạng Prometheus): `pc_gateway_connected_hosts`, `pc_gateway_messages_per_second`,
+  `pc_gateway_messages_received_total{type}`, `pc_gateway_heartbeat_flush_seconds`, `…_flush_max_seconds`,
+  `pc_gateway_heartbeat_lag_seconds`, `pc_gateway_jobs_dispatched_total{type}`, `pc_gateway_mcp_tool_calls_total{tool,result}`,
+  `pc_gateway_desktop_sessions_active`, `process_resident_memory_bytes`, `process_cpu_seconds_total`.
+
+Kiểm thử tải (`npm run scale -w @pc/gateway`): 4.200 host agent kết nối đồng thời, heartbeat mỗi 5 giây trên 2 vCPU —
+kết quả ở `tests/load/results/gateway-scale.json`.
+
+## 4. Đã kiểm chứng ở đâu
+
+- Gateway, host agent, driver và giao thức: kiểm thử đơn vị + tích hợp (PostgreSQL thật, WebSocket thật, client MCP SDK).
+- Driver Proxmox: chạy với bản giả lập REST API của Proxmox VE trong tiến trình. Driver Hyper-V: kiểm tra lệnh PowerShell
+  sinh ra và phân tích dữ liệu mẫu. Chưa chạy trên phần cứng thật trong CI.
+- `install-host-agent.sh`: chạy trọn vẹn trong kiểm thử (tải về, kiểm tra checksum, trình bao, đăng ký bằng người dùng
+  không đặc quyền, agent kết nối, nâng cấp, gỡ cài đặt) với `--no-service`; unit systemd được rà soát.
+- `install-host-agent.ps1`, các Dockerfile và `docker-compose.yml`: rà soát và kiểm tra cú pháp (đã phân tích YAML);
+  môi trường build không có Docker và Windows nên chưa build image tại đó.

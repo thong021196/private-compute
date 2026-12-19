@@ -1,0 +1,89 @@
+{
+  "generatedAt": "2026-12-19T11:30:01.889Z",
+  "machine": {
+    "cpus": 2,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "memTotalMb": 8024,
+    "node": "v22.23.5",
+    "fdLimit": 20000
+  },
+  "config": {
+    "hosts": 4200,
+    "orgs": 3000,
+    "heartbeatSec": 5,
+    "durationSec": 60,
+    "flushIntervalMs": 2000,
+    "connectConcurrency": 250,
+    "gatewayBuild": "apps/gateway/dist/main.js (NODE_ENV=production)"
+  },
+  "connect": {
+    "connected": 4200,
+    "failed": 0,
+    "totalMs": 4744,
+    "p50Ms": 267,
+    "p95Ms": 391,
+    "p99Ms": 477,
+    "maxMs": 493
+  },
+  "heartbeats": {
+    "sentInSteadyState": 52094,
+    "expectedApprox": 50400
+  },
+  "unexpectedDisconnects": 0,
+  "unexpectedCloseCodes": {},
+  "socketErrors": 0,
+  "heartbeatToDbLag": {
+    "method": "observed(hosts.last_seen_at changed, polled every 500 ms) − send time of newest heartbeat ≤ last_seen_at",
+    "samples": 51054,
+    "p50Ms": 1113,
+    "p95Ms": 1998,
+    "p99Ms": 2076,
+    "maxMs": 2136,
+    "gatewayReceiveToCommitMaxMs": 2093,
+    "gatewayReceiveToCommitMaxSinceStartMs": 2093
+  },
+  "maxHostStalenessMs": 6630,
+  "flush": {
+    "steadyCount": 30,
+    "avgMs": 16.4,
+    "p95Ms": 28,
+    "maxMs": 34,
+    "avgBatch": 1702,
+    "maxBatch": 2236,
+    "connectPhaseMaxMs": 62
+  },
+  "gateway": {
+    "rssIdleMb": 145.1,
+    "rssAfterConnectMb": 160.5,
+    "rssSteadyAvgMb": 167.8,
+    "rssMaxMb": 170.5,
+    "cpuSteadyAvgPct": 5.5,
+    "cpuSteadyMaxPct": 45,
+    "cpuConnectPhaseMaxPct": 68.9,
+    "messagesPerSecond": 840,
+    "gracefulStopMs": 29,
+    "exitCode": 0
+  },
+  "database": {
+    "hostsOnline": 4200,
+    "hostsSeenWithin10s": 4200
+  },
+  "disconnect": {
+    "totalMs": 481,
+    "connectedAfter": 0
+  },
+  "targets": {
+    "unexpectedDisconnects": 0,
+    "lagMaxMs": 10000,
+    "rssMaxMb": 512
+  },
+  "checks": {
+    "allConnected": true,
+    "unexpectedDisconnects": true,
+    "lag": true,
+    "rss": true,
+    "allHostsFreshInDb": true,
+    "allReleased": true
+  },
+  "pass": true
+}
