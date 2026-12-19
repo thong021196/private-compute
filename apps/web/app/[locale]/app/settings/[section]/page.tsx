@@ -1,11 +1,13 @@
-import { orgs, type ScimConfigDto, type SsoConnectionDto, scim, sso } from '@pc/core';
+import { billing, type CloudCapDto, orgs, type ScimConfigDto, type SsoConnectionDto, scim, sso } from '@pc/core';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { I18nProvider } from '@/components/i18n/I18nProvider';
 import { PolicyCard } from '@/components/settings/SettingsClient';
 import { type SettingsKey, SettingsNav } from '@/components/settings/SettingsNav';
+import { SpendCapCard } from '@/components/settings/SpendCapCard';
 import { ScimCard, SsoSettings } from '@/components/settings/SsoClient';
 import { Header } from '@/components/shell/Header';
+import { loadAdminShell } from '@/lib/data';
 import { clientMessages, resolveLocale, serverFmt, serverT } from '@/lib/i18n';
 import { canManage, requireStaff, soft } from '@/lib/server';
 
@@ -25,8 +27,8 @@ export default async function SettingsSection({ params }: { params: Promise<{ lo
   const { ctx, role } = await requireStaff(locale, `/${locale}/app/settings/${section}`);
   if (key === 'billing' && role !== 'owner') redirect(`/${locale}/app/settings`);
   const manageable = role === 'owner' || role === 'admin';
-  const [org, usage, ssoList, scimConfig] = await Promise.all([
-    orgs.getOrg(ctx),
+  const [org, usage, ssoList, scimConfig, cloudCap] = await Promise.all([
+    loadAdminShell().then((s) => s.org),
     key === 'billing' ? soft(orgs.usage(ctx), null, 'usage') : Promise.resolve(null),
     key === 'security' && manageable
       ? soft(sso.listConnections(ctx), [] as SsoConnectionDto[], 'sso')
@@ -34,6 +36,9 @@ export default async function SettingsSection({ params }: { params: Promise<{ lo
     key === 'security' && manageable
       ? soft(scim.getConfig(ctx), null as ScimConfigDto | null, 'scim')
       : Promise.resolve(null as ScimConfigDto | null),
+    key === 'billing'
+      ? soft(billing.getCloudCap(ctx), null as CloudCapDto | null, 'cloudCap')
+      : Promise.resolve(null as CloudCapDto | null),
   ]);
   const appUrl = (process.env.APP_URL ?? 'http://localhost:3000').replace(/\/$/, '');
   const fmt = serverFmt(locale, org.timezone);
@@ -381,31 +386,7 @@ export default async function SettingsSection({ params }: { params: Promise<{ lo
                     </table>
                   </div>
                 </section>
-                <section className="card" aria-labelledby="cap-h">
-                  <div className="card-b">
-                    <h2 id="cap-h" className="h2">
-                      {t('settings.billing.capT')}
-                    </h2>
-                    <p className="small muted" style={{ margin: '4px 0 12px' }}>
-                      {t('settings.billing.capD')}
-                    </p>
-                    <div className="grid g2">
-                      <label className="field">
-                        <span className="lbl">{t('settings.billing.capAmount')}</span>
-                        <input className="input" placeholder={t('settings.billing.capPh')} disabled />
-                      </label>
-                      <label className="field">
-                        <span className="lbl">{t('settings.billing.capWhen')}</span>
-                        <select className="input" disabled>
-                          <option>{t('settings.billing.capNotify')}</option>
-                        </select>
-                      </label>
-                    </div>
-                  </div>
-                  <div className="card-f">
-                    <span>{t('settings.billing.pendingPrices')}</span>
-                  </div>
-                </section>
+                {cloudCap ? <SpendCapCard initial={cloudCap} /> : null}
                 <section className="card" aria-labelledby="pay-h">
                   <div className="card-b">
                     <h2 id="pay-h" className="h2">

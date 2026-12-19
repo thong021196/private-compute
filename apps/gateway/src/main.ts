@@ -7,12 +7,14 @@ import {
   assertSecurityConfig,
   audit,
   auth,
+  checkAllCloudCaps,
   createDb,
   createSmtpTransport,
   deliverOutbox,
   desktopTokenKey,
   hosts,
   machines,
+  runScheduledBackups,
 } from '@pc/core';
 import { loadConfig } from './config';
 import { createCoreAdapter, type MailTransport } from './core-adapter';
@@ -27,7 +29,20 @@ async function main() {
     config.desktopTokenKey = desktopTokenKey();
   }
   const db = createDb(process.env.DATABASE_URL, Number(process.env.GATEWAY_DB_POOL ?? 20));
-  const core = createCoreAdapter(db, { auth, hosts, machines, agents, audit, deliverOutbox }, { ownsDb: true });
+  const core = createCoreAdapter(
+    db,
+    {
+      auth,
+      hosts,
+      machines,
+      agents,
+      audit,
+      deliverOutbox,
+      runScheduledBackups: (d) => runScheduledBackups(d),
+      checkAllCloudCaps: (d) => checkAllCloudCaps(d),
+    },
+    { ownsDb: true },
+  );
   const smtp = process.env.SMTP_URL ? await createSmtpTransport() : null;
   const gw = await createGateway({ core, config, mailTransport: smtp as MailTransport | null });
   if (security.devKeys.length) {

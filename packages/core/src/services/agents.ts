@@ -7,7 +7,7 @@ import { newId } from '../ids';
 import { randomToken, sha256 } from '../lib/crypto';
 import { env } from '../lib/env';
 import { isUniqueViolation, notFound, parse } from '../lib/errors';
-import { clampLimit, decodeCursor, keysetBefore, toPage } from '../lib/pagination';
+import { clampLimit, decodeCursor, keysetBefore, pageWithTotal, toPage } from '../lib/pagination';
 import { isAdmin, isStaff, nowOf, orgOf, requireAdmin, userOf } from '../lib/rbac';
 import { DEFAULT_SCOPES, decideAction, normalizeAgentPath } from '../lib/scope';
 import { one, rows, searchWhere, where } from '../lib/sql';
@@ -37,10 +37,11 @@ type AgentRow = {
   _ck: string;
 };
 
-export const agentSelect = sql`select a.id, a.name, a.slug, a.tool, a.owner_user_id as "ownerId", u.name as "ownerName",
+const agentColumns = sql`a.id, a.name, a.slug, a.tool, a.owner_user_id as "ownerId", u.name as "ownerName",
     a.machine_id as "machineId", m.name as "machineName", a.on_employee_machine as "onEmployeeMachine", a.status, a.task, a.scopes,
-    a.created_at as "createdAt", a.token_created_at as "tokenCreatedAt", a.created_at::text as _ck
-  from ai_agents a join users u on u.id = a.owner_user_id left join machines m on m.id = a.machine_id`;
+    a.created_at as "createdAt", a.token_created_at as "tokenCreatedAt", a.created_at::text as _ck`;
+const agentFrom = sql`from ai_agents a join users u on u.id = a.owner_user_id left join machines m on m.id = a.machine_id`;
+export const agentSelect = sql`select ${agentColumns} ${agentFrom}`;
 
 export function readScopes(s: Partial<AgentScopes> | null | undefined): AgentScopes {
   return { ...DEFAULT_SCOPES, ...(s ?? {}) };
@@ -151,18 +152,29 @@ export const agents: AgentService = {
       p.ownerUserId ? sql`a.owner_user_id = ${p.ownerUserId}` : undefined,
       searchWhere(sql`(a.search || ' ' || u.search)`, p.q),
     );
-    const [fetched, total] = await Promise.all([
-      rows<AgentRow>(
-        ctx.db,
-        sql`${agentSelect} where ${filters} and ${keysetBefore(sql`a.created_at`, sql`a.id`, cursor) ?? sql`true`}
+    const { rows: fetched, total } = await pageWithTotal<AgentRow>(
+      ctx.db,
+      (totalColumn) =>
+        sql`select ${agentColumns}, ${totalColumn} ${agentFrom}
+            where ${filters} and ${keysetBefore(sql`a.created_at`, sql`a.id`, cursor) ?? sql`true`}
             order by a.created_at desc, a.id desc limit ${limit + 1}`,
-      ),
-      one<{ n: number }>(
-        ctx.db,
-        sql`select count(*)::int as n from ai_agents a join users u on u.id = a.owner_user_id where ${filters}`,
-      ),
-    ]);
-    return toPage(fetched, limit, (r) => r.id, toAgentDto, total?.n ?? 0);
+      sql`select count(*)::int as n from ai_agents a join users u on u.id = a.owner_user_id where ${filters}`,
+      !!cursor,
+    );
+    return toPage(fetched, limit, (r) => r.id, toAgentDto, total);
+  },
+
+  async countAgents(ctx) {
+    const u = userOf(ctx);
+    const r = await one<{ all: number; active: number; notActive: number; employee: number }>(
+      ctx.db,
+      sql`select count(*)::int as "all", (count(*) filter (where a.status = 'active'))::int as active,
+                 (count(*) filter (where a.status <> 'active'))::int as "notActive",
+                 (count(*) filter (where a.on_employee_machine))::int as employee
+          from ai_agents a join users u on u.id = a.owner_user_id
+          where ${where(sql`a.org_id = ${orgOf(ctx)}`, isStaff(u.role) ? undefined : sql`a.owner_user_id = ${u.userId}`)}`,
+    );
+    return r ?? { all: 0, active: 0, notActive: 0, employee: 0 };
   },
 
   async getAgent(ctx, agentId) {

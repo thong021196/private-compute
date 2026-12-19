@@ -25,6 +25,11 @@ x-app-env: &app-env
   SMTP_URL: ${SMTP_URL:-}
   SMTP_ALLOW_PLAINTEXT: ${SMTP_ALLOW_PLAINTEXT:-0}
   SSO_ALLOW_PRIVATE_NETWORKS: ${SSO_ALLOW_PRIVATE_NETWORKS:-0}
+  # Web → gateway internal API (backup browsing for restores) over the compose network.
+  GATEWAY_INTERNAL_URL: ${GATEWAY_INTERNAL_URL:-http://gateway:4000}
+  # Cloud spending cap estimate: unit prices (VND) are placeholders until set; empty = cap never blocks.
+  PRICE_CLOUD_BACKUP_VND_PER_GB: ${PRICE_CLOUD_BACKUP_VND_PER_GB:-}
+  PRICE_CLOUD_FAILOVER_VND_PER_HOUR: ${PRICE_CLOUD_FAILOVER_VND_PER_HOUR:-}
 
 x-hardening: &hardening
   security_opt:

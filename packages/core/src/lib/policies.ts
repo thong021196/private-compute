@@ -35,8 +35,12 @@ export function defaultPolicies(orgId = ''): OrgPolicies {
       autoFailover: true,
       keyFingerprint: fingerprint(orgId),
     },
+    billing: { cloudCapVnd: null, onCap: 'notify' },
   };
 }
+
+/** Largest accepted monthly cap (VND). */
+export const MAX_CLOUD_CAP_VND = 1_000_000_000_000;
 
 function fingerprint(orgId: string): string {
   const h = sha256(`pc-backup-key:${orgId}`).toUpperCase();
@@ -96,6 +100,10 @@ const policiesSchema = z.strictObject({
     autoFailover: z.boolean(),
     keyFingerprint: z.string().max(80),
   }),
+  billing: z.strictObject({
+    cloudCapVnd: z.number().int().min(0).max(MAX_CLOUD_CAP_VND).nullable(),
+    onCap: z.enum(['notify', 'stop_new_backups']),
+  }),
 });
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
@@ -111,16 +119,42 @@ function deepMerge(base: unknown, patch: unknown): unknown {
   return out;
 }
 
+/**
+ * Validated policies by org + stored JSON: every page render reads the org row, and the merge + full schema
+ * validation cost more than the query itself. Bounded; values are cloned on the way out (callers may mutate).
+ */
+const policyCache = new Map<string, OrgPolicies>();
+const POLICY_CACHE_MAX = 5_000;
+
 /** Stored settings merged over defaults (new keys appear for old orgs). */
 export function readPolicies(settings: unknown, orgId: string): OrgPolicies {
+  const key = `${orgId}\u0000${JSON.stringify(settings ?? null)}`;
+  const hit = policyCache.get(key);
+  if (hit) return structuredClone(hit);
   const merged = deepMerge(defaultPolicies(orgId), isPlainObject(settings) ? settings : {});
   const r = policiesSchema.safeParse(merged);
-  return r.success ? (r.data as OrgPolicies) : defaultPolicies(orgId);
+  const value = r.success ? (r.data as OrgPolicies) : defaultPolicies(orgId);
+  if (policyCache.size >= POLICY_CACHE_MAX) policyCache.clear();
+  policyCache.set(key, structuredClone(value));
+  return value;
 }
 
-/** Applies a deep-partial patch and validates the full result (VALIDATION on any bad value). */
-export function applyPolicyPatch(current: OrgPolicies, patch: DeepPartial<OrgPolicies>): OrgPolicies {
+/**
+ * Applies a deep-partial patch and validates the full result (VALIDATION on any bad value).
+ * `billing` is owner-only and changes only through billing.setCloudCap (`opts.allowBilling`).
+ */
+export function applyPolicyPatch(
+  current: OrgPolicies,
+  patch: DeepPartial<OrgPolicies>,
+  opts: { allowBilling?: boolean } = {},
+): OrgPolicies {
   if (!isPlainObject(patch)) parse(policiesSchema, null);
+  if ('billing' in patch && patch.billing !== undefined && !opts.allowBilling) {
+    throw new AppError('FORBIDDEN', 'The spending cap is changed in Settings › Billing by the owner', {
+      reason: 'billing_owner_only',
+      field: 'billing',
+    });
+  }
   // keyFingerprint and s3.secretKeySet are server-managed; s3.secretAccessKey is handled by orgs.updatePolicies.
   const p = { ...(patch as Record<string, Record<string, unknown> | undefined>) };
   if (p.backup && isPlainObject(p.backup)) {

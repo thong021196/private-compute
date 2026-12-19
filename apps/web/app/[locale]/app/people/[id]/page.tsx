@@ -1,4 +1,4 @@
-import { agents, audit, type MemberDto, machines, members, orgs, type SessionDto } from '@pc/core';
+import { agents, audit, type MemberDto, machines, members, type SessionDto } from '@pc/core';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -9,6 +9,7 @@ import { Header } from '@/components/shell/Header';
 import { LinkTabs } from '@/components/ui/LinkTabs';
 import { initials, Status } from '@/components/ui/Status';
 import { auditSentence } from '@/lib/audit-text';
+import { loadAdminShell } from '@/lib/data';
 import { clientMessages, resolveLocale, serverFmt, serverT } from '@/lib/i18n';
 import { statusTone } from '@/lib/machine-ui';
 import { memberTone, mfaKey } from '@/lib/member-ui';
@@ -42,7 +43,7 @@ export default async function MemberDetail({
   const manage = canManage(role);
   const self = p.userId === userId;
   const [org, preview, groups, activity, theirMachines, theirAgents, sessions] = await Promise.all([
-    orgs.getOrg(ctx),
+    loadAdminShell().then((s) => s.org),
     manage
       ? soft(members.offboardPreview(ctx, id), { machines: [], agents: [] }, 'offboardPreview')
       : Promise.resolve({ machines: [], agents: [] }),

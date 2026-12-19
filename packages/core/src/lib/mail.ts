@@ -70,6 +70,8 @@ const FOOTER = {
   en: 'Private Compute — your company computers, opened from any browser.',
   vi: 'Private Compute — máy tính của công ty bạn, mở từ mọi trình duyệt.',
 };
+/** Shared footer for templates built outside this file (e.g. spend-cap alerts in services/billing.ts). */
+export const MAIL_FOOTER: Readonly<Record<MailLang, string>> = FOOTER;
 
 export const MAIL = {
   emailCode: (l: string, code: string): MailContent => {

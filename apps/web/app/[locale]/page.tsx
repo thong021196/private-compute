@@ -1,13 +1,15 @@
 import Link from 'next/link';
 import { Icon, type IconName } from '@/components/Icon';
+import { I18nProvider } from '@/components/i18n/I18nProvider';
 import { TopBar } from '@/components/public/TopBar';
+import { InstallApp } from '@/components/pwa/InstallApp';
 import { resolveLocale, serverT } from '@/lib/i18n';
 
 export const dynamic = 'force-static';
 
 export default async function Landing({ params }: { params: Promise<{ locale: string }> }) {
   const locale = await resolveLocale(params);
-  const { t } = serverT(locale);
+  const { t, messages } = serverT(locale);
   const security: [IconName, string, string][] = [
     ['key', t('landing.sec.mfaT'), t('landing.sec.mfaD')],
     ['eye', t('landing.sec.consentT'), t('landing.sec.consentD')],
@@ -101,7 +103,10 @@ export default async function Landing({ params }: { params: Promise<{ locale: st
               </Link>
             </div>
             <p className="small muted" style={{ margin: 0 }}>
-              {t('landing.hero.clients')}
+              {t('landing.hero.clients')}{' '}
+              <a href="#install" className="link">
+                {t('landing.install.link')}
+              </a>
             </p>
           </div>
           <div className="mk" style={{ marginTop: 64 }} aria-hidden="true">
@@ -380,6 +385,21 @@ export default async function Landing({ params }: { params: Promise<{ locale: st
                 </div>
               ))}
             </div>
+          </div>
+        </section>
+
+        <section id="install" style={{ padding: '96px 0 0' }} aria-labelledby="install-h">
+          <div className="mk" style={{ maxWidth: 880 }}>
+            <h2 id="install-h" className="sec-t" style={{ marginBottom: 8 }}>
+              {t('landing.install.title')}
+            </h2>
+            <p className="muted" style={{ margin: '0 0 20px' }}>
+              {t('landing.install.sub')}
+            </p>
+            {/* Only the install copy goes to the client (not the whole employee namespace). */}
+            <I18nProvider locale={locale} messages={{ me: { apps: messages.me.apps } } as never}>
+              <InstallApp compact />
+            </I18nProvider>
           </div>
         </section>
 

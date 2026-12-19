@@ -1,36 +1,145 @@
 {
-  "base": "http://127.0.0.1:3100",
-  "at": "2026-12-19T12:21:13.994Z",
+  "base": "http://127.0.0.1:3200",
+  "at": "2026-12-19T15:26:57.703Z",
   "sessions": 600,
+  "mix": {
+    "ssrShare": 0.25,
+    "weights": {
+      "page.overview": 7,
+      "page.machines": 5,
+      "page.people": 5,
+      "page.audit": 4,
+      "page.agents": 4,
+      "overview": 15,
+      "machines.list": 18,
+      "machines.search": 8,
+      "members.list": 8,
+      "agents.list": 5,
+      "audit.page": 8,
+      "me": 8,
+      "machines.power": 5
+    },
+    "roles": {
+      "member": 347,
+      "owner": 183,
+      "admin": 52,
+      "support": 18
+    }
+  },
   "mixed": {
     "rate": 400,
     "connections": 200,
     "duration": 60,
-    "requests": 15502,
-    "rps": 258,
-    "p50": 396,
-    "p90": 1347,
-    "p97_5": 2052,
-    "p99": 2309,
-    "max": 6048,
+    "requests": 24023,
+    "rps": 400,
+    "p50": 175,
+    "p90": 371,
+    "p97_5": 461,
+    "p99": 504,
+    "max": 686,
     "non2xx": 0,
     "errors": 0,
     "timeouts": 0,
     "status": {
       "200": {
-        "count": 15502
+        "count": 24023
       }
     }
   },
   "perEndpoint": {
+    "page.overview": {
+      "requests": 800,
+      "rps": 100,
+      "p50": 54,
+      "p90": 110,
+      "p97_5": 138,
+      "p99": 151,
+      "max": 221,
+      "non2xx": 0,
+      "errors": 0,
+      "timeouts": 0,
+      "status": {
+        "200": {
+          "count": 800
+        }
+      }
+    },
+    "page.machines": {
+      "requests": 800,
+      "rps": 100,
+      "p50": 47,
+      "p90": 98,
+      "p97_5": 127,
+      "p99": 146,
+      "max": 199,
+      "non2xx": 0,
+      "errors": 0,
+      "timeouts": 0,
+      "status": {
+        "200": {
+          "count": 800
+        }
+      }
+    },
+    "page.people": {
+      "requests": 800,
+      "rps": 100,
+      "p50": 55,
+      "p90": 116,
+      "p97_5": 155,
+      "p99": 182,
+      "max": 269,
+      "non2xx": 0,
+      "errors": 0,
+      "timeouts": 0,
+      "status": {
+        "200": {
+          "count": 800
+        }
+      }
+    },
+    "page.audit": {
+      "requests": 800,
+      "rps": 100,
+      "p50": 52,
+      "p90": 111,
+      "p97_5": 148,
+      "p99": 168,
+      "max": 237,
+      "non2xx": 0,
+      "errors": 0,
+      "timeouts": 0,
+      "status": {
+        "200": {
+          "count": 800
+        }
+      }
+    },
+    "page.agents": {
+      "requests": 800,
+      "rps": 100,
+      "p50": 51,
+      "p90": 105,
+      "p97_5": 135,
+      "p99": 150,
+      "max": 230,
+      "non2xx": 0,
+      "errors": 0,
+      "timeouts": 0,
+      "status": {
+        "200": {
+          "count": 800
+        }
+      }
+    },
     "overview": {
       "requests": 800,
       "rps": 100,
-      "p50": 26,
-      "p90": 74,
-      "p97_5": 226,
-      "p99": 258,
-      "max": 305,
+      "p50": 12,
+      "p90": 34,
+      "p97_5": 66,
+      "p99": 78,
+      "max": 111,
       "non2xx": 0,
       "errors": 0,
       "timeouts": 0,
@@ -43,11 +152,11 @@
     "machines.list": {
       "requests": 800,
       "rps": 100,
-      "p50": 21,
-      "p90": 43,
-      "p97_5": 77,
-      "p99": 129,
-      "max": 220,
+      "p50": 10,
+      "p90": 25,
+      "p97_5": 37,
+      "p99": 43,
+      "max": 62,
       "non2xx": 0,
       "errors": 0,
       "timeouts": 0,
@@ -60,11 +169,11 @@
     "machines.search": {
       "requests": 800,
       "rps": 100,
-      "p50": 25,
-      "p90": 50,
-      "p97_5": 84,
-      "p99": 141,
-      "max": 234,
+      "p50": 11,
+      "p90": 24,
+      "p97_5": 34,
+      "p99": 39,
+      "max": 53,
       "non2xx": 0,
       "errors": 0,
       "timeouts": 0,
@@ -75,30 +184,30 @@
       }
     },
     "members.list": {
-      "requests": 800,
+      "requests": 801,
       "rps": 100,
-      "p50": 22,
-      "p90": 46,
-      "p97_5": 80,
-      "p99": 131,
-      "max": 215,
+      "p50": 11,
+      "p90": 25,
+      "p97_5": 38,
+      "p99": 46,
+      "max": 79,
       "non2xx": 0,
       "errors": 0,
       "timeouts": 0,
       "status": {
         "200": {
-          "count": 800
+          "count": 801
         }
       }
     },
     "agents.list": {
       "requests": 800,
       "rps": 100,
-      "p50": 21,
-      "p90": 43,
-      "p97_5": 76,
-      "p99": 131,
-      "max": 215,
+      "p50": 11,
+      "p90": 28,
+      "p97_5": 56,
+      "p99": 69,
+      "max": 95,
       "non2xx": 0,
       "errors": 0,
       "timeouts": 0,
@@ -109,30 +218,30 @@
       }
     },
     "audit.page": {
-      "requests": 802,
+      "requests": 800,
       "rps": 100,
-      "p50": 18,
-      "p90": 36,
-      "p97_5": 66,
-      "p99": 108,
-      "max": 180,
+      "p50": 11,
+      "p90": 29,
+      "p97_5": 47,
+      "p99": 62,
+      "max": 92,
       "non2xx": 0,
       "errors": 0,
       "timeouts": 0,
       "status": {
         "200": {
-          "count": 802
+          "count": 800
         }
       }
     },
     "me": {
       "requests": 800,
       "rps": 100,
-      "p50": 26,
-      "p90": 51,
-      "p97_5": 72,
-      "p99": 91,
-      "max": 135,
+      "p50": 11,
+      "p90": 23,
+      "p97_5": 35,
+      "p99": 40,
+      "max": 71,
       "non2xx": 0,
       "errors": 0,
       "timeouts": 0,
@@ -145,11 +254,11 @@
     "machines.power": {
       "requests": 800,
       "rps": 100,
-      "p50": 26,
-      "p90": 51,
-      "p97_5": 79,
-      "p99": 100,
-      "max": 150,
+      "p50": 16,
+      "p90": 37,
+      "p97_5": 66,
+      "p99": 93,
+      "max": 141,
       "non2xx": 0,
       "errors": 0,
       "timeouts": 0,
@@ -158,40 +267,24 @@
           "count": 800
         }
       }
-    },
-    "page.app": {
-      "requests": 488,
-      "rps": 61,
-      "p50": 161,
-      "p90": 315,
-      "p97_5": 392,
-      "p99": 463,
-      "max": 695,
-      "non2xx": 0,
-      "errors": 0,
-      "timeouts": 0,
-      "status": {
-        "200": {
-          "count": 488
-        }
-      }
     }
   },
   "saturation": {
-    "requests": 5594,
-    "rps": 280,
-    "p50": 596,
-    "p90": 775,
-    "p97_5": 2101,
-    "p99": 3425,
-    "max": 5845,
+    "requests": 9617,
+    "rps": 481,
+    "p50": 396,
+    "p90": 510,
+    "p97_5": 581,
+    "p99": 675,
+    "max": 814,
     "non2xx": 0,
     "errors": 0,
     "timeouts": 0,
     "status": {
       "200": {
-        "count": 5594
+        "count": 9617
       }
     }
-  }
+  },
+  "pass": false
 }

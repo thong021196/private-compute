@@ -19,6 +19,7 @@ import { ipInCidrs } from '../lib/cidr';
 import { type DesktopTokenPayload, encryptDesktopToken } from '../lib/desktop-token';
 import { env } from '../lib/env';
 import { notFound, parse } from '../lib/errors';
+import { normalizeJobErrorCode } from '../lib/job-errors';
 import { MAIL, queueEmail } from '../lib/mail';
 import { clampLimit, decodeCursor, keysetBefore, toPage } from '../lib/pagination';
 import { isAdmin, isStaff, nowOf, orgOf, requireAdmin, requireStaff, userOf } from '../lib/rbac';
@@ -26,7 +27,9 @@ import { arr, one, rows, searchWhere, where } from '../lib/sql';
 import { cleanName, defaultMachineName } from '../lib/text';
 import { dbTx, inTx } from '../lib/tx';
 import { actorFields, recordAudit, writeAudit } from './audit';
+import { splitBackupsForCap } from './billing';
 import { loadOrg, loadPolicies } from './orgs';
+import { applyRestoreJobResult } from './restores';
 
 // ---------------------------------------------------------------------------------------------
 // Sizes and constants
@@ -73,15 +76,16 @@ type MachineRow = {
   _ck: string;
 };
 
-export const machineSelect = sql`select m.id, m.name, m.kind, m.status, m.os, m.vcpu, m.ram_mb as "ramMb", m.disk_gb as "diskGb",
+const machineColumns = sql`m.id, m.name, m.kind, m.status, m.os, m.vcpu, m.ram_mb as "ramMb", m.disk_gb as "diskGb",
     m.host_id as "hostId", h.name as "hostName", m.location, m.template_id as "templateId",
     m.owner_user_id as "ownerId", u.name as "ownerName", ag.id as "agentId", ag.name as "agentName",
     (select count(*)::int from machine_access ma where ma.machine_id = m.id) as "accessCount",
-    m.backup_mode as "backupMode", m.last_backup_at as "lastBackupAt", m.created_at as "createdAt", m.created_at::text as _ck
-  from machines m
+    m.backup_mode as "backupMode", m.last_backup_at as "lastBackupAt", m.created_at as "createdAt", m.created_at::text as _ck`;
+const machineFrom = sql`from machines m
   left join hosts h on h.id = m.host_id
   left join users u on u.id = m.owner_user_id
   left join lateral (select a.id, a.name from ai_agents a where a.machine_id = m.id order by a.created_at limit 1) ag on true`;
+export const machineSelect = sql`select ${machineColumns} ${machineFrom}`;
 
 export function toMachineDto(r: MachineRow): MachineDto {
   return {
@@ -188,7 +192,9 @@ export interface NewJob {
     | 'delete'
     | 'backup'
     | 'restore'
-    | 'agent_action';
+    | 'agent_action'
+    | 'restore_file'
+    | 'restore_vm';
   payload: Record<string, unknown>;
   createdBy: string | null;
 }
@@ -452,6 +458,8 @@ type JobRow = {
   hostId: string | null;
   batchId: string | null;
   error: string | null;
+  errorCode: string | null;
+  restoredTo: string | null;
   createdAt: Date;
   updatedAt: Date;
   _ck: string;
@@ -466,6 +474,8 @@ const toJobDto = (r: JobRow): JobDto => ({
   hostId: r.hostId,
   batchId: r.batchId,
   error: r.error,
+  errorCode: r.errorCode ?? null,
+  ...(r.restoredTo ? { restoredTo: r.restoredTo } : {}),
   createdAt: r.createdAt.toISOString(),
   updatedAt: r.updatedAt.toISOString(),
 });
@@ -485,26 +495,33 @@ export const machines: MachineService = {
       searchWhere(sql`(m.search || ' ' || coalesce(u.search, '') || ' ' || coalesce(h.search, ''))`, p.q),
     );
     const withKind = where(base, p.kind ? sql`m.kind = ${p.kind}::machine_kind` : undefined);
-    const [fetched, countRows] = await Promise.all([
-      rows<MachineRow>(
-        ctx.db,
-        sql`${machineSelect} where ${withKind} and ${keysetBefore(sql`m.created_at`, sql`m.id`, cursor) ?? sql`true`}
-            order by m.created_at desc, m.id desc limit ${limit + 1}`,
-      ),
-      rows<{ kind: MachineKind; n: number }>(
-        ctx.db,
-        sql`select m.kind, count(*)::int as n from machines m
-            left join users u on u.id = m.owner_user_id left join hosts h on h.id = m.host_id
-            where ${base} group by m.kind`,
-      ),
-    ]);
+    // Page + per-kind/status counts in one round trip (counts as a JSON scalar subquery, evaluated once).
+    type CountRow = { kind: MachineKind; status: MachineStatus; n: number };
+    const countsSql = sql`select coalesce(json_agg(x), '[]') from (
+        select m.kind, m.status, count(*)::int as n from machines m
+        left join users u on u.id = m.owner_user_id left join hosts h on h.id = m.host_id
+        where ${base} group by m.kind, m.status) x`;
+    const fetched = await rows<MachineRow & { __counts: CountRow[] }>(
+      ctx.db,
+      sql`select ${machineColumns}, (${countsSql}) as "__counts" ${machineFrom}
+          where ${withKind} and ${keysetBefore(sql`m.created_at`, sql`m.id`, cursor) ?? sql`true`}
+          order by m.created_at desc, m.id desc limit ${limit + 1}`,
+    );
+    let countRows = fetched[0]?.__counts;
+    if (!countRows) {
+      // Empty page: counts over the unfiltered kinds are still needed when a kind filter or cursor narrowed it.
+      countRows =
+        cursor || p.kind ? ((await one<{ c: CountRow[] }>(ctx.db, sql`select (${countsSql}) as c`))?.c ?? []) : [];
+    }
     const counts: Record<MachineKind | 'all', number> = { all: 0, employee: 0, shared: 0, agent: 0, physical: 0 };
+    let running = 0;
     for (const c of countRows) {
-      counts[c.kind] = c.n;
+      counts[c.kind] += c.n;
       counts.all += c.n;
+      if (c.status === 'running') running += c.n;
     }
     const total = p.kind ? counts[p.kind] : counts.all;
-    return { ...toPage(fetched, limit, (r) => r.id, toMachineDto, total), counts };
+    return { ...toPage(fetched, limit, (r) => r.id, toMachineDto, total), counts, running };
   },
 
   async getMachine(ctx, machineId) {
@@ -955,6 +972,12 @@ export const machines: MachineService = {
         else if (staff) mode = 'view';
         else throw notFound('Machine');
       }
+      // Requested mode (additive): 'view' is always allowed once any access is; 'control' needs control/use rights.
+      if (opts?.mode === 'view') mode = 'view';
+      else if (opts?.mode === 'control' && mode === 'view')
+        throw new AppError('FORBIDDEN', 'Only the person in charge can take control', {
+          reason: 'control_not_allowed',
+        });
       if (m.status !== 'running')
         throw new AppError('CONFLICT', 'Machine is not running', { reason: `machine_${m.status}` });
       const policies = await loadPolicies(c.db, orgId);
@@ -1177,7 +1200,7 @@ export const machines: MachineService = {
       rows<JobRow>(
         ctx.db,
         sql`select j.id, j.type, j.status, j.progress, j.step, j.machine_id as "machineId", j.host_id as "hostId", j.batch_id as "batchId",
-                   j.error, j.created_at as "createdAt", j.updated_at as "updatedAt", j.created_at::text as _ck
+                   j.error, j.error_code as "errorCode", j.result->>'restoredTo' as "restoredTo", j.created_at as "createdAt", j.updated_at as "updatedAt", j.created_at::text as _ck
             from jobs j where ${filters} and ${keysetBefore(sql`j.created_at`, sql`j.id`, cursor) ?? sql`true`}
             order by j.created_at desc, j.id desc limit ${limit + 1}`,
       ),
@@ -1194,10 +1217,13 @@ export const machines: MachineService = {
         progress: z.number().min(0).max(100),
         step: z.string().max(200).default(''),
         error: z.string().max(2000).optional(),
+        errorCode: z.string().max(40).optional(),
         result: z.record(z.string(), z.unknown()).optional(),
       }),
       update,
     );
+    // Stable failure reason: unknown codes become INTERNAL; a failure without any code stays null (older agents).
+    const errorCode = p.status === 'failed' || p.status === 'cancelled' ? normalizeJobErrorCode(p.errorCode) : null;
     await dbTx(db, async (tx) => {
       const j = await one<{
         id: string;
@@ -1219,7 +1245,7 @@ export const machines: MachineService = {
       const terminal = status === 'succeeded' || status === 'failed' || status === 'cancelled';
       await tx.execute(
         sql`update jobs set status = ${status}::job_status, progress = ${terminal && status === 'succeeded' ? 100 : Math.round(p.progress)},
-              step = ${p.step}, error = ${p.error ?? null}, result = ${p.result ? JSON.stringify(p.result) : null}::jsonb, updated_at = now()
+              step = ${p.step}, error = ${p.error ?? null}, error_code = ${errorCode}, result = ${p.result ? JSON.stringify(p.result) : null}::jsonb, updated_at = now()
             where id = ${j.id}`,
       );
       if (!terminal) return;
@@ -1269,16 +1295,21 @@ export const machines: MachineService = {
           case 'backup': {
             const backupId = typeof j.payload.backupId === 'string' ? j.payload.backupId : null;
             const sizeBytes = Number(p.result?.sizeBytes ?? 0) || 0;
+            const location = ok && typeof p.result?.location === 'string' ? p.result.location.slice(0, 1000) : null;
             if (backupId) {
               await tx.execute(
                 sql`update backups set status = ${ok ? 'ok' : 'failed'}, finished_at = now(), size_bytes = ${sizeBytes},
-                      offsite = ${p.result?.offsite === true || j.payload.offsite === true}
+                      offsite = ${p.result?.offsite === true || j.payload.offsite === true}, location = ${location}
                     where id = ${backupId}`,
               );
             }
             if (ok) await tx.execute(sql`update machines set last_backup_at = now() where id = ${m.id}`);
             break;
           }
+          case 'restore_vm':
+          case 'restore_file':
+            await applyRestoreJobResult(tx, j, ok, { step: p.step, result: p.result });
+            break;
         }
       }
       await writeAudit(tx, [
@@ -1292,7 +1323,12 @@ export const machines: MachineService = {
           targetId: m?.id ?? j.id,
           targetLabel: m?.name ?? j.id,
           result: ok ? 'ok' : 'failed',
-          meta: { jobId: j.id, status, ...(p.error ? { error: p.error.slice(0, 500) } : {}) },
+          meta: {
+            jobId: j.id,
+            status,
+            ...(p.error ? { error: p.error.slice(0, 500) } : {}),
+            ...(errorCode ? { errorCode } : {}),
+          },
         },
       ]);
     });
@@ -1389,9 +1425,11 @@ export const machines: MachineService = {
       offsite: boolean;
       status: string;
       finishedAt: Date | null;
+      restorable: boolean;
     }>(
       ctx.db,
-      sql`select id, started_at as "startedAt", size_bytes as "sizeBytes", offsite, status, finished_at as "finishedAt"
+      sql`select id, started_at as "startedAt", size_bytes as "sizeBytes", offsite, status, finished_at as "finishedAt",
+                 (location is not null and status in ('ok', 'verified')) as restorable
           from backups where machine_id = ${machineId} and org_id = ${orgOf(ctx)} order by started_at desc limit 50`,
     );
     return r.map((b) => ({
@@ -1401,6 +1439,7 @@ export const machines: MachineService = {
       offsite: b.offsite,
       status: b.status,
       finishedAt: b.finishedAt?.toISOString() ?? null,
+      restorable: b.restorable,
     }));
   },
 
@@ -1423,6 +1462,16 @@ export const machines: MachineService = {
         throw new AppError('VALIDATION', 'Some machines cannot be backed up', { reason: 'not_eligible' });
       if (eligible.length === 0) return { jobIds: [] };
       const policies = await loadPolicies(c.db, orgId);
+      // Spend cap (billing.onCap = stop_new_backups): new backups to the Private Compute cloud wait; local ones run.
+      const capSplit = await splitBackupsForCap(c.db, orgId, policies, eligible, nowOf(c));
+      if (capSplit.blocked.length > 0 && (ids || capSplit.allowed.length === 0)) {
+        throw new AppError('POLICY', 'The monthly cloud spending cap is reached', {
+          reason: 'spend_cap_reached',
+          machines: capSplit.blocked.length,
+        });
+      }
+      const skippedForCap = capSplit.blocked.length;
+      eligible.splice(0, eligible.length, ...capSplit.allowed);
       const immutableUntil = new Date(Date.now() + policies.backup.immutableDays * 86_400_000);
       const backupIds = eligible.map(() => newId('bak'));
       await c.db.execute(
@@ -1458,9 +1507,14 @@ export const machines: MachineService = {
         targetType: 'org',
         targetId: orgId,
         targetLabel: '',
-        meta: { batchId, count: eligible.length, machineIds: eligible.slice(0, 50).map((m) => m.id) },
+        meta: {
+          batchId,
+          count: eligible.length,
+          machineIds: eligible.slice(0, 50).map((m) => m.id),
+          ...(skippedForCap ? { skippedForCap } : {}),
+        },
       });
-      return { jobIds };
+      return skippedForCap ? { jobIds, skippedForCap } : { jobIds };
     });
   },
 

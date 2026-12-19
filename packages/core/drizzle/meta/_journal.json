@@ -36,6 +36,20 @@
       "when": 1797676728028,
       "tag": "0004_security_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797683655831,
+      "tag": "0005_restore_billing_errors",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797683715831,
+      "tag": "0006_ctx_cache_notify",
+      "breakpoints": true
     }
   ]
 }

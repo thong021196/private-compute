@@ -18,7 +18,9 @@
     "session": "Desktop",
     "ops": "Platform health",
     "notFound": "Page not found",
-    "error": "Something went wrong"
+    "error": "Something went wrong",
+    "offline": "Offline",
+    "appDescription": "Open your company computers and watch your AI agents, in their own window."
   },
   "common": {
     "skipToContent": "Skip to content",
@@ -245,9 +247,9 @@
       "multi_org_user": "This person also belongs to another organization, so their sign-in can’t be reset from here. Ask them to use a recovery code, or contact support.",
       "role": "Your role can’t do this for this person.",
       "physical": "Office PCs are managed on site: this isn’t available for them.",
-      "machine_creating": "The computer is still being set up. Try again in a minute.",
+      "machine_creating": "This computer is still being created.",
       "machine_stopped": "The computer is off. Start it first.",
-      "machine_error": "The computer has a problem. Restart it or check its server.",
+      "machine_error": "This computer has a problem. Restore it from a backup or contact support.",
       "machine_running": "The computer is running. Stop it first.",
       "request_accepted": "This request was already accepted.",
       "request_denied": "This request was already declined.",
@@ -295,7 +297,39 @@
       "already_offboarded": "This person was already offboarded.",
       "not_offboarded": "This account isn’t locked.",
       "reactivate_window_expired": "More than 30 days have passed, so the account can’t be reopened.",
-      "csrf": "This request was blocked for safety. Reload the page and try again."
+      "csrf": "This request was blocked for safety. Reload the page and try again.",
+      "host_offline": "The server that holds this computer is offline. Try again when it’s back.",
+      "host_timeout": "The server took too long to answer. Try again.",
+      "gateway_unreachable": "Private Compute can’t reach your servers right now. Try again in a moment.",
+      "backup_missing": "That backup is no longer on the server.",
+      "backup_unreadable": "The backup couldn’t be read right now. Try again, or choose another backup.",
+      "backup_not_restorable": "This backup can’t be restored. Choose another one.",
+      "backup_path_invalid": "Pick a file or a folder inside the backup.",
+      "agent_outdated": "The software on this server is too old for restores. Update pc-host on the server.",
+      "restore_owner_or_admin": "Only admins and the person using this computer can restore its files.",
+      "restore_machine_admin_only": "Only owners and admins can restore a whole computer.",
+      "restore_in_progress": "A restore is already running for this computer.",
+      "machine_no_host": "This computer isn’t on a server.",
+      "confirm_name": "The name doesn’t match. Type it exactly as shown.",
+      "spend_cap_reached": "This month’s cloud spending cap is reached, so new cloud backups are paused. The owner can raise the cap in Settings › Billing.",
+      "billing_owner_only": "Only the owner can change billing settings.",
+      "control_not_allowed": "Only the person in charge of this AI agent can take control."
+    },
+    "job": {
+      "CAPACITY": "The server doesn’t have enough free RAM or disk.",
+      "HOST_OFFLINE": "The server was offline, so the task couldn’t run. Try again when it’s back.",
+      "TEMPLATE_MISSING": "The computer template isn’t on this server. Check the template in Machines › Templates.",
+      "HYPERVISOR_ERROR": "The server’s virtualization software reported an error. Try again, or check the server.",
+      "TIMEOUT": "The server took too long. Try again.",
+      "DISK_FULL": "The server’s disk is full. Free up space and try again.",
+      "AUTH_FAILED": "The server refused our credentials. Reconnect the server or check its access token.",
+      "NOT_FOUND": "The computer or backup wasn’t found on the server.",
+      "NOT_RUNNING": "The computer is off. Start it and try again.",
+      "INVALID_REQUEST": "The server couldn’t accept this request.",
+      "UNSUPPORTED": "This server can’t do that yet. Update pc-host, or (for single files) restore the whole computer as a copy.",
+      "PERMISSION_DENIED": "The server didn’t allow access to that location.",
+      "INTERNAL": "Something went wrong on the server. Try again.",
+      "unknown": "The server couldn’t finish this task. Try again."
     },
     "notFoundTitle": "Page not found",
     "notFoundBody": "The link may be old, or the item was removed.",
@@ -348,7 +382,7 @@
       "title": "A private computer for every person and every AI agent, on your own servers.",
       "lead": "Connect your office server and provision computers in minutes. Employees open them in a browser. AI agents get their own identity and limits. Your data stays in your company.",
       "demo": "See a sample admin console",
-      "clients": "Open computers in the browser, or in the apps for Windows, macOS, iOS and Android."
+      "clients": "Open computers in any browser, or install the web app on Windows, macOS, iPhone, iPad and Android."
     },
     "demo": {
       "url": "minhan.privatecompute.example/computers",
@@ -375,7 +409,7 @@
       "s3T": "Work from anywhere",
       "s3D": "Employees open their computer in a browser. AI agents connect over MCP or SSH and work around the clock.",
       "browser": "Browser",
-      "app": "Apps"
+      "app": "Installable app"
     },
     "personas": {
       "eyebrow": "For everyone",
@@ -449,6 +483,11 @@
       "terms": "Terms",
       "privacy": "Privacy",
       "status": "System status"
+    },
+    "install": {
+      "title": "Install it like an app",
+      "sub": "No separate download: Private Compute installs from the browser on Windows, macOS, iPhone, iPad and Android, with its own window and icon.",
+      "link": "How to install the app"
     }
   },
   "auth": {
@@ -815,6 +854,7 @@
       "title": "How it opens",
       "browser": "Browser",
       "apps": "Apps",
+      "appsV": "Installable web app, every device",
       "from": "From",
       "fromV": {
         "anywhere": "Anywhere",
@@ -867,6 +907,78 @@
       "deleteLabel": "Type the computer name to confirm",
       "deleteBtn": "Delete computer",
       "deleted": "Deleted {name}"
+    },
+    "restore": {
+      "fileBtn": "Restore a file",
+      "machineBtn": "Restore whole computer",
+      "rowFiles": "Get files",
+      "notRestorable": "This backup can’t be opened (made before restore was available, or it failed).",
+      "noRestorable": "No backup can be restored yet. The next backup can.",
+      "fileTitle": "Get a file back",
+      "fileS1": "Choose a backup",
+      "fileS2": "Find the file",
+      "fileS3": "Restoring",
+      "pickBackup": "Which backup has the version you want?",
+      "backupLine": "{size} · {where}",
+      "browseHint": "Open folders to find it. You can pick a single file or a whole folder.",
+      "up": "Up one level",
+      "top": "All drives",
+      "crumbs": "Location in the backup",
+      "emptyFolder": "This folder is empty in that backup.",
+      "loading": "Opening the backup…",
+      "choose": "Choose {name}",
+      "open": "Open {name}",
+      "selected": "Selected: {name}",
+      "nothingSelected": "Pick a file or a folder.",
+      "whereNote": "It goes into a new folder “{folder}” next to the original. Nothing on the computer is overwritten.",
+      "whereNoteShort": "It goes into a new “Restored” folder next to the original. Nothing is overwritten.",
+      "start": "Restore",
+      "fileDone": "Restored to {path}",
+      "fileFailed": "Couldn’t restore it. {error}",
+      "needsRunning": "Turn the computer on first: files are copied into the running computer.",
+      "kindDir": "Folder",
+      "kindFile": "File",
+      "vmTitle": "Restore the whole computer",
+      "vmS1": "Choose a backup",
+      "vmS2": "How to restore",
+      "vmS3": "Confirm",
+      "vmS4": "Restoring",
+      "inPlace": "Replace this computer",
+      "inPlaceD": "The computer is turned off and its disk is replaced with the backup. Changes made after {when} are lost.",
+      "copy": "Restore as a new computer",
+      "copyD": "Creates a separate computer from the backup on a server with room. This computer stays as it is.",
+      "copyName": "Name of the new computer",
+      "pickHost": "Server for the new computer",
+      "hostFree": "{ram} RAM · {disk} GB disk free",
+      "fits": "Has room",
+      "noRoom": "Not enough room",
+      "holds": "Backup stored here",
+      "offline": "Offline",
+      "otherHostNote": "Another server can restore it only if it reaches the same backup storage.",
+      "confirmLabel": "Type the computer name to confirm: {name}",
+      "confirmWarn": "{name} is turned off now and everyone using it is disconnected. Files changed after {when} are lost: get single files back first if you need them.",
+      "copySummary": "A new computer “{name}” is created on {host} from the backup of {when}.",
+      "startInPlace": "Replace with the backup",
+      "startCopy": "Create the new computer",
+      "vmDone": "{name} is running again from the backup of {when}.",
+      "copyDone": "“{name}” is ready.",
+      "openCopy": "Open the new computer",
+      "vmFailed": "The restore didn’t finish. {error}",
+      "adminOnly": "Only owners and admins can restore a whole computer.",
+      "background": "You can close this window. The restore keeps going on the server.",
+      "started": "Restore started",
+      "steps": {
+        "queued": "Waiting for the server",
+        "started": "Starting",
+        "preparing": "Preparing",
+        "opening_backup": "Opening the backup",
+        "copying_files": "Copying files into the computer",
+        "stopping": "Turning the computer off",
+        "replacing_disk": "Replacing the disk",
+        "creating_copy": "Creating the new computer",
+        "starting": "Starting the computer",
+        "done": "Done"
+      }
     }
   },
   "templates": {
@@ -1343,7 +1455,14 @@
       "openLive": "Open live screen",
       "openDesktop": "Open desktop",
       "takeOver": "Take control",
-      "giveBack": "Give back to the AI"
+      "giveBack": "Give back to the AI",
+      "viewOnly": "View only",
+      "controlOnlyOwner": "Only {name}, who is in charge of this agent, can take control.",
+      "notRunning": "The computer is {status}. Start it to watch live.",
+      "unreachable": "The live screen can’t be shown right now: the desktop service isn’t reachable. The agent keeps working; its actions are in the log.",
+      "retry": "Try again",
+      "fullScreen": "Open full screen",
+      "pausedForYou": "The AI is paused while you’re in control."
     },
     "perm": {
       "folders": "Folders it can see",
@@ -1516,7 +1635,14 @@
       "emptyT": "No virtual computers yet",
       "emptyD": "Backups start automatically for every new computer.",
       "foot": "{count, plural, one {# virtual computer} other {# virtual computers}}. Physical PCs aren’t backed up as a whole.",
-      "restoreLink": "Restore files from each computer’s page"
+      "restoreLink": "Restore files from each computer’s page",
+      "restore": "Restore",
+      "restoreFor": "Restore {name}"
+    },
+    "cap": {
+      "skipped": "{count, plural, one {# cloud backup was} other {# cloud backups were}} skipped: the monthly cloud spending cap is reached. On-site backups ran.",
+      "blocking": "New cloud backups are paused: this month’s cloud spending cap is reached.",
+      "change": "Change the cap"
     }
   },
   "audit": {
@@ -1558,6 +1684,7 @@
       "from": "From",
       "result": "Result",
       "raw": "Raw data",
+      "reason": "Why it failed",
       "pick": "Select an event to see the details."
     },
     "kind": {
@@ -1626,6 +1753,12 @@
       "backup_run": "Ran a backup",
       "backup_done": "Backup finished",
       "backup_offsite_enable": "Turned on off-site backup",
+      "backup_restore_file": "Restored a file from a backup",
+      "backup_restore_vm": "Restored a computer from a backup",
+      "billing_cap_update": "Changed the cloud spending cap",
+      "billing_cap_alert": "Cloud spending alert sent",
+      "job_restore_file": "Server task: restore a file",
+      "job_restore_vm": "Server task: restore a computer",
       "job_failed": "Background task failed",
       "audit_export": "Exported the activity log",
       "auth_logout_all": "Signed out everywhere",
@@ -1707,6 +1840,12 @@
       "backup_run": "{actor} started a backup",
       "backup_done": "Backup of {target} finished",
       "backup_offsite_enable": "{actor} turned on off-site backup",
+      "backup_restore_file": "{actor} restored {path} on {target} from a backup",
+      "backup_restore_vm": "{actor} restored {target} from a backup",
+      "billing_cap_update": "{actor} changed the cloud spending cap",
+      "billing_cap_alert": "Owners were alerted at {threshold}% of the cloud spending cap",
+      "job_restore_file": "{actor} ran “restore a file” for {target}",
+      "job_restore_vm": "{actor} ran “restore a computer” for {target}",
       "job_failed": "A background task on {target} failed",
       "audit_export": "{actor} exported the activity log",
       "auth_logout_all": "{actor} signed out on every device",
@@ -2021,7 +2160,23 @@
       "capAmount": "Monthly cap (VND)",
       "capPh": "[CAP]",
       "capWhen": "When the cap is reached",
-      "capNotify": "Alert the owner, keep failover running",
+      "capNotify": "Alert the owner, keep everything running",
+      "capStop": "Alert and pause new cloud backups",
+      "capWhenHelp": "On-site backups always keep running.",
+      "capHelp": "Leave empty for no cap.",
+      "capInvalid": "Enter a whole number of VND, or leave the field empty.",
+      "capSaved": "Spending cap saved",
+      "capCleared": "Spending cap removed",
+      "capAlerts": "Email alerts at 50%, 80% and 100%, once a month each",
+      "capUsage": "This month",
+      "capUsageLine": "{gb} GB in the cloud · {hours} h of failover",
+      "capEstimate": "Estimated {amount} of {cap}",
+      "capPct": "{pct}% of the cap used",
+      "capNoCap": "No cap set: cloud usage is never stopped.",
+      "capNoPrice": "The estimate appears once prices are set ({price}). Until then the cap can’t be reached, so nothing is stopped and no alert is sent.",
+      "capSent": "Alerts sent this month: {list}",
+      "capBlocking": "New cloud backups are paused until next month, or until you raise the cap.",
+      "capMeter": "Share of the monthly cap used",
       "pendingPrices": "Available once prices are set",
       "payT": "Payment method",
       "payTransfer": "Bank transfer by invoice",
@@ -2115,9 +2270,22 @@
       "outAllD": "You are signed out on every browser and app, this one included. Open computers disconnect; nothing on them is lost."
     },
     "apps": {
-      "title": "Apps",
-      "sub": "Smoother than the browser, with multiple monitors, microphone and printers.",
-      "soon": "Coming soon"
+      "title": "Install the app",
+      "sub": "Install Private Compute like an app: its own window and icon, opening straight to your computers. Works on Windows, macOS, iPhone, iPad and Android.",
+      "install": "Install app",
+      "installed": "Installed. Open Private Compute from your apps or home screen.",
+      "running": "You’re using the installed app.",
+      "dismissed": "Not installed. You can install it any time from here.",
+      "howT": "How to install on your device",
+      "desktop": "Windows, macOS, Linux (Chrome or Edge): click the install icon at the right of the address bar, or open the ⋮ menu › “Install Private Compute”.",
+      "mac": "Safari on Mac: File › “Add to Dock”.",
+      "ios": "iPhone and iPad: open this page in Safari, tap Share, then “Add to Home Screen”.",
+      "android": "Android: in Chrome, tap ⋮ then “Install app” (or “Add to Home screen”).",
+      "note": "The app uses the same secure viewer as the browser. Your files stay on the company’s servers; only the app’s screens are kept on the device.",
+      "here": "Your device",
+      "offlineT": "You’re offline",
+      "offlineD": "Private Compute needs a connection to open your computers. Check the network and try again.",
+      "retry": "Try again"
     },
     "pc": {
       "add": "Add an office PC",
@@ -2148,6 +2316,9 @@
       "doneNote": "{name} is now in My computers. Admins see it in the list as a Physical PC.",
       "noBackup": "Physical PCs aren’t backed up as a whole. Save important files in a shared folder.",
       "added": "Added {name}"
+    },
+    "restore": {
+      "getFile": "Get a file back"
     }
   },
   "session": {
@@ -2185,7 +2356,12 @@
     "uploadNote": "Files go to the Downloads folder on the computer. Uploads follow company policy and are logged.",
     "viewNote": "View only, no control.",
     "controlNote": "They’ll be able to use your mouse and keyboard.",
-    "consentFine": "You see a red banner the whole time and can end it at any time. This session is logged."
+    "consentFine": "You see a red banner the whole time and can end it at any time. This session is logged.",
+    "embedded": {
+      "label": "Live screen of {name}",
+      "connecting": "Connecting to the live screen…",
+      "ended": "The live screen was closed."
+    }
   },
   "ops": {
     "title": "Platform health",

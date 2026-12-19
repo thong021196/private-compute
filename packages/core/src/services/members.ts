@@ -5,10 +5,11 @@ import type { Db } from '../db';
 import { AppError } from '../errors';
 import { newId } from '../ids';
 import { randomToken, sha256 } from '../lib/crypto';
+import { invalidateCtx } from '../lib/ctx-cache';
 import { env } from '../lib/env';
 import { isUniqueViolation, notFound, parse } from '../lib/errors';
 import { MAIL, queueEmail } from '../lib/mail';
-import { clampLimit, decodeCursor, keysetBefore, toPage } from '../lib/pagination';
+import { clampLimit, decodeCursor, keysetBefore, pageWithTotal, toPage } from '../lib/pagination';
 import { limit } from '../lib/rate-limit';
 import { isStaff, orgOf, requireAdmin, requireStaff, userOf } from '../lib/rbac';
 import { arr, one, rows, searchWhere, where } from '../lib/sql';
@@ -37,14 +38,15 @@ type MemberRow = {
   _ck: string;
 };
 
-const memberSelect = sql`select m.user_id as "userId", u.email, u.name, m.role, m.status, m.last_seen_at as "lastSeenAt",
+const memberColumns = sql`m.user_id as "userId", u.email, u.name, m.role, m.status, m.last_seen_at as "lastSeenAt",
     m.created_at as "createdAt", m.created_at::text as _ck,
     coalesce((select array_agg(g.name order by g.name) from group_members gm join groups g on g.id = gm.group_id
               where gm.user_id = m.user_id and g.org_id = m.org_id), '{}') as groups,
     (select count(*)::int from machines mc where mc.org_id = m.org_id and mc.owner_user_id = m.user_id and mc.status <> 'deleting') as "machineCount",
     exists(select 1 from webauthn_credentials w where w.user_id = m.user_id) as "hasPasskey",
-    exists(select 1 from totp_secrets t where t.user_id = m.user_id and t.confirmed_at is not null) as "hasTotp"
-  from memberships m join users u on u.id = m.user_id`;
+    exists(select 1 from totp_secrets t where t.user_id = m.user_id and t.confirmed_at is not null) as "hasTotp"`;
+const memberFrom = sql`from memberships m join users u on u.id = m.user_id`;
+const memberSelect = sql`select ${memberColumns} ${memberFrom}`;
 
 const toMemberDto = (r: MemberRow): MemberDto & { joinedAt: string } => ({
   userId: r.userId,
@@ -348,6 +350,7 @@ export async function offboardMember(
   );
   await c.db.execute(sql`delete from invites where org_id = ${orgId} and email = ${m.email} and accepted_at is null`);
   await c.db.execute(sql`delete from sessions where user_id = ${id} and org_id = ${orgId}`);
+  invalidateCtx({ userId: id });
   await c.db.execute(
     sql`update memberships set status = 'suspended', offboarded_at = now(),
           offboard = ${JSON.stringify({ ...p, previousStatus: m.status, machineIds: ownedIds, agentIds: agentRows.map((a) => a.id) })}::jsonb
@@ -391,6 +394,7 @@ export async function reactivateMember(
   await c.db.execute(
     sql`update memberships set status = ${prev}::member_status, offboarded_at = null, offboard = '{}'::jsonb where org_id = ${orgId} and user_id = ${id}`,
   );
+  invalidateCtx({ userId: id });
   await c.db.execute(sql`update machines set delete_after = null where org_id = ${orgId} and owner_user_id = ${id}`);
   await recordAudit(c, { orgId, action: 'member.reactivate', targetType: 'user', targetId: id, targetLabel: m.name });
 }
@@ -423,18 +427,28 @@ export const members: MemberService = {
         : undefined,
       searchWhere(sql`u.search`, p.q),
     );
-    const [fetched, total] = await Promise.all([
-      rows<MemberRow>(
-        ctx.db,
-        sql`${memberSelect} where ${filters} and ${keysetBefore(sql`m.created_at`, sql`m.user_id`, cursor) ?? sql`true`}
+    const { rows: fetched, total } = await pageWithTotal<MemberRow>(
+      ctx.db,
+      (totalColumn) =>
+        sql`select ${memberColumns}, ${totalColumn} ${memberFrom}
+            where ${filters} and ${keysetBefore(sql`m.created_at`, sql`m.user_id`, cursor) ?? sql`true`}
             order by m.created_at desc, m.user_id desc limit ${lim + 1}`,
-      ),
-      one<{ n: number }>(
-        ctx.db,
-        sql`select count(*)::int as n from memberships m join users u on u.id = m.user_id where ${filters}`,
-      ),
-    ]);
-    return toPage(fetched, lim, (r) => r.userId, toMemberDto, total?.n ?? 0);
+      sql`select count(*)::int as n from memberships m join users u on u.id = m.user_id where ${filters}`,
+      !!cursor,
+    );
+    return toPage(fetched, lim, (r) => r.userId, toMemberDto, total);
+  },
+
+  async countMembers(ctx) {
+    requireStaff(ctx);
+    const r = await one<{ all: number; admin: number; staff: number; invited: number }>(
+      ctx.db,
+      sql`select count(*)::int as "all", (count(*) filter (where m.role in ('owner', 'admin')))::int as admin,
+                 (count(*) filter (where m.role = 'member'))::int as staff,
+                 (count(*) filter (where m.status = 'invited'))::int as invited
+          from memberships m join users u on u.id = m.user_id where m.org_id = ${orgOf(ctx)}`,
+    );
+    return r ?? { all: 0, admin: 0, staff: 0, invited: 0 };
   },
 
   async getMember(ctx, userId) {
@@ -626,6 +640,7 @@ export const members: MemberService = {
         );
         // Privilege change: the member's sessions in this org get a fresh id on their next request.
         await c.db.execute(sql`update sessions set rotate_required = true where org_id = ${orgId} and user_id = ${id}`);
+        invalidateCtx({ userId: id });
         meta.role = { from: m.role, to: p.role };
       }
       if (p.groupIds) {
@@ -691,6 +706,7 @@ export const members: MemberService = {
         c.db,
         sql`delete from sessions where user_id = ${id} and org_id = ${orgId} returning id`,
       );
+      invalidateCtx({ userId: id });
       await c.db.execute(
         sql`select pg_notify('pc_sessions', ${JSON.stringify({ orgId, userId: id, change: 'sign_out_all' })})`,
       );
@@ -730,6 +746,7 @@ export const members: MemberService = {
       await c.db.execute(sql`delete from webauthn_credentials where user_id = ${id}`);
       await c.db.execute(sql`delete from recovery_codes where user_id = ${id}`);
       await c.db.execute(sql`delete from sessions where user_id = ${id}`);
+      invalidateCtx({ userId: id });
       await recordAudit(c, {
         action: 'member.reset_login',
         targetType: 'user',

@@ -4,6 +4,7 @@
  * Unknown or invalid frames make the receiver close the socket with code 4400.
  */
 import { z } from 'zod';
+import { errorCodeSchema } from './restore';
 
 export const PROTOCOL_VERSION = 1 as const;
 
@@ -65,6 +66,8 @@ export const helloSchema = z.object({
   agentVersion: z.string().min(1).max(50),
   /** Hypervisor OS description (e.g. "Proxmox VE 8.2.4"); optional for older agents. */
   os: z.string().max(200).optional(),
+  /** Additive: capability flags (see AGENT_FEATURES); absent on older agents. */
+  features: z.array(z.string().min(1).max(40)).max(50).optional(),
   capacity: capacitySchema,
   inventory: z.array(inventoryItemSchema).max(MAX_INVENTORY),
 });
@@ -87,6 +90,8 @@ export const jobUpdateSchema = z.object({
   progress: z.number().int().min(0).max(100),
   step: z.string().max(64),
   error: shortText.optional(),
+  /** Additive: stable failure reason (JOB_ERROR_CODES) next to the free-text error. */
+  errorCode: errorCodeSchema.optional(),
   result: z.record(z.string(), z.unknown()).optional(),
 });
 
@@ -97,6 +102,8 @@ export const actionResultSchema = z.object({
   ok: z.boolean(),
   data: z.unknown().optional(),
   error: shortText.optional(),
+  /** Additive: stable failure reason (JOB_ERROR_CODES). */
+  errorCode: errorCodeSchema.optional(),
 });
 
 export const hostMessageSchema = z.discriminatedUnion('type', [
@@ -123,6 +130,8 @@ export const jobTypeSchema = z.enum([
   'backup',
   'restore',
   'agent_action',
+  'restore_file',
+  'restore_vm',
 ]);
 export type JobType = z.infer<typeof jobTypeSchema>;
 

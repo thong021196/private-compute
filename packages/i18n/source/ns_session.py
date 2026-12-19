@@ -1,0 +1,45 @@
+NS = 'session'
+M = {
+  'screen': ('Desktop of {name}', 'Màn hình {name}'),
+  'toolbar': ('Session controls', 'Thanh điều khiển phiên'),
+  'good': ('Connected', 'Kết nối tốt'),
+  'viewOnly': ('View only', 'Chỉ xem'),
+  'connectingShort': ('Connecting', 'Đang kết nối'),
+  'offShort': ('Disconnected', 'Đã ngắt'),
+  'upload': ('Upload files to the computer', 'Tải file lên máy'),
+  'cad': ('Send Ctrl+Alt+Del', 'Gửi Ctrl+Alt+Del'),
+  'fullscreen': ('Full screen', 'Toàn màn hình'),
+  'disconnect': ('Disconnect', 'Ngắt kết nối'),
+  'opening': ('Opening {name}', 'Đang mở {name}'),
+  'phase': ('Step {n} of 3 · {step}', 'Bước {n} trên 3 · {step}'),
+  'phases': {
+    'p1': ('checking access', 'kiểm tra quyền truy cập'),
+    'p2': ('preparing the secure connection', 'chuẩn bị kết nối an toàn'),
+    'p3': ('connecting to the computer', 'kết nối tới máy'),
+  },
+  'offT': ('Disconnected', 'Đã ngắt kết nối'),
+  'offD': ('{name} is still running. Your work is right where you left it when you come back.', '{name} vẫn chạy. Việc đang làm còn nguyên khi bạn quay lại.'),
+  'errorT': ('Couldn’t open the computer', 'Không mở được máy'),
+  'needConsentT': ('Waiting for the user’s consent', 'Cần người dùng đồng ý'),
+  'tunnelError': ('The connection to the computer was lost.', 'Mất kết nối tới máy.'),
+  'tunnelHelp': ('The secure connection to the computer couldn’t be established. The server may be offline or restarting. Try again in a moment.', 'Không thiết lập được kết nối an toàn tới máy. Máy chủ có thể đang mất kết nối hoặc khởi động lại. Thử lại sau ít phút.'),
+  'reconnect': ('Reconnect', 'Kết nối lại'),
+  'back': ('Back', 'Quay lại'),
+  'beingViewed': ('{name} is viewing your screen, view only', '{name} đang xem màn hình, chỉ xem'),
+  'beingControlled': ('{name} is controlling your computer', '{name} đang điều khiển máy của bạn'),
+  'youView': ('You’re viewing with {name}’s consent. They see a banner.', 'Bạn đang xem với sự đồng ý của {name}. Họ thấy dải báo.'),
+  'end': ('End', 'Kết thúc'),
+  'drop': ('Drop files here', 'Kéo file vào đây'),
+  'orPick': ('or click to choose', 'hoặc bấm để chọn'),
+  'uploadNote': ('Files go to the Downloads folder on the computer. Uploads follow company policy and are logged.', 'File lưu vào thư mục Downloads trên máy. Tải lên theo chính sách công ty, có ghi nhật ký.'),
+  'viewNote': ('View only, no control.', 'Chỉ xem, không điều khiển.'),
+  'controlNote': ('They’ll be able to use your mouse and keyboard.', 'Họ dùng được chuột và bàn phím của bạn.'),
+  'consentFine': ('You see a red banner the whole time and can end it at any time. This session is logged.', 'Bạn thấy dải báo đỏ suốt lúc được xem, và kết thúc được bất cứ lúc nào. Phiên này ghi vào nhật ký.'),
+}
+
+# Feature completion: embedded (live view) viewer states.
+M['embedded'] = {
+  'label': ('Live screen of {name}', 'Màn hình trực tiếp của {name}'),
+  'connecting': ('Connecting to the live screen…', 'Đang kết nối màn hình trực tiếp…'),
+  'ended': ('The live screen was closed.', 'Đã đóng màn hình trực tiếp.'),
+}

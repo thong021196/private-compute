@@ -19,6 +19,8 @@ export interface HttpResponse {
   status: number;
   headers: http.IncomingHttpHeaders;
   body: string;
+  /** Additive: the raw response bytes (binary downloads such as backup archives). */
+  raw: Buffer;
 }
 
 export class HttpError extends Error {
@@ -61,9 +63,10 @@ export function httpRequest(url: string, opts: HttpOptions = {}): Promise<HttpRe
           }
           chunks.push(c);
         });
-        res.on('end', () =>
-          resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }),
-        );
+        res.on('end', () => {
+          const raw = Buffer.concat(chunks);
+          resolve({ status: res.statusCode ?? 0, headers: res.headers, body: raw.toString('utf8'), raw });
+        });
         res.on('error', reject);
       },
     );

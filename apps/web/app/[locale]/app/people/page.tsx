@@ -1,4 +1,4 @@
-import { machines, members, orgs } from '@pc/core';
+import { machines, members } from '@pc/core';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -9,6 +9,7 @@ import { Header } from '@/components/shell/Header';
 import { LinkTabs } from '@/components/ui/LinkTabs';
 import { Chips, Pager, SearchBox } from '@/components/ui/ListControls';
 import { initials, Status } from '@/components/ui/Status';
+import { loadAdminShell } from '@/lib/data';
 import { clientMessages, resolveLocale, serverFmt, serverT } from '@/lib/i18n';
 import { memberTone, mfaKey } from '@/lib/member-ui';
 import { canManage, listParams, requireStaff, type SearchParams, soft } from '@/lib/server';
@@ -46,18 +47,15 @@ export default async function PeoplePage({
   const filter: Filter = fParam && FILTERS.includes(fParam) ? fParam : 'all';
   const manage = canManage(role);
   const base = `/${locale}/app`;
-  const [org, page, counts, groups, templates] = await Promise.all([
-    orgs.getOrg(ctx),
+  const [{ org }, page, counts, groups, templates] = await Promise.all([
+    loadAdminShell(),
     view === 'people' ? members.listMembers(ctx, { q, cursor, limit, ...filterQuery(filter) }) : Promise.resolve(null),
+    // Filter chip totals in one grouped query (order = FILTERS).
     view === 'people'
-      ? Promise.all(
-          FILTERS.map((f) =>
-            soft(
-              members.listMembers(ctx, { limit: 1, ...filterQuery(f) }).then((r) => r.total),
-              0,
-              'count',
-            ),
-          ),
+      ? soft(
+          members.countMembers(ctx).then((c) => [c.all, c.admin, c.staff, c.invited]),
+          [0, 0, 0, 0],
+          'countMembers',
         )
       : Promise.resolve([0, 0, 0, 0]),
     soft(members.listGroups(ctx), [], 'listGroups'),

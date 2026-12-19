@@ -11,17 +11,21 @@
 import os from 'node:os';
 import path from 'node:path';
 import {
+  type BackupListResult,
   type BackupResult,
   type Capacity,
   type InventoryItem,
   MAX_FILE_CONTENT,
   PROVISION_STEPS,
+  RESTORE_STEPS,
+  type RestoreFileResult,
+  type RestoreVmResult,
   type ToolName,
 } from '@pc/protocol';
 import { encodePng, rgb565ToRgb } from '../png';
 import { createPowerShellExecutor, jsonArray, type PsExecutor, psInt, psQuote, psVmName } from './powershell';
 import { dnsName } from './proxmox';
-import { type Driver, DriverError, type ProgressFn, sleep, type VmSpec } from './types';
+import { type Driver, DriverError, type ProgressFn, type RestoreVmInput, sleep, type VmSpec } from './types';
 
 export interface HyperVOptions {
   vmPath?: string; // where VM configs live
@@ -107,9 +111,19 @@ export class HyperVDriver implements Driver {
     const r = await this.exec(script, { timeoutMs });
     if (r.code !== 0) {
       const first = r.stderr.split(/\r?\n/).find((l) => l.trim()) ?? `exit code ${r.code}`;
+      const errorCode = /not enough space on the disk|disk is full|0x80070070/i.test(r.stderr)
+        ? 'DISK_FULL'
+        : /access is denied|logon failure|credential|0x80070005/i.test(r.stderr)
+          ? 'AUTH_FAILED'
+          : /backup not found|cannot find path .*Backups/i.test(r.stderr)
+            ? 'NOT_FOUND'
+            : undefined;
       throw new DriverError(
-        /ObjectNotFound|was unable to find|not find a virtual machine/i.test(r.stderr) ? 'NOT_FOUND' : 'BACKEND',
+        /ObjectNotFound|was unable to find|not find a virtual machine|backup not found/i.test(r.stderr)
+          ? 'NOT_FOUND'
+          : 'BACKEND',
         first.trim().slice(0, 300),
+        errorCode,
       );
     }
     return opts.raw ? r.stdout : r.stdout.trim();
@@ -188,7 +202,8 @@ export class HyperVDriver implements Driver {
   async createVm(spec: VmSpec, onProgress: ProgressFn) {
     const [reserve, disk, boot, user] = PROVISION_STEPS;
     const parent = spec.templateRef && /\.vhdx?$/i.test(spec.templateRef) ? spec.templateRef : this.o.defaultTemplate;
-    if (!parent) throw new DriverError('INVALID', 'no Hyper-V template disk configured for this machine');
+    if (!parent)
+      throw new DriverError('INVALID', 'no Hyper-V template disk configured for this machine', 'TEMPLATE_MISSING');
 
     onProgress(reserve.key, reserve.progress);
     const free = JSON.parse(
@@ -322,6 +337,203 @@ export class HyperVDriver implements Driver {
     const out = await this.run(this.backupScript(ref, stamp, opts.offsite), 4 * 60 * 60_000);
     const j = JSON.parse(out) as { sizeBytes: number; location: string };
     return { sizeBytes: Number(j.sizeBytes) || 0, location: j.location };
+  }
+
+  // ---------- restore ----------
+  /**
+   * Mounts the exported disk of a backup read-only and maps its volumes to the guest's drive letters (the volume
+   * holding \Windows is C:, the others follow from D:). Leaves `$map` (guest letter → host root) and `$vhd` set;
+   * the caller must dismount in a finally block.
+   */
+  private mountBackupScript(location: string): string {
+    return [
+      `$loc = ${psQuote(location)}`,
+      `if (-not (Test-Path -LiteralPath $loc)) { throw 'backup not found' }`,
+      `$all = @(Get-ChildItem -LiteralPath $loc -Recurse -File | Where-Object { $_.Extension -in '.vhdx', '.vhd', '.avhdx' })`,
+      `$parents = @($all | ForEach-Object { (Get-VHD -Path $_.FullName).ParentPath } | Where-Object { $_ })`,
+      `$vhd = $all | Where-Object { $parents -notcontains $_.FullName } | Select-Object -First 1`,
+      `if (-not $vhd) { throw 'backup not found' }`,
+      `$disk = Mount-VHD -Path $vhd.FullName -ReadOnly -Passthru | Get-Disk`,
+      `$disk | Get-Partition | Where-Object { -not $_.DriveLetter -and $_.Type -eq 'Basic' } | ForEach-Object { $_ | Add-PartitionAccessPath -AssignDriveLetter -ErrorAction SilentlyContinue }`,
+      `$map = [ordered]@{}; $next = [int][char]'D'`,
+      `foreach ($v in @($disk | Get-Partition | Where-Object { $_.DriveLetter } | Sort-Object PartitionNumber)) { $root = "$($v.DriveLetter):\\"; if (-not $map.Contains('C') -and (Test-Path -LiteralPath (Join-Path $root 'Windows'))) { $map['C'] = $root } else { $map[[string][char]$next] = $root; $next++ } }`,
+      `function HostPath([string]$p) { $g = $p.Substring(0, 1).ToUpperInvariant(); if (-not $map.Contains($g)) { throw 'backup not found' }; return $map[$g] + $p.Substring([Math]::Min(3, $p.Length)) }`,
+    ].join('\n');
+  }
+
+  listBackupFilesScript(location: string, dir: string): string {
+    const list =
+      dir === '/'
+        ? `@($map.Keys | ForEach-Object { [pscustomobject]@{ name = "$($_):"; path = "$($_):\\"; type = 'dir'; size = 0; modifiedAt = $null } }) | ConvertTo-Json -Compress`
+        : `Get-ChildItem -LiteralPath (HostPath ${psQuote(dir)}) -Force | ForEach-Object { [pscustomobject]@{ name = $_.Name; type = $(if ($_.PSIsContainer) { 'dir' } else { 'file' }); size = $(if ($_.PSIsContainer) { 0 } else { $_.Length }); modifiedAt = $_.LastWriteTimeUtc.ToString('o') } } | ConvertTo-Json -Compress`;
+    return [
+      this.mountBackupScript(location),
+      'try {',
+      `  ${list}`,
+      '} finally {',
+      '  Dismount-VHD -Path $vhd.FullName',
+      '}',
+    ].join('\n');
+  }
+
+  async listBackupFiles(_ref: string, q: { location: string; path: string }): Promise<BackupListResult> {
+    const dir = !q.path || q.path === '/' ? '/' : q.path;
+    if (dir !== '/' && !/^[A-Za-z]:\\/.test(dir)) throw new DriverError('INVALID', 'invalid path in this backup');
+    const out = await this.run(this.listBackupFilesScript(q.location, dir), 5 * 60_000);
+    return {
+      path: dir,
+      entries: jsonArray<{
+        name: string;
+        type: 'file' | 'dir';
+        size: number;
+        modifiedAt: string | null;
+        path?: string;
+      }>(out),
+    };
+  }
+
+  /** PowerShell Direct: a folder name next to the original that does not exist yet ("…", "… (2)", …). */
+  uniqueFolderScript(ref: string, parent: string, folderName: string): string {
+    return this.guest(
+      'param($parent, $name) $f = Join-Path $parent $name; $n = 2; while (Test-Path -LiteralPath $f) { $f = Join-Path $parent ("{0} ({1})" -f $name, $n); $n++ }; New-Item -ItemType Directory -Path $f -Force | Out-Null; $f',
+      [parent, folderName],
+      ref,
+    );
+  }
+
+  /** Copies one file or a folder tree from the mounted backup into the guest with Copy-VMFile (Guest Service Interface). */
+  restoreFileScript(ref: string, location: string, itemPath: string, guestFolder: string): string {
+    const n = this.vmName(ref);
+    return [
+      this.mountBackupScript(location),
+      'try {',
+      `  $src = HostPath ${psQuote(itemPath)}`,
+      `  $dest = ${psQuote(guestFolder)}`,
+      `  $item = Get-Item -LiteralPath $src -Force`,
+      `  $base = Split-Path -Parent $item.FullName`,
+      `  $files = if ($item.PSIsContainer) { @(Get-ChildItem -LiteralPath $item.FullName -Recurse -File -Force) } else { @($item) }`,
+      `  $bytes = [int64]0`,
+      `  foreach ($f in $files) { $rel = $f.FullName.Substring($base.Length).TrimStart('\\'); Copy-VMFile -Name ${n} -SourcePath $f.FullName -DestinationPath (Join-Path $dest $rel) -CreateFullPath -FileSource Host; $bytes += $f.Length }`,
+      `  [pscustomobject]@{ restoredTo = (Join-Path $dest $item.Name); bytes = $bytes; items = $files.Count } | ConvertTo-Json -Compress`,
+      '} finally {',
+      '  Dismount-VHD -Path $vhd.FullName',
+      '}',
+    ].join('\n');
+  }
+
+  async restoreFile(
+    ref: string,
+    input: { location: string; path: string; folderName: string },
+    onProgress: ProgressFn,
+  ): Promise<RestoreFileResult> {
+    if (!/^[A-Za-z]:\\.+/.test(input.path))
+      throw new DriverError('INVALID', 'pick a file or a folder inside the backup');
+    onProgress(RESTORE_STEPS.opening_backup, 15);
+    const parent = path.win32.dirname(input.path);
+    const folder = (await this.run(this.uniqueFolderScript(ref, parent, input.folderName))).split(/\r?\n/).pop() ?? '';
+    if (!folder) throw new DriverError('BACKEND', 'could not create the restore folder in the machine');
+    onProgress(RESTORE_STEPS.copying_files, 40);
+    const out = await this.run(this.restoreFileScript(ref, input.location, input.path, folder), 60 * 60_000);
+    const j = JSON.parse(out) as RestoreFileResult;
+    return { restoredTo: String(j.restoredTo), bytes: Number(j.bytes) || 0, items: Number(j.items) || 0 };
+  }
+
+  private vmcxScript(location: string): string {
+    return [
+      `$loc = ${psQuote(location)}`,
+      `if (-not (Test-Path -LiteralPath $loc)) { throw 'backup not found' }`,
+      `$src = Get-ChildItem -LiteralPath $loc -Recurse -File -Filter '*.vmcx' | Select-Object -First 1`,
+      `if (-not $src) { throw 'backup not found' }`,
+    ].join('\n');
+  }
+
+  /** Copy: Import-VM -Copy -GenerateNewId into its own folders, renamed and tagged like a provisioned machine. */
+  restoreCopyScript(location: string, name: string, input: RestoreVmInput): string {
+    const n = this.vmName(name);
+    return [
+      this.vmcxScript(location),
+      `$vm = Import-VM -Path $src.FullName -Copy -GenerateNewId -VirtualMachinePath ${psQuote(path.win32.join(this.o.vmPath, name))} -VhdDestinationPath ${psQuote(path.win32.join(this.o.vhdPath, name))}`,
+      `try {`,
+      `  Rename-VM -VM $vm -NewName ${n}`,
+      `  Set-VMProcessor -VMName ${n} -Count ${psInt(input.vcpu)}`,
+      `  Set-VMMemory -VMName ${n} -DynamicMemoryEnabled $false -StartupBytes ${psInt(input.ramMb * MB)}`,
+      `  Set-VM -Name ${n} -Notes ${psQuote(`pc:${input.machineId ?? name}`)} -AutomaticStartAction Start -AutomaticStopAction ShutDown -CheckpointType Production`,
+      `  Get-VMNetworkAdapter -VMName ${n} | Connect-VMNetworkAdapter -SwitchName ${psQuote(this.o.switchName)}`,
+      `  Enable-VMIntegrationService -VMName ${n} -Name 'Guest Service Interface'`,
+      `} catch {`,
+      `  $disks = @(Get-VMHardDiskDrive -VM $vm | ForEach-Object { $_.Path }); Remove-VM -VM $vm -Force; foreach ($d in $disks) { Remove-Item -LiteralPath $d -Force -ErrorAction SilentlyContinue }`,
+      `  throw`,
+      `}`,
+    ].join('\n');
+  }
+
+  /**
+   * In place: the old VM is turned off and renamed aside, the backup is imported under the original name; only when
+   * the import worked are the old VM and its disks removed — on failure the old VM gets its name back.
+   */
+  restoreInPlaceScript(ref: string, location: string, stamp: string): string {
+    const n = this.vmName(ref);
+    const aside = this.vmName(`${ref}-pre-restore`);
+    return [
+      this.vmcxScript(location),
+      `$old = Get-VM -Name ${n}`,
+      `if ($old.State -ne 'Off') { Stop-VM -VM $old -TurnOff -Force }`,
+      `$notes = $old.Notes`,
+      `Rename-VM -VM $old -NewName ${aside}`,
+      `$vm = $null`,
+      `try {`,
+      `  $vm = Import-VM -Path $src.FullName -Copy -GenerateNewId -VirtualMachinePath ${psQuote(path.win32.join(this.o.vmPath, ref))} -VhdDestinationPath ${psQuote(path.win32.join(this.o.vhdPath, `${ref}-${stamp}`))}`,
+      `  Rename-VM -VM $vm -NewName ${n}`,
+      `  Set-VM -VM $vm -Notes $notes -AutomaticStartAction Start -AutomaticStopAction ShutDown -CheckpointType Production`,
+      `  Get-VMNetworkAdapter -VM $vm | Connect-VMNetworkAdapter -SwitchName ${psQuote(this.o.switchName)}`,
+      `  Enable-VMIntegrationService -VM $vm -Name 'Guest Service Interface'`,
+      `} catch {`,
+      `  if ($vm) { Remove-VM -VM $vm -Force }`,
+      `  Rename-VM -VM $old -NewName ${n}`,
+      `  throw`,
+      `}`,
+      `$oldDisks = @(Get-VMHardDiskDrive -VM $old | ForEach-Object { $_.Path })`,
+      `Get-VMSnapshot -VM $old | Remove-VMSnapshot`,
+      `Remove-VM -VM $old -Force`,
+      `foreach ($d in $oldDisks) { Remove-Item -LiteralPath $d -Force -ErrorAction SilentlyContinue }`,
+    ].join('\n');
+  }
+
+  async restoreVm(input: RestoreVmInput, onProgress: ProgressFn): Promise<RestoreVmResult> {
+    onProgress(RESTORE_STEPS.opening_backup, 10);
+    if (input.mode === 'in_place') {
+      const ref = input.sourceRef;
+      onProgress(RESTORE_STEPS.stopping, 20);
+      await this.run(`Stop-VM -Name ${this.vmName(ref)} -TurnOff -Force -ErrorAction SilentlyContinue`);
+      onProgress(RESTORE_STEPS.replacing_disk, 45);
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      await this.run(this.restoreInPlaceScript(ref, input.location, stamp), 4 * 60 * 60_000);
+      onProgress(RESTORE_STEPS.starting, 85);
+      await this.run(`Start-VM -Name ${this.vmName(ref)}`);
+      const ip = await this.waitForBoot(ref);
+      return { externalRef: ref, ...(ip ? { ip } : {}) };
+    }
+    onProgress(RESTORE_STEPS.creating_copy, 30);
+    const free = JSON.parse(
+      await this.run(
+        `$os = Get-CimInstance Win32_OperatingSystem; $d = [System.IO.DriveInfo]::new([System.IO.Path]::GetPathRoot(${psQuote(this.o.vhdPath)})); ` +
+          '[pscustomobject]@{ freeRamMb = [math]::Floor($os.FreePhysicalMemory / 1024); freeDiskGb = [math]::Floor($d.AvailableFreeSpace / 1GB) } | ConvertTo-Json -Compress',
+      ),
+    ) as { freeRamMb: number; freeDiskGb: number };
+    if (input.ramMb > free.freeRamMb || input.diskGb > free.freeDiskGb) {
+      throw new DriverError('CAPACITY', 'not enough RAM or disk on this server');
+    }
+    const name = dnsName('pc-', input.machineId ?? input.name);
+    await this.run(this.restoreCopyScript(input.location, name, input), 4 * 60 * 60_000);
+    try {
+      onProgress(RESTORE_STEPS.starting, 85);
+      await this.run(`Start-VM -Name ${this.vmName(name)}`);
+      const ip = await this.waitForBoot(name);
+      return { externalRef: name, ...(ip ? { ip } : {}) };
+    } catch (e) {
+      await this.delete(name).catch(() => undefined);
+      throw e;
+    }
   }
 
   // ---------- agent actions ----------

@@ -38,12 +38,18 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Optional separate build directory (e.g. to build/test next to a running server); default .next.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   poweredByHeader: false,
   reactStrictMode: true,
   transpilePackages: ['@pc/core', '@pc/i18n', '@pc/protocol'],
   serverExternalPackages: ['pg', 'pg-native', '@simplewebauthn/server', 'otplib', 'nodemailer'],
   async headers() {
-    return [{ source: '/:path*', headers: securityHeaders }];
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      // The service worker must be revalidated on every load so a new build replaces the cached shell.
+      { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
+    ];
   },
 };
 

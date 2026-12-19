@@ -1,4 +1,4 @@
-import { agents, members, orgs } from '@pc/core';
+import { agents } from '@pc/core';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -9,6 +9,7 @@ import { Header } from '@/components/shell/Header';
 import { Chips, Pager, SearchBox } from '@/components/ui/ListControls';
 import { Status } from '@/components/ui/Status';
 import { agentTone } from '@/lib/agent-ui';
+import { loadAdminShell } from '@/lib/data';
 import { clientMessages, resolveLocale, serverFmt, serverT } from '@/lib/i18n';
 import { canManage, listParams, requireStaff, type SearchParams, soft } from '@/lib/server';
 
@@ -44,20 +45,16 @@ export default async function AgentsPage({
   const filter: F = fp && FS.includes(fp) ? fp : 'all';
   const manage = canManage(role);
   const base = `/${locale}/app`;
-  const [org, page, counts, notActive, me] = await Promise.all([
-    orgs.getOrg(ctx),
+  const [{ org, me }, page, counts, notActive] = await Promise.all([
+    loadAdminShell(),
     agents.listAgents(ctx, { q, cursor, limit, ...fq(filter) }),
-    Promise.all(
-      FS.map((f) =>
-        soft(
-          agents.listAgents(ctx, { limit: 1, ...fq(f) }).then((r) => r.total),
-          0,
-          'count',
-        ),
-      ),
+    // Filter chip totals in one grouped query (order = FS).
+    soft(
+      agents.countAgents(ctx).then((c) => [c.all, c.active, c.notActive, c.employee]),
+      [0, 0, 0, 0],
+      'countAgents',
     ),
     soft(agents.listAgents(ctx, { status: 'not_active', limit: 100 }), null, 'notActive'),
-    soft(members.getMember(ctx, userId), null, 'me'),
   ]);
   const fmt = serverFmt(locale, org.timezone);
   const total = counts[0] ?? 0;
@@ -102,7 +99,7 @@ export default async function AgentsPage({
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <Suspense fallback={null}>
                 <StopAllButton activeCount={counts[1] ?? 0} />
-                <AddAgentLauncher me={{ userId, name: me?.name ?? label, email: me?.email ?? '' }} />
+                <AddAgentLauncher me={{ userId, name: me.name || label, email: me.email }} />
               </Suspense>
             </div>
           ) : null}

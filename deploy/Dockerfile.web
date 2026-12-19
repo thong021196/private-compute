@@ -42,7 +42,7 @@ COPY --from=prod-deps /app/package.json ./package.json
 # resolved through node_modules/@pc/* symlinks at run time.
 COPY --from=build /app/packages ./packages
 COPY --from=prod-deps /app/apps/web/node_modules ./apps/web/node_modules
-COPY --from=build /app/apps/web/package.json /app/apps/web/next.config.ts ./apps/web/
+COPY --from=build /app/apps/web/package.json /app/apps/web/next.config.ts /app/apps/web/server.mjs ./apps/web/
 COPY --from=build /app/apps/web/public ./apps/web/public
 COPY --from=build --chown=pc:pc /app/apps/web/.next ./apps/web/.next
 USER pc:pc
@@ -51,4 +51,5 @@ EXPOSE 3000
 STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-CMD ["node", "/app/node_modules/next/dist/bin/next", "start", "-p", "3000"]
+# Node cluster: one Next.js worker per CPU (WEB_WORKERS), DB_POOL_MAX connections per worker (default 20 / workers).
+CMD ["node", "server.mjs"]

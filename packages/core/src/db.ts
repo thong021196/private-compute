@@ -10,7 +10,14 @@ pg.types.setTypeParser(20, (v) => {
   return Number.isSafeInteger(n) ? n : v;
 });
 
-let shared: Db | null = null;
+/**
+ * The singleton lives on globalThis: bundlers (Next.js) may instantiate this module more than once per process
+ * (React Server Components vs route handlers are separate module graphs). One pool per process keeps the total
+ * number of PostgreSQL connections at `workers × DB_POOL_MAX`.
+ */
+const SHARED = Symbol.for('pc.core.db');
+type Holder = { [SHARED]?: Db | null };
+const holder = globalThis as unknown as Holder;
 
 /** Creates a pooled Drizzle client. `max` defaults to 20 connections per process. */
 export function createDb(url = process.env.DATABASE_URL ?? 'postgres://pc@127.0.0.1:54329/pc', max = 20): Db {
@@ -22,11 +29,15 @@ export function createDb(url = process.env.DATABASE_URL ?? 'postgres://pc@127.0.
 
 /** Process-wide singleton used by apps (web, gateway). Tests create their own. */
 export function getDb(): Db {
-  if (!shared) shared = createDb(undefined, Number(process.env.DB_POOL_MAX ?? 20));
-  return shared;
+  let db = holder[SHARED];
+  if (!db) {
+    db = createDb(undefined, Number(process.env.DB_POOL_MAX ?? 20));
+    holder[SHARED] = db;
+  }
+  return db;
 }
 
 /** Overrides the process-wide Db (tests of route handlers / gateway). Pass null to reset. */
 export function setDb(db: Db | null): void {
-  shared = db;
+  holder[SHARED] = db;
 }

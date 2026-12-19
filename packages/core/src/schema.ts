@@ -38,6 +38,8 @@ export const jobTypeEnum = pgEnum('job_type', [
   'backup',
   'restore',
   'agent_action',
+  'restore_file',
+  'restore_vm',
 ]);
 export const viewStatusEnum = pgEnum('view_status', ['pending', 'accepted', 'denied', 'ended', 'expired']);
 export const actorTypeEnum = pgEnum('actor_type', ['user', 'agent', 'system', 'host']);
@@ -538,6 +540,8 @@ export const jobs = pgTable(
     step: text('step').notNull().default(''),
     result: jsonb('result'),
     error: text('error'),
+    /** Stable failure reason reported by the host agent / gateway (JOB_ERROR_CODES); null when none. */
+    errorCode: text('error_code'),
     createdBy: text('created_by'),
     createdAt: createdAt(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
@@ -593,8 +597,40 @@ export const backups = pgTable(
     offsite: boolean('offsite').notNull().default(false),
     immutableUntil: ts('immutable_until'),
     status: text('status').notNull().default('running'), // running | ok | failed | verified
+    /** Driver-specific archive reference reported by the host (Proxmox volid, Hyper-V export folder, mock://…). */
+    location: text('location'),
   },
   (t) => [index('backups_machine_idx').on(t.machineId, t.startedAt)],
+);
+
+/** Spend-cap alerts sent to owners: one row per org, month (YYYY-MM, UTC) and threshold (50 | 80 | 100). */
+export const billingAlerts = pgTable(
+  'billing_alerts',
+  {
+    orgId: text('org_id')
+      .notNull()
+      .references(() => orgs.id, { onDelete: 'cascade' }),
+    period: text('period').notNull(),
+    threshold: integer('threshold').notNull(),
+    sentAt: ts('sent_at').notNull().defaultNow(),
+    estimatedVnd: bigint('estimated_vnd', { mode: 'number' }).notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.period, t.threshold] })],
+);
+
+/** Scheduled backup runs already started (org + slot like 2026-12-18T23:00 in the org's timezone). */
+export const backupRuns = pgTable(
+  'backup_runs',
+  {
+    orgId: text('org_id')
+      .notNull()
+      .references(() => orgs.id, { onDelete: 'cascade' }),
+    slot: text('slot').notNull(),
+    createdAt: createdAt(),
+    machines: integer('machines').notNull().default(0),
+    skippedForCap: integer('skipped_for_cap').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.slot] })],
 );
 
 /** Append-only. A trigger (migration 0001) rejects UPDATE and DELETE. */

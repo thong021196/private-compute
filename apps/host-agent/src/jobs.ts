@@ -10,11 +10,14 @@ import {
   type JobSpec,
   type JobUpdate,
   PROVISION_STEPS,
+  RESTORE_STEPS,
   resizePayloadSchema,
+  restoreFilePayloadSchema,
+  restoreVmPayloadSchema,
   toolSchemas,
   vmRefPayloadSchema,
 } from '@pc/protocol';
-import { type Driver, DriverError } from './drivers/types';
+import { type Driver, DriverError, errorCodeOf } from './drivers/types';
 
 export type JobEmit = (u: Omit<JobUpdate, 'v' | 'type'>) => void;
 
@@ -107,12 +110,49 @@ export async function executeJob(driver: Driver, job: JobSpec, emit: JobEmit): P
         ok({ data: data as unknown });
         return;
       }
+      case 'restore_file': {
+        const p = restoreFilePayloadSchema.parse(job.payload);
+        running(RESTORE_STEPS.preparing, 5);
+        const res = await driver.restoreFile(
+          p.externalRef,
+          { location: p.location, path: p.path, folderName: p.folderName },
+          running,
+        );
+        ok({ ...res });
+        return;
+      }
+      case 'restore_vm': {
+        const p = restoreVmPayloadSchema.parse(job.payload);
+        running(RESTORE_STEPS.preparing, 5);
+        const res = await driver.restoreVm(
+          {
+            mode: p.mode,
+            location: p.location,
+            sourceRef: p.sourceRef,
+            machineId: p.machineId ?? job.machineId,
+            name: p.name,
+            vcpu: p.vcpu,
+            ramMb: p.ramMb,
+            diskGb: p.diskGb,
+          },
+          running,
+        );
+        ok({ ...res, mode: p.mode });
+        return;
+      }
       case 'restore':
         throw new DriverError('UNSUPPORTED', 'restore is run from the backup console on this server version');
       default:
         throw new DriverError('UNSUPPORTED', `unsupported job type ${String(job.type)}`);
     }
   } catch (e) {
-    emit({ jobId: job.id, status: 'failed', progress: last.progress, step: last.step, error: errorMessage(e) });
+    emit({
+      jobId: job.id,
+      status: 'failed',
+      progress: last.progress,
+      step: last.step,
+      error: errorMessage(e),
+      errorCode: errorCodeOf(e),
+    });
   }
 }

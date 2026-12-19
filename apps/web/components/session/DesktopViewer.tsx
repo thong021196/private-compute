@@ -11,11 +11,14 @@ import { Modal } from '../ui/Modal';
 import { useApiError } from '../ui/useApiError';
 import { useLatest } from '../ui/useLatest';
 
-type Conn = 'connecting' | 'connected' | 'disconnected' | 'error';
+export type Conn = 'connecting' | 'connected' | 'disconnected' | 'error';
 
 /**
- * Full-screen desktop viewer. Gets a short-lived grant from POST /api/v1/machines/:id/desktop and
- * opens the gateway's guacamole-lite tunnel with guacamole-common-js (loaded on demand).
+ * Desktop viewer. Gets a short-lived grant from POST /api/v1/machines/:id/desktop and opens the gateway's
+ * guacamole-lite tunnel with guacamole-common-js (loaded on demand).
+ * - Full screen (/session/[machineId]) by default.
+ * - `embedded`: fills its container (AI live view): no toolbar, keyboard captured only on the screen element, compact
+ *   connecting / error states with a retry button. `mode` asks for a view-only or a control grant.
  */
 export function DesktopViewer({
   machineId,
@@ -24,6 +27,9 @@ export function DesktopViewer({
   viewRequestId,
   isOwner,
   ownerName,
+  embedded = false,
+  mode,
+  onStatus,
 }: {
   machineId: string;
   machineName: string;
@@ -31,6 +37,9 @@ export function DesktopViewer({
   viewRequestId: string | null;
   isOwner: boolean;
   ownerName: string | null;
+  embedded?: boolean;
+  mode?: 'view' | 'control';
+  onStatus?: (conn: Conn, errorCode: string | null) => void;
 }) {
   const { t } = useT();
   const errMsg = useApiError();
@@ -51,6 +60,10 @@ export function DesktopViewer({
   const [viewers, setViewers] = useState<ViewRequestDto[]>([]);
   const [attempt, setAttempt] = useState(0);
   const [now, setNow] = useState(() => new Date());
+  const onStatusRef = useLatest(onStatus);
+  useEffect(() => {
+    onStatusRef.current?.(conn, errorCode);
+  }, [conn, errorCode, onStatusRef]);
 
   const teardown = useCallback(() => {
     try {
@@ -80,7 +93,10 @@ export function DesktopViewer({
     (async () => {
       let g: DesktopGrant;
       try {
-        g = await post<DesktopGrant>(`/machines/${machineId}/desktop`, viewRequestId ? { viewRequestId } : {});
+        g = await post<DesktopGrant>(`/machines/${machineId}/desktop`, {
+          ...(viewRequestId ? { viewRequestId } : {}),
+          ...(mode ? { mode } : {}),
+        });
       } catch (e) {
         if (!alive) return;
         setConn('error');
@@ -133,7 +149,8 @@ export function DesktopViewer({
       if (g.mode !== 'view') {
         const mouse = new mod.Mouse(el);
         mouse.onEach(['mousedown', 'mouseup', 'mousemove'], (e) => client.sendMouseState(e.state, true));
-        const kb = new mod.Keyboard(document);
+        // Embedded: keys go to the machine only while its screen has focus (the page keeps its shortcuts).
+        const kb = new mod.Keyboard(embedded ? screenRef.current : document);
         kb.onkeydown = (keysym) => {
           client.sendKeyEvent(1, keysym);
           return false;
@@ -152,7 +169,7 @@ export function DesktopViewer({
       if (onResize) window.removeEventListener('resize', onResize);
       teardown();
     };
-  }, [machineId, viewRequestId, attempt, errRef, tRef, teardown]);
+  }, [machineId, viewRequestId, attempt, errRef, tRef, teardown, mode, embedded]);
 
   // Clock for the watermark.
   useEffect(() => {
@@ -162,7 +179,7 @@ export function DesktopViewer({
 
   // The machine owner sees incoming view requests here too.
   useEffect(() => {
-    if (!isOwner) return;
+    if (!isOwner || embedded) return;
     let alive = true;
     const tick = async () => {
       try {
@@ -179,7 +196,7 @@ export function DesktopViewer({
       alive = false;
       clearInterval(h);
     };
-  }, [isOwner, machineId]);
+  }, [isOwner, machineId, embedded]);
 
   const decide = async (r: ViewRequestDto, decision: 'accept' | 'deny') => {
     try {
@@ -226,6 +243,65 @@ export function DesktopViewer({
     ? `${grant.watermark} · ${now.toLocaleString(undefined, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`
     : null;
   const viewOnly = grant?.mode === 'view';
+
+  if (embedded) {
+    return (
+      <div className="desk desk-embedded" data-conn={conn} data-mode={grant?.mode ?? mode ?? ''}>
+        <div
+          ref={screenRef}
+          className="desk-screen"
+          aria-label={t('session.embedded.label', { name: machineName })}
+          role="application"
+          tabIndex={viewOnly ? -1 : 0}
+        />
+        {conn === 'connecting' ? (
+          <div className="dark-ovl" style={{ zIndex: 10 }} aria-live="polite">
+            <div style={{ display: 'grid', gap: 8, justifyItems: 'center', textAlign: 'center', padding: 16 }}>
+              <span className="spin" aria-hidden="true" />
+              <div className="small" style={{ color: '#fff' }}>
+                {t('session.embedded.connecting')}
+              </div>
+            </div>
+          </div>
+        ) : null}
+        {conn === 'disconnected' || conn === 'error' ? (
+          <div className="dark-ovl" role="status">
+            <div
+              style={{
+                display: 'grid',
+                gap: 10,
+                justifyItems: 'center',
+                textAlign: 'center',
+                maxWidth: 420,
+                padding: 16,
+              }}
+            >
+              <div className="h3" style={{ color: '#fff' }}>
+                {conn === 'error' ? t('session.errorT') : t('session.offT')}
+              </div>
+              <div className="small muted2" data-error-code={errorCode ?? ''}>
+                {conn === 'error'
+                  ? errorCode === 'TUNNEL'
+                    ? t('session.tunnelHelp')
+                    : error
+                  : t('session.embedded.ended')}
+              </div>
+              {errorCode !== 'NOT_FOUND' && errorCode !== 'FORBIDDEN' ? (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ background: '#fff', color: '#171717' }}
+                  onClick={() => setAttempt((a) => a + 1)}
+                >
+                  {t('session.reconnect')}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div className="app desk">

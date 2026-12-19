@@ -1,4 +1,4 @@
-import { type AgentDto, agents, audit, machines, orgs } from '@pc/core';
+import { type AgentDto, agents, audit, machines } from '@pc/core';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -10,6 +10,7 @@ import { LinkTabs } from '@/components/ui/LinkTabs';
 import { Status } from '@/components/ui/Status';
 import { agentBadge } from '@/lib/agent-ui';
 import { auditLabel, resultTone } from '@/lib/audit-text';
+import { loadAdminShell } from '@/lib/data';
 import { clientMessages, resolveLocale, serverFmt, serverT } from '@/lib/i18n';
 import { canManage, requireStaff, type SearchParams, soft } from '@/lib/server';
 
@@ -31,7 +32,7 @@ export default async function AgentDetail({
   const locale = await resolveLocale(params);
   const { id } = await params;
   const { t, td } = serverT(locale);
-  const { ctx, role } = await requireStaff(locale, `/${locale}/app/agents/${id}`);
+  const { ctx, role, userId } = await requireStaff(locale, `/${locale}/app/agents/${id}`);
   const sp = await searchParams;
   const tabParam = typeof sp.tab === 'string' ? sp.tab : 'live';
   const tab: Tab = (TABS as readonly string[]).includes(tabParam) ? (tabParam as Tab) : 'live';
@@ -42,7 +43,7 @@ export default async function AgentDetail({
     notFound();
   }
   const [org, machine, log] = await Promise.all([
-    orgs.getOrg(ctx),
+    loadAdminShell().then((s) => s.org),
     a.machine ? soft(machines.getMachine(ctx, a.machine.id), null, 'getMachine') : Promise.resolve(null),
     soft(
       audit.list(ctx, { targetId: id, limit: tab === 'log' ? 50 : 4 }),
@@ -60,7 +61,7 @@ export default async function AgentDetail({
       : a.machine.name
     : t('agents.noScreen');
   return (
-    <I18nProvider locale={locale} timeZone={org.timezone} messages={clientMessages(locale, ['agents'])}>
+    <I18nProvider locale={locale} timeZone={org.timezone} messages={clientMessages(locale, ['agents', 'session'])}>
       <Header
         t={t}
         crumbs={[
@@ -108,6 +109,8 @@ export default async function AgentDetail({
                 machineStatus={machine?.status ?? null}
                 locale={locale}
                 canView={role !== 'member'}
+                canControl={a.owner.userId === userId}
+                canManage={manage || a.owner.userId === userId}
               />
             </div>
             <div className="rail">

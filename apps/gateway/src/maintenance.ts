@@ -14,6 +14,8 @@ export interface MaintenanceResult {
   ran: boolean;
   purgedMachines: number;
   errors: number;
+  /** Backup jobs started by the nightly schedule in this pass. */
+  scheduledBackups?: number;
 }
 
 export class Maintenance {
@@ -72,6 +74,27 @@ export class Maintenance {
         } catch (e) {
           result.errors++;
           log.error(errInfo(e), 'purgeExpired failed');
+        }
+        if (this.core.runBackupSchedule) {
+          try {
+            const r = await this.core.runBackupSchedule();
+            result.scheduledBackups = r.jobs;
+            if (r.started) log.info(r, 'scheduled backups started');
+            if (r.jobs)
+              metrics.inc('pc_gateway_scheduled_backups_total', 'Backup jobs started by the schedule', {}, r.jobs);
+          } catch (e) {
+            result.errors++;
+            log.error(errInfo(e), 'runBackupSchedule failed');
+          }
+        }
+        if (this.core.checkSpendCaps) {
+          try {
+            const r = await this.core.checkSpendCaps();
+            if (r.alerts) log.info(r, 'spend cap alerts queued');
+          } catch (e) {
+            result.errors++;
+            log.error(errInfo(e), 'checkSpendCaps failed');
+          }
         }
       });
       result.ran = ran;

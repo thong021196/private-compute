@@ -297,8 +297,13 @@ export function BackupNowButton({
       onClick={async () => {
         setBusy(true);
         try {
-          const r = await post<{ jobIds: string[] }>('/backups/run', machineIds ? { machineIds } : {});
+          const r = await post<{ jobIds: string[]; skippedForCap?: number }>(
+            '/backups/run',
+            machineIds ? { machineIds } : {},
+          );
           toast({ message: t('backups.started', { count: r.jobIds.length }) });
+          // Spend cap: cloud backups held back while on-site ones run.
+          if (r.skippedForCap) toast({ message: t('backups.cap.skipped', { count: r.skippedForCap }), tone: 'err' });
           router.refresh();
         } catch (e) {
           toast({ message: errMsg(e), tone: 'err' });

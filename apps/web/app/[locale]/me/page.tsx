@@ -1,7 +1,8 @@
-import { type AgentDto, agents, type MachineDto, machines, members, orgs } from '@pc/core';
+import { type AgentDto, type MachineDto, type MemberDto, machines } from '@pc/core';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Icon } from '@/components/Icon';
+import { MyRestoreFileButton } from '@/components/machines/RestoreClient';
 import {
   AddPhysicalLauncher,
   AttachAiLauncher,
@@ -12,13 +13,14 @@ import {
   SignOutButton,
   SignOutEverywhere,
 } from '@/components/me/MeClient';
+import { InstallApp } from '@/components/pwa/InstallApp';
 import { Header } from '@/components/shell/Header';
 import { Status } from '@/components/ui/Status';
+import { loadMyMachines, loadUserShell, loadVisibleAgents } from '@/lib/data';
 import { resolveLocale, serverFmt, serverT } from '@/lib/i18n';
 import { statusTone } from '@/lib/machine-ui';
 import { mfaKey } from '@/lib/member-ui';
 import { requireUser, soft } from '@/lib/server';
-import { getWhoAmI } from '@/lib/session';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { t } = serverT(await resolveLocale(params));
@@ -28,16 +30,31 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 export default async function MePage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = await resolveLocale(params);
   const { t } = serverT(locale);
-  const { ctx, userId, label } = await requireUser(locale, `/${locale}/me`);
-  const [org, page, agentPage, pending, me, who, mySessions] = await Promise.all([
-    orgs.getOrg(ctx),
-    machines.listMachines(ctx, { mine: true, limit: 100 }),
-    soft(agents.listAgents(ctx, { limit: 100 }), { items: [] as AgentDto[], nextCursor: null, total: 0 }, 'listAgents'),
+  const { ctx, userId, role, label } = await requireUser(locale, `/${locale}/me`);
+  const [shell, page, agentPage, pending] = await Promise.all([
+    loadUserShell(),
+    loadMyMachines(),
+    soft(loadVisibleAgents(), { items: [] as AgentDto[], nextCursor: null, total: 0 }, 'listAgents'),
     soft(machines.listPendingViewRequestsForMe(ctx), [], 'pendingViews'),
-    soft(members.getMember(ctx, userId), null, 'me'),
-    soft(getWhoAmI(), null, 'whoami'),
-    soft(members.listSessions(ctx, userId), [], 'mySessions'),
   ]);
+  const { org } = shell;
+  // Account card: name/email, sign-in factors and devices come with the shell row (one query); role from the session.
+  const who = shell.account;
+  const mySessions = shell.account?.sessions ?? [];
+  const me = {
+    name: shell.me.name,
+    email: shell.me.email,
+    role,
+    mfa: (who
+      ? who.mfa.passkeys > 0 && who.mfa.totp
+        ? 'passkey+totp'
+        : who.mfa.passkeys > 0
+          ? 'passkey'
+          : who.mfa.totp
+            ? 'totp'
+            : 'none'
+      : 'none') as MemberDto['mfa'],
+  };
   const fmt = serverFmt(locale, org.timezone);
   const rank = (m: MachineDto) => (m.owner?.userId === userId ? (m.kind === 'physical' ? 2 : 0) : 1);
   // Agent computers live under "AI I'm in charge of", not in the personal computer grid.
@@ -138,6 +155,9 @@ export default async function MePage({ params }: { params: Promise<{ locale: str
                       <a href="#apps" className="btn btn-secondary">
                         {t('me.openApp')}
                       </a>
+                      {own && m.kind !== 'physical' ? (
+                        <MyRestoreFileButton machine={{ id: m.id, name: m.name, status: m.status, ramMb: m.ramMb }} />
+                      ) : null}
                       {own && m.kind !== 'physical' ? <RestartIcon machine={m} /> : null}
                     </div>
                   </div>
@@ -216,7 +236,13 @@ export default async function MePage({ params }: { params: Promise<{ locale: str
               {t('me.ai.empty')}
             </div>
           ) : (
-            myAgents.map((a) => <LiveToggle key={a.id} agent={a} />)
+            myAgents.map((a) => (
+              <LiveToggle
+                key={a.id}
+                agent={a}
+                machineStatus={page.items.find((x) => x.id === a.machine?.id)?.status ?? null}
+              />
+            ))
           )}
         </section>
 
@@ -291,29 +317,15 @@ export default async function MePage({ params }: { params: Promise<{ locale: str
         </div>
 
         <section className="card" id="apps" aria-labelledby="apps-h" style={{ scrollMarginTop: 24 }}>
-          <div className="card-b" style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div className="card-b" style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
             <div style={{ flex: '1 1 260px' }}>
               <h2 id="apps-h" className="h2">
                 {t('me.apps.title')}
               </h2>
               <div className="small muted">{t('me.apps.sub')}</div>
             </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              {['Windows', 'macOS', 'iPhone, iPad', 'Android'].map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled
-                  aria-describedby="apps-soon"
-                >
-                  <Icon name="download" />
-                  {p}
-                </button>
-              ))}
-              <span id="apps-soon" className="small muted">
-                {t('me.apps.soon')}
-              </span>
+            <div style={{ flex: '2 1 360px', minWidth: 0 }}>
+              <InstallApp />
             </div>
           </div>
         </section>

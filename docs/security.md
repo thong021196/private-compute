@@ -1,0 +1,40 @@
+# Security model
+
+Every control below is enforced in `packages/core` (so the web API, the gateway and tests share one implementation) and covered by automated tests. Engineering notes with file references are in `docs/progress/security.md` and `docs/progress/core.md`.
+
+## Identity and sessions
+- **Two factors are mandatory for everyone**, owners included. First factor: email code (6 digits, 10 min, 5 attempts, 5 codes per 15 min per address), passkey (WebAuthn), or OpenID Connect SSO (Google Workspace, Microsoft Entra ID, any OIDC provider; authorization code + PKCE S256 + state + nonce, ID-token signature/issuer/audience/expiry/nonce/domain checks). Second factor: TOTP, passkey, or a single-use recovery code.
+- Session cookie `pc_session`: 32 random bytes, `HttpOnly`, `SameSite=Lax`, `Secure` in production; only `sha256(token)` is stored. The session id is replaced after MFA, org switch, role change and ownership transfer. "Sign out everywhere" exists for users and admins.
+- **SCIM 2.0** (`/api/v1/scim/v2`) creates, updates and offboards members from the company directory; token shown once, stored hashed, requires an enabled SSO connection.
+- CSRF: every non-GET request must carry an `Origin` equal to `APP_URL` (plus explicit `EXTRA_ORIGINS`). A test walks every route file to enforce it.
+- Token and code comparisons are constant-time; a source scan test fails on `===` comparisons of hashes or tokens.
+
+## Tenancy and authorisation
+- Every tenant query filters by `org_id`; ids from another organisation return `NOT_FOUND` (no id probing). A dedicated cross-tenant test suite exercises every service.
+- Roles: owner, admin, support, member (matrix in `SPEC.md` §5). Platform operators see fleet counts only — never screens, files or member details.
+
+## Consent for screens
+- Nobody views an employee's machine without that employee accepting a request on their own machine (view or control, 5-minute expiry). The viewed person sees a banner for the whole session and can end it. Shared and AI-agent machines are viewable by staff and audited.
+- Desktop tokens are AES-256-CBC (guacamole-lite format), valid 60 s, single use, and carry the session policies (clipboard in/out, file transfer, printing, watermark). Office-network policies (`officeCidrs`, IPv4/IPv6) block desktop grants from outside.
+
+## AI agents (least agency)
+- Each agent has its own identity and token (hashed), a responsible human, and scopes: allowed folders (read/write), web allowlist, apps, shell on/off, trash-only deletes, hours.
+- Paths are normalised before checks (`..`, alternate data streams, 8.3 names, UNC shares); the host agent re-checks with `realpath` inside a per-machine sandbox. Every decision is audited `ok` or `blocked`.
+- Humans can watch live, pause, take control, stop one agent, or stop all agents in the organisation instantly.
+
+## Data protection
+- Secrets that must be reversible (TOTP secrets, SSO client secrets, PKCE verifiers, S3 secret keys) are encrypted with AES-256-GCM envelopes bound to their row, keyed by `DATA_ENC_KEY` with key-id rotation (`DATA_ENC_PREVIOUS_KEYS`). Production refuses to start without the key.
+- Everything else sensitive (session tokens, host and agent tokens, email codes, recovery codes, SCIM tokens) is stored as SHA-256 hashes.
+- Customer files and machine disks never leave the customer's servers except as encrypted backups; off-site copies are immutable for 30 or 90 days (Object Lock).
+
+## Audit
+- `audit_events` is append-only: database triggers reject `UPDATE`, `DELETE` and `TRUNCATE`. Every mutation writes its event in the same transaction, separating people, AI agents, hosts and the system. Retained one year; CSV export.
+
+## Transport and infrastructure
+- Hosts connect outbound only (TLS WebSocket); no inbound ports on customer networks. Host tokens are validated at upgrade; malformed messages close the socket (4400); failed token attempts are rate-limited per IP.
+- Security headers and a Content-Security-Policy are set by the web app; `X-Powered-By` is disabled; logs redact tokens.
+
+## Known limits
+- SSO is OIDC only (no SAML) and there is no "require SSO" switch yet; email-code sign-in still works (with MFA) in SSO organisations.
+- Real Google/Microsoft tenants, real DNS TXT verification and real hypervisors were not reachable in the build environment; they are covered by protocol-faithful fakes (see `docs/testing.md`).
+- Mail delivery is at-least-once. Desktop tokens are not bound to the client IP (they are single use and expire in 60 s).

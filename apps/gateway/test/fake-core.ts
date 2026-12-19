@@ -26,6 +26,7 @@ export interface FakeJob extends ClaimedJob {
   progress: number;
   step: string;
   error?: string;
+  errorCode?: string;
   result?: Record<string, unknown>;
   updates: JobUpdateInput[];
 }
@@ -155,7 +156,14 @@ export class FakeCore implements CoreAdapter {
     const job = this.jobs.find((j) => j.id === u.jobId && j.hostId === hostId);
     if (!job) throw Object.assign(new Error('job not found'), { code: 'NOT_FOUND' });
     job.updates.push(u);
-    Object.assign(job, { status: u.status, progress: u.progress, step: u.step, error: u.error, result: u.result });
+    Object.assign(job, {
+      status: u.status,
+      progress: u.progress,
+      step: u.step,
+      error: u.error,
+      errorCode: u.errorCode,
+      result: u.result,
+    });
     if (job.machineId && job.type === 'create_vm') {
       const m = this.machines.get(job.machineId);
       if (m && u.status === 'succeeded')

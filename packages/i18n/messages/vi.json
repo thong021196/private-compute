@@ -18,7 +18,9 @@
     "session": "Màn hình máy tính",
     "ops": "Sức khoẻ hệ thống",
     "notFound": "Không tìm thấy trang",
-    "error": "Đã có lỗi"
+    "error": "Đã có lỗi",
+    "offline": "Mất mạng",
+    "appDescription": "Mở máy tính công ty và xem AI agent làm việc, trong cửa sổ riêng."
   },
   "common": {
     "skipToContent": "Bỏ qua, tới nội dung chính",
@@ -245,9 +247,9 @@
       "multi_org_user": "Người này còn thuộc doanh nghiệp khác nên không đặt lại đăng nhập ở đây được. Nhờ họ dùng mã khôi phục, hoặc liên hệ hỗ trợ.",
       "role": "Vai trò của bạn không làm được việc này với người này.",
       "physical": "Máy thật quản lý tại chỗ nên không làm được việc này.",
-      "machine_creating": "Máy đang được tạo. Thử lại sau ít phút.",
+      "machine_creating": "Máy đang được tạo.",
       "machine_stopped": "Máy đang tắt. Bật máy trước.",
-      "machine_error": "Máy đang lỗi. Khởi động lại hoặc kiểm tra máy chủ.",
+      "machine_error": "Máy đang gặp lỗi. Khôi phục từ bản sao lưu hoặc liên hệ hỗ trợ.",
       "machine_running": "Máy đang chạy. Tắt máy trước.",
       "request_accepted": "Yêu cầu này đã được đồng ý.",
       "request_denied": "Yêu cầu này đã bị từ chối.",
@@ -295,7 +297,39 @@
       "already_offboarded": "Người này đã được cho nghỉ việc.",
       "not_offboarded": "Tài khoản này chưa bị khoá.",
       "reactivate_window_expired": "Đã quá 30 ngày nên không mở lại tài khoản được.",
-      "csrf": "Yêu cầu bị chặn để an toàn. Tải lại trang rồi thử lại."
+      "csrf": "Yêu cầu bị chặn để an toàn. Tải lại trang rồi thử lại.",
+      "host_offline": "Máy chủ chứa máy này đang mất kết nối. Thử lại khi máy chủ hoạt động lại.",
+      "host_timeout": "Máy chủ trả lời quá lâu. Thử lại.",
+      "gateway_unreachable": "Private Compute chưa kết nối được tới máy chủ của bạn. Thử lại sau ít phút.",
+      "backup_missing": "Bản sao lưu này không còn trên máy chủ.",
+      "backup_unreadable": "Chưa đọc được bản sao lưu. Thử lại, hoặc chọn bản khác.",
+      "backup_not_restorable": "Bản sao lưu này không khôi phục được. Chọn bản khác.",
+      "backup_path_invalid": "Chọn một file hoặc thư mục trong bản sao lưu.",
+      "agent_outdated": "Phần mềm trên máy chủ này quá cũ để khôi phục. Cập nhật pc-host trên máy chủ.",
+      "restore_owner_or_admin": "Chỉ quản trị và người dùng máy mới lấy lại được file của máy này.",
+      "restore_machine_admin_only": "Chỉ chủ sở hữu và quản trị được khôi phục cả máy.",
+      "restore_in_progress": "Máy này đang được khôi phục.",
+      "machine_no_host": "Máy này không nằm trên máy chủ nào.",
+      "confirm_name": "Tên chưa khớp. Gõ đúng như hiển thị.",
+      "spend_cap_reached": "Đã chạm hạn mức chi cho cloud tháng này nên sao lưu mới lên cloud tạm dừng. Chủ sở hữu có thể nâng hạn mức ở Cài đặt › Thanh toán.",
+      "billing_owner_only": "Chỉ chủ sở hữu được đổi cài đặt thanh toán.",
+      "control_not_allowed": "Chỉ người phụ trách AI agent này mới giành được quyền điều khiển."
+    },
+    "job": {
+      "CAPACITY": "Máy chủ không đủ RAM hoặc ổ đĩa trống.",
+      "HOST_OFFLINE": "Máy chủ mất kết nối nên chưa làm được. Thử lại khi máy chủ hoạt động lại.",
+      "TEMPLATE_MISSING": "Máy chủ không có mẫu máy này. Kiểm tra mẫu ở mục Máy tính › Mẫu.",
+      "HYPERVISOR_ERROR": "Phần mềm ảo hoá trên máy chủ báo lỗi. Thử lại, hoặc kiểm tra máy chủ.",
+      "TIMEOUT": "Máy chủ xử lý quá lâu. Thử lại.",
+      "DISK_FULL": "Ổ đĩa máy chủ đã đầy. Giải phóng dung lượng rồi thử lại.",
+      "AUTH_FAILED": "Máy chủ từ chối thông tin đăng nhập. Kết nối lại máy chủ hoặc kiểm tra token truy cập.",
+      "NOT_FOUND": "Không tìm thấy máy hoặc bản sao lưu trên máy chủ.",
+      "NOT_RUNNING": "Máy đang tắt. Bật máy rồi thử lại.",
+      "INVALID_REQUEST": "Máy chủ không nhận yêu cầu này.",
+      "UNSUPPORTED": "Máy chủ này chưa làm được việc đó. Cập nhật pc-host, hoặc (với từng file) khôi phục cả máy thành máy mới.",
+      "PERMISSION_DENIED": "Máy chủ không cho truy cập vị trí đó.",
+      "INTERNAL": "Máy chủ gặp lỗi. Thử lại.",
+      "unknown": "Máy chủ chưa hoàn tất việc này. Thử lại."
     },
     "notFoundTitle": "Không tìm thấy trang",
     "notFoundBody": "Đường dẫn có thể đã cũ, hoặc mục này đã bị xoá.",
@@ -348,7 +382,7 @@
       "title": "Máy tính riêng cho từng người và từng AI agent, chạy trên máy chủ của bạn.",
       "lead": "Kết nối máy chủ văn phòng, cấp máy trong vài phút. Nhân viên mở trên trình duyệt. AI agent có danh tính và giới hạn riêng. Dữ liệu ở lại công ty.",
       "demo": "Xem bản quản trị mẫu",
-      "clients": "Mở máy bằng trình duyệt, hoặc ứng dụng Windows, macOS, iOS, Android."
+      "clients": "Mở máy trên mọi trình duyệt, hoặc cài ứng dụng web trên Windows, macOS, iPhone, iPad, Android."
     },
     "demo": {
       "url": "minhan.privatecompute.example/may-tinh",
@@ -375,7 +409,7 @@
       "s3T": "Làm việc từ mọi nơi",
       "s3D": "Nhân viên mở máy trên trình duyệt. AI agent kết nối qua MCP hoặc SSH và làm việc 24/7.",
       "browser": "Trình duyệt",
-      "app": "Ứng dụng"
+      "app": "Ứng dụng cài được"
     },
     "personas": {
       "eyebrow": "Cho từng người",
@@ -449,6 +483,11 @@
       "terms": "Điều khoản",
       "privacy": "Quyền riêng tư",
       "status": "Tình trạng hệ thống"
+    },
+    "install": {
+      "title": "Cài như một ứng dụng",
+      "sub": "Không cần tải riêng: Private Compute cài từ trình duyệt trên Windows, macOS, iPhone, iPad và Android, có cửa sổ và biểu tượng riêng.",
+      "link": "Cách cài ứng dụng"
     }
   },
   "auth": {
@@ -815,6 +854,7 @@
       "title": "Cách mở máy",
       "browser": "Trình duyệt",
       "apps": "Ứng dụng",
+      "appsV": "Ứng dụng web cài được, mọi thiết bị",
       "from": "Từ đâu",
       "fromV": {
         "anywhere": "Mọi nơi",
@@ -867,6 +907,78 @@
       "deleteLabel": "Gõ tên máy để xác nhận",
       "deleteBtn": "Xoá máy",
       "deleted": "Đã xoá {name}"
+    },
+    "restore": {
+      "fileBtn": "Lấy lại một file",
+      "machineBtn": "Khôi phục cả máy",
+      "rowFiles": "Lấy file",
+      "notRestorable": "Bản này không mở được (tạo trước khi có tính năng khôi phục, hoặc bị lỗi).",
+      "noRestorable": "Chưa có bản sao lưu nào khôi phục được. Bản sao lưu tiếp theo sẽ dùng được.",
+      "fileTitle": "Lấy lại file từ bản sao lưu",
+      "fileS1": "Chọn bản sao lưu",
+      "fileS2": "Tìm file",
+      "fileS3": "Đang lấy lại",
+      "pickBackup": "Bản sao lưu nào có phiên bản bạn cần?",
+      "backupLine": "{size} · {where}",
+      "browseHint": "Mở thư mục để tìm. Có thể chọn một file hoặc cả thư mục.",
+      "up": "Lên một cấp",
+      "top": "Tất cả ổ đĩa",
+      "crumbs": "Vị trí trong bản sao lưu",
+      "emptyFolder": "Thư mục này trống trong bản sao lưu đó.",
+      "loading": "Đang mở bản sao lưu…",
+      "choose": "Chọn {name}",
+      "open": "Mở {name}",
+      "selected": "Đã chọn: {name}",
+      "nothingSelected": "Chọn một file hoặc một thư mục.",
+      "whereNote": "File được đặt vào thư mục mới “{folder}” ngay cạnh bản gốc. Không ghi đè thứ gì trên máy.",
+      "whereNoteShort": "File được đặt vào thư mục “Đã khôi phục” mới, cạnh bản gốc. Không ghi đè thứ gì.",
+      "start": "Lấy lại",
+      "fileDone": "Đã lấy lại vào {path}",
+      "fileFailed": "Không lấy lại được. {error}",
+      "needsRunning": "Bật máy trước: file được chép vào máy đang chạy.",
+      "kindDir": "Thư mục",
+      "kindFile": "File",
+      "vmTitle": "Khôi phục cả máy",
+      "vmS1": "Chọn bản sao lưu",
+      "vmS2": "Cách khôi phục",
+      "vmS3": "Xác nhận",
+      "vmS4": "Đang khôi phục",
+      "inPlace": "Thay thế máy này",
+      "inPlaceD": "Máy được tắt và ổ đĩa được thay bằng bản sao lưu. Thay đổi sau {when} sẽ mất.",
+      "copy": "Khôi phục thành máy mới",
+      "copyD": "Tạo một máy riêng từ bản sao lưu trên máy chủ còn chỗ. Máy hiện tại giữ nguyên.",
+      "copyName": "Tên máy mới",
+      "pickHost": "Đặt máy mới ở đâu",
+      "hostFree": "Còn trống {ram} RAM · {disk} GB ổ đĩa",
+      "fits": "Đủ chỗ",
+      "noRoom": "Không đủ chỗ",
+      "holds": "Bản sao lưu nằm ở đây",
+      "offline": "Mất kết nối",
+      "otherHostNote": "Máy chủ khác chỉ khôi phục được nếu truy cập được cùng nơi lưu bản sao lưu.",
+      "confirmLabel": "Gõ tên máy để xác nhận: {name}",
+      "confirmWarn": "{name} sẽ tắt ngay, ai đang dùng sẽ bị ngắt kết nối. File thay đổi sau {when} sẽ mất: lấy lại từng file trước nếu cần.",
+      "copySummary": "Tạo máy mới “{name}” trên {host} từ bản sao lưu lúc {when}.",
+      "startInPlace": "Thay bằng bản sao lưu",
+      "startCopy": "Tạo máy mới",
+      "vmDone": "{name} đã chạy lại từ bản sao lưu lúc {when}.",
+      "copyDone": "Máy “{name}” đã sẵn sàng.",
+      "openCopy": "Mở máy mới",
+      "vmFailed": "Khôi phục chưa xong. {error}",
+      "adminOnly": "Chỉ chủ sở hữu và quản trị được khôi phục cả máy.",
+      "background": "Bạn có thể đóng cửa sổ này. Việc khôi phục vẫn chạy trên máy chủ.",
+      "started": "Đã bắt đầu khôi phục",
+      "steps": {
+        "queued": "Chờ máy chủ nhận việc",
+        "started": "Bắt đầu",
+        "preparing": "Chuẩn bị",
+        "opening_backup": "Mở bản sao lưu",
+        "copying_files": "Chép file vào máy",
+        "stopping": "Tắt máy",
+        "replacing_disk": "Thay ổ đĩa",
+        "creating_copy": "Tạo máy mới",
+        "starting": "Bật máy",
+        "done": "Xong"
+      }
     }
   },
   "templates": {
@@ -1343,7 +1455,14 @@
       "openLive": "Mở màn hình trực tiếp",
       "openDesktop": "Mở màn hình máy",
       "takeOver": "Giành quyền điều khiển",
-      "giveBack": "Trả lại cho AI"
+      "giveBack": "Trả lại cho AI",
+      "viewOnly": "Chỉ xem",
+      "controlOnlyOwner": "Chỉ {name}, người phụ trách agent này, mới giành được quyền điều khiển.",
+      "notRunning": "Máy đang {status}. Bật máy để xem trực tiếp.",
+      "unreachable": "Chưa hiện được màn hình trực tiếp: không kết nối được dịch vụ màn hình. Agent vẫn làm việc, thao tác vẫn ghi ở nhật ký.",
+      "retry": "Thử lại",
+      "fullScreen": "Mở toàn màn hình",
+      "pausedForYou": "AI tạm dừng trong lúc bạn điều khiển."
     },
     "perm": {
       "folders": "Thư mục được thấy",
@@ -1516,7 +1635,14 @@
       "emptyT": "Chưa có máy ảo",
       "emptyD": "Máy mới tự được sao lưu theo chính sách.",
       "foot": "{count} máy ảo. Máy thật không sao lưu cả máy.",
-      "restoreLink": "Lấy lại file ở trang từng máy"
+      "restoreLink": "Lấy lại file ở trang từng máy",
+      "restore": "Khôi phục",
+      "restoreFor": "Khôi phục {name}"
+    },
+    "cap": {
+      "skipped": "Bỏ qua {count} bản sao lưu lên cloud vì đã chạm hạn mức chi tháng này. Bản tại chỗ vẫn chạy.",
+      "blocking": "Sao lưu mới lên cloud đang tạm dừng: đã chạm hạn mức chi cho cloud tháng này.",
+      "change": "Đổi hạn mức"
     }
   },
   "audit": {
@@ -1558,6 +1684,7 @@
       "from": "Từ đâu",
       "result": "Kết quả",
       "raw": "Dữ liệu gốc",
+      "reason": "Lý do thất bại",
       "pick": "Chọn một sự kiện để xem chi tiết."
     },
     "kind": {
@@ -1626,6 +1753,12 @@
       "backup_run": "Chạy sao lưu",
       "backup_done": "Sao lưu xong",
       "backup_offsite_enable": "Bật sao lưu ngoài văn phòng",
+      "backup_restore_file": "Lấy lại file từ bản sao lưu",
+      "backup_restore_vm": "Khôi phục máy từ bản sao lưu",
+      "billing_cap_update": "Đổi hạn mức chi cho cloud",
+      "billing_cap_alert": "Gửi cảnh báo chi cho cloud",
+      "job_restore_file": "Máy chủ: lấy lại file",
+      "job_restore_vm": "Máy chủ: khôi phục máy",
       "job_failed": "Việc chạy nền thất bại",
       "audit_export": "Xuất nhật ký",
       "auth_logout_all": "Đăng xuất mọi nơi",
@@ -1707,6 +1840,12 @@
       "backup_run": "{actor} chạy sao lưu",
       "backup_done": "Sao lưu {target} xong",
       "backup_offsite_enable": "{actor} bật sao lưu ngoài văn phòng",
+      "backup_restore_file": "{actor} lấy lại {path} trên {target} từ bản sao lưu",
+      "backup_restore_vm": "{actor} khôi phục {target} từ bản sao lưu",
+      "billing_cap_update": "{actor} đổi hạn mức chi cho cloud",
+      "billing_cap_alert": "Đã báo chủ sở hữu khi dùng tới {threshold}% hạn mức chi cho cloud",
+      "job_restore_file": "{actor} thực hiện “lấy lại file” cho {target}",
+      "job_restore_vm": "{actor} thực hiện “khôi phục máy” cho {target}",
       "job_failed": "Việc chạy nền trên {target} thất bại",
       "audit_export": "{actor} xuất nhật ký ra CSV",
       "auth_logout_all": "{actor} đăng xuất trên mọi thiết bị",
@@ -2021,7 +2160,23 @@
       "capAmount": "Hạn mức mỗi tháng (VND)",
       "capPh": "[HẠN MỨC]",
       "capWhen": "Khi chạm hạn mức",
-      "capNotify": "Báo chủ sở hữu, vẫn chạy dự phòng",
+      "capNotify": "Báo chủ sở hữu, vẫn chạy bình thường",
+      "capStop": "Báo và dừng sao lưu mới lên cloud",
+      "capWhenHelp": "Sao lưu tại chỗ luôn chạy bình thường.",
+      "capHelp": "Để trống nếu không đặt hạn mức.",
+      "capInvalid": "Nhập số tiền VND (số nguyên), hoặc để trống.",
+      "capSaved": "Đã lưu hạn mức chi",
+      "capCleared": "Đã bỏ hạn mức chi",
+      "capAlerts": "Email cảnh báo khi dùng tới 50%, 80% và 100%, mỗi mức một lần mỗi tháng",
+      "capUsage": "Tháng này",
+      "capUsageLine": "{gb} GB trên cloud · {hours} giờ chạy dự phòng",
+      "capEstimate": "Ước tính {amount} trên hạn mức {cap}",
+      "capPct": "Đã dùng {pct}% hạn mức",
+      "capNoCap": "Chưa đặt hạn mức: dùng cloud không bao giờ bị dừng.",
+      "capNoPrice": "Số ước tính hiện khi giá được chốt ({price}). Trước đó chưa thể chạm hạn mức, nên không có gì bị dừng và không gửi cảnh báo.",
+      "capSent": "Đã gửi cảnh báo tháng này: {list}",
+      "capBlocking": "Sao lưu mới lên cloud tạm dừng đến tháng sau, hoặc đến khi bạn nâng hạn mức.",
+      "capMeter": "Phần hạn mức tháng đã dùng",
       "pendingPrices": "Mở khi giá được chốt",
       "payT": "Cách thanh toán",
       "payTransfer": "Chuyển khoản theo hoá đơn",
@@ -2115,9 +2270,22 @@
       "outAllD": "Bạn bị đăng xuất trên mọi trình duyệt và ứng dụng, kể cả ở đây. Máy đang mở sẽ ngắt kết nối; dữ liệu trên máy không mất."
     },
     "apps": {
-      "title": "Ứng dụng",
-      "sub": "Hình mượt hơn trình duyệt, dùng nhiều màn hình, micro và máy in.",
-      "soon": "Sắp có"
+      "title": "Cài ứng dụng",
+      "sub": "Cài Private Compute như một ứng dụng: cửa sổ và biểu tượng riêng, mở thẳng vào máy tính của bạn. Dùng được trên Windows, macOS, iPhone, iPad và Android.",
+      "install": "Cài ứng dụng",
+      "installed": "Đã cài. Mở Private Compute từ danh sách ứng dụng hoặc màn hình chính.",
+      "running": "Bạn đang dùng ứng dụng đã cài.",
+      "dismissed": "Chưa cài. Bạn có thể cài lúc nào cũng được từ đây.",
+      "howT": "Cách cài trên thiết bị của bạn",
+      "desktop": "Windows, macOS, Linux (Chrome hoặc Edge): bấm biểu tượng cài đặt ở cuối thanh địa chỉ, hoặc mở menu ⋮ › “Cài đặt Private Compute”.",
+      "mac": "Safari trên Mac: Tệp › “Thêm vào Dock”.",
+      "ios": "iPhone và iPad: mở trang này bằng Safari, bấm Chia sẻ rồi chọn “Thêm vào MH chính”.",
+      "android": "Android: trong Chrome, bấm ⋮ rồi chọn “Cài đặt ứng dụng” (hoặc “Thêm vào màn hình chính”).",
+      "note": "Ứng dụng dùng cùng trình xem an toàn như trên trình duyệt. File vẫn nằm trên máy chủ của công ty, thiết bị chỉ giữ giao diện của ứng dụng.",
+      "here": "Thiết bị của bạn",
+      "offlineT": "Bạn đang mất mạng",
+      "offlineD": "Private Compute cần kết nối mạng để mở máy tính. Kiểm tra mạng rồi thử lại.",
+      "retry": "Thử lại"
     },
     "pc": {
       "add": "Thêm máy tính công ty",
@@ -2148,6 +2316,9 @@
       "doneNote": "{name} đã có trong Máy tính của tôi. Quản trị thấy máy trong danh sách, loại Máy thật.",
       "noBackup": "Máy thật không sao lưu cả máy. Lưu file quan trọng vào thư mục chia sẻ.",
       "added": "Đã thêm {name}"
+    },
+    "restore": {
+      "getFile": "Lấy lại file"
     }
   },
   "session": {
@@ -2185,7 +2356,12 @@
     "uploadNote": "File lưu vào thư mục Downloads trên máy. Tải lên theo chính sách công ty, có ghi nhật ký.",
     "viewNote": "Chỉ xem, không điều khiển.",
     "controlNote": "Họ dùng được chuột và bàn phím của bạn.",
-    "consentFine": "Bạn thấy dải báo đỏ suốt lúc được xem, và kết thúc được bất cứ lúc nào. Phiên này ghi vào nhật ký."
+    "consentFine": "Bạn thấy dải báo đỏ suốt lúc được xem, và kết thúc được bất cứ lúc nào. Phiên này ghi vào nhật ký.",
+    "embedded": {
+      "label": "Màn hình trực tiếp của {name}",
+      "connecting": "Đang kết nối màn hình trực tiếp…",
+      "ended": "Đã đóng màn hình trực tiếp."
+    }
   },
   "ops": {
     "title": "Sức khoẻ hệ thống",

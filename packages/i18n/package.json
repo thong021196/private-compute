@@ -3,6 +3,14 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts", "./messages/en.json": "./messages/en.json", "./messages/vi.json": "./messages/vi.json" },
-  "scripts": { "typecheck": "tsc --noEmit -p .", "test": "vitest run" }
+  "exports": {
+    ".": "./src/index.ts",
+    "./messages/en.json": "./messages/en.json",
+    "./messages/vi.json": "./messages/vi.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run",
+    "generate": "python3 -I source/build.py"
+  }
 }

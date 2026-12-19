@@ -373,6 +373,114 @@ describe('HostAgent ⇄ gateway', () => {
   });
 });
 
+describe('restore over the wire (features, backup_list, error codes)', () => {
+  it('announces its features in hello', async () => {
+    const a = makeAgent();
+    a.start();
+    await once(a, 'connected');
+    const hello = await gw.waitFor((m) => m.type === 'hello');
+    expect(hello).toMatchObject({ features: ['restore', 'backup_browse', 'error_codes'] });
+  });
+
+  it('answers the backup_list system tool, runs restore jobs and reports errorCode', async () => {
+    const a = makeAgent();
+    a.start();
+    await once(a, 'connected');
+    gw.send(gw.last, {
+      type: 'run_job',
+      job: { id: 'job_c', type: 'create_vm', machineId: 'mch_9', payload: { os: 'Ubuntu 24.04' } },
+    });
+    const done = (await gw.waitFor(
+      (m) => m.type === 'job_update' && m.jobId === 'job_c' && m.status === 'succeeded',
+    )) as unknown as {
+      result: { externalRef: string };
+    };
+    const ref = done.result.externalRef;
+    gw.send(gw.last, {
+      type: 'action',
+      reqId: 'w1',
+      machineRef: ref,
+      tool: 'write_file',
+      args: { path: '/data/q4.txt', content: 'Q4' },
+    });
+    await gw.waitFor((m) => m.type === 'action_result' && m.reqId === 'w1');
+    gw.send(gw.last, {
+      type: 'run_job',
+      job: { id: 'job_b', type: 'backup', machineId: 'mch_9', payload: { externalRef: ref } },
+    });
+    const b = (await gw.waitFor(
+      (m) => m.type === 'job_update' && m.jobId === 'job_b' && m.status === 'succeeded',
+    )) as unknown as {
+      result: { location: string };
+    };
+    gw.send(gw.last, {
+      type: 'action',
+      reqId: 'l1',
+      machineRef: ref,
+      tool: 'backup_list',
+      args: { location: b.result.location, path: '/data' },
+    });
+    expect(await gw.waitFor((m) => m.type === 'action_result' && m.reqId === 'l1')).toMatchObject({
+      ok: true,
+      data: { path: '/data', entries: [{ name: 'q4.txt', type: 'file', path: '/data/q4.txt' }] },
+    });
+    gw.send(gw.last, {
+      type: 'action',
+      reqId: 'l2',
+      machineRef: ref,
+      tool: 'backup_list',
+      args: { location: 'local://mock-0-000000/x' },
+    });
+    expect(await gw.waitFor((m) => m.type === 'action_result' && m.reqId === 'l2')).toMatchObject({
+      ok: false,
+      errorCode: 'NOT_FOUND',
+    });
+    gw.send(gw.last, { type: 'action', reqId: 'l3', machineRef: ref, tool: 'backup_list', args: {} });
+    expect(await gw.waitFor((m) => m.type === 'action_result' && m.reqId === 'l3')).toMatchObject({
+      ok: false,
+      errorCode: 'INVALID_REQUEST',
+    });
+    gw.send(gw.last, {
+      type: 'run_job',
+      job: {
+        id: 'job_r',
+        type: 'restore_file',
+        machineId: 'mch_9',
+        payload: {
+          externalRef: ref,
+          location: b.result.location,
+          path: '/data/q4.txt',
+          folderName: 'Restored 2026-12-19 08-00',
+        },
+      },
+    });
+    expect(
+      await gw.waitFor((m) => m.type === 'job_update' && m.jobId === 'job_r' && m.status === 'succeeded'),
+    ).toMatchObject({
+      result: { restoredTo: '/data/Restored 2026-12-19 08-00/q4.txt', items: 1 },
+    });
+    gw.send(gw.last, {
+      type: 'run_job',
+      job: {
+        id: 'job_x',
+        type: 'restore_vm',
+        machineId: 'mch_9',
+        payload: { mode: 'in_place', location: 'local://mock-0-000000/x', sourceRef: ref },
+      },
+    });
+    expect(
+      await gw.waitFor((m) => m.type === 'job_update' && m.jobId === 'job_x' && m.status === 'failed'),
+    ).toMatchObject({
+      errorCode: 'NOT_FOUND',
+    });
+    gw.send(gw.last, { type: 'action', reqId: 'u1', machineRef: ref, tool: 'format_disk', args: {} });
+    expect(await gw.waitFor((m) => m.type === 'action_result' && m.reqId === 'u1')).toMatchObject({
+      ok: false,
+      errorCode: 'UNSUPPORTED',
+    });
+  });
+});
+
 describe('executeJob', () => {
   it('runs power/resize/backup/delete jobs and fails invalid payloads', async () => {
     const d = new MockDriver({ dataDir: dir, stepMs: 1 });

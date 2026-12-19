@@ -1980,3 +1980,46 @@ details.faq p {
     padding-right: 12px;
   }
 }
+
+/* Embedded desktop viewer (AI live view): fills the 16:9 live screen instead of the viewport */
+.desk.desk-embedded {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  min-height: 0;
+  background: #1f2a37;
+}
+.desk.desk-embedded .desk-screen:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+
+/* Text buttons that look like links (restore browser breadcrumbs) and plain list rows that are buttons */
+button.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+button.link:disabled {
+  color: var(--g700);
+  cursor: default;
+  text-decoration: none;
+}
+button.li {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--g400);
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.li:first-child {
+  border-top: 0;
+}
+button.li:hover {
+  background: var(--bg2);
+}

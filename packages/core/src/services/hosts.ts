@@ -8,7 +8,7 @@ import { CODE_ALPHABET, randomFrom, randomToken, sha256 } from '../lib/crypto';
 import { env } from '../lib/env';
 import { notFound, parse } from '../lib/errors';
 import { MAIL, queueEmail } from '../lib/mail';
-import { clampLimit, decodeCursor, keysetBefore, toPage } from '../lib/pagination';
+import { clampLimit, decodeCursor, keysetBefore, pageWithTotal, toPage } from '../lib/pagination';
 import { limit } from '../lib/rate-limit';
 import { orgOf, requireAdmin, requireStaff } from '../lib/rbac';
 import { arr, one, rows, searchWhere, where } from '../lib/sql';
@@ -93,12 +93,13 @@ type HostRow = {
   _ck: string;
 };
 
-const hostSelect = sql`select h.id, h.name, h.location, h.platform, h.status, h.os, h.cpu_cores as "cpuCores", h.cpu_pct as "cpuPct",
+const hostColumns = sql`h.id, h.name, h.location, h.platform, h.status, h.os, h.cpu_cores as "cpuCores", h.cpu_pct as "cpuPct",
     h.ram_mb as "ramMb", coalesce(a.ram, 0)::int as "ramAllocatedMb", h.disk_gb as "diskGb", h.disk_used_gb as "diskUsedGb",
     coalesce(a.n, 0)::int as "machineCount", h.agent_version as "agentVersion", h.last_seen_at as "lastSeenAt",
-    h.created_at as "createdAt", h.ip, h.created_at::text as _ck
-  from hosts h
+    h.created_at as "createdAt", h.ip, h.created_at::text as _ck`;
+const hostFrom = sql`from hosts h
   left join lateral (select sum(m.ram_mb) as ram, count(*) as n from machines m where m.host_id = h.id and m.status <> 'deleting') a on true`;
+const hostSelect = sql`select ${hostColumns} ${hostFrom}`;
 
 const toHostDto = (r: HostRow): HostDto & { ip: string | null } => ({
   id: r.id,
@@ -119,6 +120,21 @@ const toHostDto = (r: HostRow): HostDto & { ip: string | null } => ({
   createdAt: r.createdAt.toISOString(),
   ip: r.ip,
 });
+
+/** Newest hosts as a JSON array (for one-statement page queries); map rows with hostFromJson. */
+export function newestHostsJson(orgId: string, limit: number) {
+  return sql`(select coalesce(json_agg(x order by x."createdAt" desc, x.id desc), '[]') from (
+      select ${hostColumns} ${hostFrom} where h.org_id = ${orgId} order by h.created_at desc, h.id desc limit ${limit}) x)`;
+}
+export function hostFromJson(
+  r: Omit<HostRow, 'lastSeenAt' | 'createdAt'> & { lastSeenAt: string | null; createdAt: string },
+) {
+  return toHostDto({
+    ...r,
+    lastSeenAt: r.lastSeenAt ? new Date(r.lastSeenAt) : null,
+    createdAt: new Date(r.createdAt),
+  });
+}
 
 const registerSchema = z.object({
   code: z.string().min(1).max(64),
@@ -379,15 +395,16 @@ export const hosts: HostService = {
     const lim = clampLimit(p.limit);
     const cursor = decodeCursor(p.cursor);
     const filters = where(sql`h.org_id = ${orgId}`, searchWhere(sql`h.search`, p.q));
-    const [fetched, total] = await Promise.all([
-      rows<HostRow>(
-        ctx.db,
-        sql`${hostSelect} where ${filters} and ${keysetBefore(sql`h.created_at`, sql`h.id`, cursor) ?? sql`true`}
+    const { rows: fetched, total } = await pageWithTotal<HostRow>(
+      ctx.db,
+      (totalColumn) =>
+        sql`select ${hostColumns}, ${totalColumn} ${hostFrom}
+            where ${filters} and ${keysetBefore(sql`h.created_at`, sql`h.id`, cursor) ?? sql`true`}
             order by h.created_at desc, h.id desc limit ${lim + 1}`,
-      ),
-      one<{ n: number }>(ctx.db, sql`select count(*)::int as n from hosts h where ${filters}`),
-    ]);
-    return toPage(fetched, lim, (r) => r.id, toHostDto, total?.n ?? 0);
+      sql`select count(*)::int as n from hosts h where ${filters}`,
+      !!cursor,
+    );
+    return toPage(fetched, lim, (r) => r.id, toHostDto, total);
   },
 
   async getHost(ctx, hostId) {

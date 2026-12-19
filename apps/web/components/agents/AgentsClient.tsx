@@ -1,7 +1,6 @@
 'use client';
 
 import type { AgentDto, AgentScopes, HostDto } from '@pc/core';
-import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { get, patch, post, qs } from '@/lib/client-api';
@@ -12,6 +11,7 @@ import { Modal, Option, OptionGroup } from '../ui/Modal';
 import { type Person, PersonPicker } from '../ui/PersonPicker';
 import { useToast } from '../ui/Toast';
 import { useApiError } from '../ui/useApiError';
+import { AgentLiveView } from './AgentLiveView';
 
 const TOOLS = ['Claude', 'ChatGPT', 'Hermes', 'Other'] as const;
 
@@ -459,147 +459,31 @@ export function AgentControls({ agent }: { agent: AgentDto }) {
   );
 }
 
-/** Live panel: status bar + screen placeholder fed by agent/machine status, with take-over. */
+/** Live panel: the agent's computer in the embedded, view-only desktop viewer, with take control / pause / stop. */
 export function LivePanel({
   agent,
   machineStatus,
   locale,
   canView,
+  canControl = false,
+  canManage = false,
 }: {
   agent: AgentDto;
   machineStatus: string | null;
   locale: string;
   canView: boolean;
+  canControl?: boolean;
+  canManage?: boolean;
 }) {
-  const { t, td } = useT();
-  const router = useRouter();
-  const toast = useToast();
-  const errMsg = useApiError();
-  const [take, setTake] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const paused = agent.status === 'paused';
-  const stopped = agent.status === 'stopped';
-  const bar = take ? '#a35200' : paused || stopped || agent.status === 'resting' ? '#4d4d4d' : '#7d2ac9';
-  const text = take
-    ? t('agents.live.youControl')
-    : paused
-      ? t('agents.live.paused')
-      : stopped
-        ? t('agents.live.stopped')
-        : agent.status === 'resting'
-          ? t('agents.live.resting')
-          : t('agents.live.working');
-  const setStatus = async (status: 'active' | 'paused') => {
-    setBusy(true);
-    try {
-      await post(`/agents/${agent.id}/status`, { status });
-      router.refresh();
-      return true;
-    } catch (e) {
-      toast({ message: errMsg(e), tone: 'err' });
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
-    <div className="live">
-      <div className="live-bar" style={{ background: bar }}>
-        <span className="st">
-          <Icon name="eye" />
-          {text}
-        </span>
-        <span className="mono" style={{ fontSize: 12, color: '#fff' }}>
-          {agent.machine ? agent.machine.name : t('agents.live.noScreen')}
-        </span>
-      </div>
-      <div className="live-screen">
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            display: 'grid',
-            placeItems: 'center',
-            color: '#fff',
-            textAlign: 'center',
-            padding: 24,
-          }}
-        >
-          <div style={{ display: 'grid', gap: 10, justifyItems: 'center', maxWidth: 420 }}>
-            <span
-              className="otile lg"
-              style={{ background: 'rgba(255,255,255,.08)', color: '#fff', boxShadow: 'none' }}
-            >
-              <Icon name={agent.machine ? 'monitor' : 'terminal'} size={22} />
-            </span>
-            <div className="h3" style={{ color: '#fff' }}>
-              {agent.machine ? agent.machine.name : t('agents.live.mcpOnly')}
-            </div>
-            <div className="small" style={{ color: '#c9c9c9' }}>
-              {agent.machine
-                ? t('agents.live.machineIs', {
-                    status: td(`common.machineStatus.${machineStatus ?? 'stopped'}`, undefined, machineStatus ?? ''),
-                  })
-                : t('agents.live.mcpOnlyD')}
-            </div>
-            {agent.task ? (
-              <div
-                className="small"
-                style={{ color: '#fff', background: 'rgba(142,78,198,.35)', padding: '4px 10px', borderRadius: 6 }}
-              >
-                {agent.task}
-              </div>
-            ) : null}
-            {agent.machine && canView && machineStatus === 'running' ? (
-              <Link
-                href={`/${locale}/session/${agent.machine.id}`}
-                className="btn btn-sm"
-                style={{ background: '#fff', color: '#171717', marginTop: 6 }}
-              >
-                <Icon name="eye" />
-                {t('agents.live.openLive')}
-              </Link>
-            ) : null}
-          </div>
-        </div>
-      </div>
-      <div className="live-tools">
-        {stopped ? null : (
-          <button
-            type="button"
-            className="btn btn-sm"
-            disabled={busy || take}
-            onClick={() => setStatus(paused ? 'active' : 'paused')}
-          >
-            <Icon name={paused ? 'play' : 'pause'} />
-            {paused ? t('agents.resume') : t('agents.pause')}
-          </button>
-        )}
-        {agent.machine && !stopped ? (
-          <button
-            type="button"
-            className="btn btn-sm"
-            disabled={busy}
-            onClick={async () => {
-              if (take) {
-                if (await setStatus('active')) setTake(false);
-              } else if (await setStatus('paused')) {
-                setTake(true);
-              }
-            }}
-          >
-            <Icon name="pointer" />
-            {take ? t('agents.live.giveBack') : t('agents.live.takeOver')}
-          </button>
-        ) : null}
-        {take && agent.machine ? (
-          <Link href={`/${locale}/session/${agent.machine.id}`} className="btn btn-sm">
-            <Icon name="monitor" />
-            {t('agents.live.openDesktop')}
-          </Link>
-        ) : null}
-      </div>
-    </div>
+    <AgentLiveView
+      agent={agent}
+      machineStatus={machineStatus}
+      locale={locale}
+      canView={canView}
+      canControl={canControl}
+      canManage={canManage}
+    />
   );
 }
 

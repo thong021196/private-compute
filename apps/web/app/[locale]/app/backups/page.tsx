@@ -1,4 +1,4 @@
-import { machines, orgs } from '@pc/core';
+import { machines } from '@pc/core';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AutoFailover, Destinations, EnableOffsite, Schedule } from '@/components/backups/BackupsClient';
@@ -7,6 +7,7 @@ import { I18nProvider } from '@/components/i18n/I18nProvider';
 import { BackupNowButton } from '@/components/machines/MachineClient';
 import { Header } from '@/components/shell/Header';
 import { Status } from '@/components/ui/Status';
+import { loadAdminShell } from '@/lib/data';
 import { clientMessages, resolveLocale, serverFmt, serverT } from '@/lib/i18n';
 import { canManage, requireStaff } from '@/lib/server';
 
@@ -19,7 +20,7 @@ export default async function BackupsPage({ params }: { params: Promise<{ locale
   const locale = await resolveLocale(params);
   const { t, td } = serverT(locale);
   const { ctx, role } = await requireStaff(locale, `/${locale}/app/backups`);
-  const [org, st] = await Promise.all([orgs.getOrg(ctx), machines.backupStatus(ctx)]);
+  const [org, st] = await Promise.all([loadAdminShell().then((s) => s.org), machines.backupStatus(ctx)]);
   const fmt = serverFmt(locale, org.timezone);
   const base = `/${locale}/app`;
   const manage = canManage(role);
@@ -227,6 +228,16 @@ export default async function BackupsPage({ params }: { params: Promise<{ locale
                                 td(`backups.per.st.${m.status}`, undefined, m.status),
                               )}
                         </Status>
+                        {m.status === 'ok' || m.status === 'verified' ? (
+                          <Link
+                            href={`${base}/machines/${m.id}?tab=backups&restore=file`}
+                            className="link small"
+                            style={{ marginLeft: 12 }}
+                            aria-label={t('backups.per.restoreFor', { name: m.name })}
+                          >
+                            {t('backups.per.restore')}
+                          </Link>
+                        ) : null}
                       </td>
                     </tr>
                   ))}

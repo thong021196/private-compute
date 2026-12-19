@@ -1,4 +1,4 @@
-import { hosts, orgs } from '@pc/core';
+import { hosts } from '@pc/core';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -7,6 +7,7 @@ import { I18nProvider } from '@/components/i18n/I18nProvider';
 import { Header } from '@/components/shell/Header';
 import { Pager } from '@/components/ui/ListControls';
 import { Meter, Status } from '@/components/ui/Status';
+import { loadAdminShell } from '@/lib/data';
 import { publicUrls } from '@/lib/env';
 import { clientMessages, resolveLocale, serverFmt, serverT } from '@/lib/i18n';
 import { canManage, listParams, requireStaff, type SearchParams } from '@/lib/server';
@@ -27,7 +28,10 @@ export default async function HostsPage({
   const { t } = serverT(locale);
   const { ctx, role } = await requireStaff(locale, `/${locale}/app/hosts`);
   const { q, cursor, limit } = listParams(await searchParams);
-  const [org, page] = await Promise.all([orgs.getOrg(ctx), hosts.listHosts(ctx, { q, cursor, limit })]);
+  const [org, page] = await Promise.all([
+    loadAdminShell().then((s) => s.org),
+    hosts.listHosts(ctx, { q, cursor, limit }),
+  ]);
   const fmt = serverFmt(locale, org.timezone);
   const base = `/${locale}/app`;
   const manage = canManage(role);

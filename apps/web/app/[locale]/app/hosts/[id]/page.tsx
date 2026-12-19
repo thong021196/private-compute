@@ -1,4 +1,4 @@
-import { audit, type HostDto, hosts, machines, orgs } from '@pc/core';
+import { audit, type HostDto, hosts, machines } from '@pc/core';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -9,6 +9,7 @@ import { Header } from '@/components/shell/Header';
 import { LinkTabs } from '@/components/ui/LinkTabs';
 import { MeterRow, Status } from '@/components/ui/Status';
 import { auditSentence } from '@/lib/audit-text';
+import { loadAdminShell } from '@/lib/data';
 import { clientMessages, resolveLocale, serverFmt, serverT } from '@/lib/i18n';
 import { statusTone } from '@/lib/machine-ui';
 import { canManage, requireStaff, type SearchParams, soft } from '@/lib/server';
@@ -44,7 +45,7 @@ export default async function HostDetail({
     notFound();
   }
   const [org, ms, activity, bk] = await Promise.all([
-    orgs.getOrg(ctx),
+    loadAdminShell().then((s) => s.org),
     tab === 'machines' || tab === 'overview' || tab === 'incident'
       ? soft(machines.listMachines(ctx, { hostId: id, limit: 100 }), null, 'listMachines')
       : Promise.resolve(null),

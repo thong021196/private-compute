@@ -7,10 +7,21 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { type BackupResult, type Capacity, type InventoryItem, PROVISION_STEPS, type ToolName } from '@pc/protocol';
+import {
+  type BackupListResult,
+  type BackupResult,
+  type Capacity,
+  type InventoryItem,
+  normalizeAgentPath,
+  PROVISION_STEPS,
+  RESTORE_STEPS,
+  type RestoreFileResult,
+  type RestoreVmResult,
+  type ToolName,
+} from '@pc/protocol';
 import { renderDesktop } from '../png';
 import { Sandbox, SandboxError } from '../sandbox';
-import { type Driver, DriverError, type ProgressFn, sleep, type VmSpec } from './types';
+import { type Driver, DriverError, type ProgressFn, type RestoreVmInput, sleep, type VmSpec } from './types';
 
 export interface MockDriverOptions {
   /** Directory holding VM sandboxes and state (default: $TMPDIR/pc-host-mock). */
@@ -42,6 +53,46 @@ interface MockVm {
 }
 
 const isWindowsOs = (osName: string) => /windows/i.test(osName);
+const safeRef = (ref: string) => ref.replace(/[^a-zA-Z0-9_-]/g, '_');
+const LOCATION_RE = /^(?:local|offsite):\/\/([A-Za-z0-9_-]{1,100})\/([A-Za-z0-9_.-]{1,100})$/;
+
+interface BackupMeta {
+  ref: string;
+  name: string;
+  os: string;
+  vcpu: number;
+  ramMb: number;
+  diskGb: number;
+  offsite: boolean;
+  createdAt: string;
+}
+
+/** Joins an agent-style path (Windows or POSIX) with a child name. */
+function joinAgent(dir: string, name: string): string {
+  if (/^[A-Za-z]:/.test(dir)) return dir.endsWith('\\') ? `${dir}${name}` : `${dir}\\${name}`;
+  return dir.endsWith('/') ? `${dir}${name}` : `${dir}/${name}`;
+}
+
+/** Recursively copies regular files and folders (symlinks and special files are skipped). */
+async function copyTree(src: string, dest: string): Promise<{ bytes: number; items: number }> {
+  const st = await fs.lstat(src);
+  if (st.isSymbolicLink()) return { bytes: 0, items: 0 };
+  if (st.isFile()) {
+    await fs.mkdir(path.dirname(dest), { recursive: true });
+    await fs.copyFile(src, dest, fs.constants.COPYFILE_EXCL);
+    return { bytes: st.size, items: 1 };
+  }
+  if (!st.isDirectory()) return { bytes: 0, items: 0 };
+  await fs.mkdir(dest, { recursive: true });
+  let bytes = 0;
+  let items = 1;
+  for (const e of await fs.readdir(src)) {
+    const r = await copyTree(path.join(src, e), path.join(dest, e));
+    bytes += r.bytes;
+    items += r.items;
+  }
+  return { bytes, items };
+}
 
 export class MockDriver implements Driver {
   readonly platform = 'mock' as const;
@@ -229,12 +280,184 @@ export class MockDriver implements Driver {
     await this.save();
   }
 
+  /** Backups are real snapshots of the VM's sandbox, kept per backup under dataDir/backups/<ref>/<stamp>. */
   async backup(ref: string, opts: { offsite: boolean }): Promise<BackupResult> {
     const vm = await this.vm(ref);
     await sleep(this.stepMs);
-    const bytes = (await this.sandbox(ref).sizeBytes()) + vm.diskGb * 1024 * 1024; // pretend image overhead
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    return { sizeBytes: bytes, location: `${opts.offsite ? 'offsite' : 'local'}://${ref}/${stamp}.vma.zst` };
+    const sb = this.sandbox(ref);
+    const stamp = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomBytes(2).toString('hex')}`;
+    const dest = path.join(this.dataDir, 'backups', safeRef(ref), stamp);
+    await fs.mkdir(dest, { recursive: true });
+    await fs.mkdir(sb.fsRoot, { recursive: true });
+    await copyTree(sb.fsRoot, path.join(dest, 'fs'));
+    const meta: BackupMeta = {
+      ref,
+      name: vm.name,
+      os: vm.os,
+      vcpu: vm.vcpu,
+      ramMb: vm.ramMb,
+      diskGb: vm.diskGb,
+      offsite: opts.offsite,
+      createdAt: new Date().toISOString(),
+    };
+    await fs.writeFile(path.join(dest, 'meta.json'), JSON.stringify(meta));
+    const bytes = (await sb.sizeBytes()) + vm.diskGb * 1024 * 1024; // pretend image overhead
+    return { sizeBytes: bytes, location: `${opts.offsite ? 'offsite' : 'local'}://${ref}/${stamp}` };
+  }
+
+  /** Opens a backup snapshot by location; NOT_FOUND when it is not on this server. */
+  private async snapshot(location: string): Promise<{ snap: Sandbox; meta: BackupMeta }> {
+    await this.load();
+    const m = LOCATION_RE.exec(location);
+    if (!m) throw new DriverError('NOT_FOUND', 'backup not found on this server');
+    const root = path.join(this.dataDir, 'backups', safeRef(m[1] ?? ''), m[2] ?? '');
+    let meta: BackupMeta;
+    try {
+      meta = JSON.parse(await fs.readFile(path.join(root, 'meta.json'), 'utf8')) as BackupMeta;
+    } catch {
+      throw new DriverError('NOT_FOUND', 'backup not found on this server');
+    }
+    return { snap: new Sandbox(root), meta };
+  }
+
+  private sandboxErr(e: unknown): never {
+    if (e instanceof SandboxError) {
+      throw new DriverError(
+        e.code === 'NOT_FOUND' ? 'NOT_FOUND' : e.code === 'ESCAPE' ? 'DENIED' : 'INVALID',
+        e.message,
+      );
+    }
+    throw e;
+  }
+
+  async listBackupFiles(_ref: string, q: { location: string; path: string }): Promise<BackupListResult> {
+    const { snap, meta } = await this.snapshot(q.location);
+    try {
+      if (q.path === '/' || q.path === '') {
+        const win = isWindowsOs(meta.os);
+        const names = (await fs.readdir(snap.fsRoot, { withFileTypes: true })).filter((d) => d.isDirectory());
+        return {
+          path: '/',
+          entries: names
+            .filter((d) => !win || /^[A-Z]$/.test(d.name))
+            .map((d) => ({
+              name: win ? `${d.name}:` : d.name,
+              path: win ? `${d.name}:\\` : `/${d.name}`,
+              type: 'dir' as const,
+              size: 0,
+              modifiedAt: null,
+            }))
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        };
+      }
+      const entries = await snap.list(q.path);
+      return {
+        path: q.path,
+        entries: entries.map((e) => ({ ...e, path: joinAgent(q.path, e.name) })),
+      };
+    } catch (e) {
+      return this.sandboxErr(e);
+    }
+  }
+
+  async restoreFile(
+    ref: string,
+    input: { location: string; path: string; folderName: string },
+    onProgress: ProgressFn,
+  ): Promise<RestoreFileResult> {
+    const vm = await this.vm(ref);
+    if (vm.status !== 'running') throw new DriverError('NOT_RUNNING', 'machine is not running');
+    onProgress(RESTORE_STEPS.opening_backup, 15);
+    const { snap } = await this.snapshot(input.location);
+    try {
+      const src = await snap.resolve(input.path);
+      const norm = normalizeAgentPath(input.path);
+      const parent = norm.style === 'win' ? path.win32.dirname(norm.path) : path.posix.dirname(norm.path);
+      const base = norm.style === 'win' ? path.win32.basename(norm.path) : path.posix.basename(norm.path);
+      if (!base) throw new DriverError('INVALID', 'pick a file or a folder inside the backup');
+      await sleep(this.stepMs);
+      onProgress(RESTORE_STEPS.copying_files, 40);
+      const sb = this.sandbox(ref);
+      await fs.mkdir(sb.fsRoot, { recursive: true });
+      // Never overwrite: "Restored …", then "Restored … (2)", "(3)" …
+      let folder = joinAgent(parent, input.folderName);
+      for (let n = 2; n < 1000; n++) {
+        const host = await sb.resolve(folder, { forCreate: true });
+        try {
+          await fs.lstat(host);
+          folder = joinAgent(parent, `${input.folderName} (${n})`);
+        } catch {
+          break;
+        }
+      }
+      const folderHost = await sb.resolve(folder, { forCreate: true });
+      await fs.mkdir(folderHost, { recursive: true });
+      const copied = await copyTree(src, path.join(folderHost, path.basename(src)));
+      await sleep(this.stepMs);
+      return { restoredTo: joinAgent(folder, base), bytes: copied.bytes, items: copied.items };
+    } catch (e) {
+      return this.sandboxErr(e);
+    }
+  }
+
+  async restoreVm(input: RestoreVmInput, onProgress: ProgressFn): Promise<RestoreVmResult> {
+    onProgress(RESTORE_STEPS.opening_backup, 10);
+    const { snap, meta } = await this.snapshot(input.location);
+    if (input.mode === 'in_place') {
+      const vm = await this.vm(input.sourceRef);
+      onProgress(RESTORE_STEPS.stopping, 20);
+      vm.status = 'stopped';
+      await this.save();
+      await sleep(this.stepMs);
+      onProgress(RESTORE_STEPS.replacing_disk, 45);
+      const sb = this.sandbox(vm.ref);
+      await fs.rm(sb.fsRoot, { recursive: true, force: true });
+      await copyTree(snap.fsRoot, sb.fsRoot);
+      await fs.mkdir(sb.trashRoot, { recursive: true });
+      await sleep(this.stepMs);
+      onProgress(RESTORE_STEPS.starting, 85);
+      vm.status = 'running';
+      vm.typed = '';
+      vm.browserUrl = null;
+      await this.save();
+      return { externalRef: vm.ref, ip: vm.ip };
+    }
+    // Copy: a new VM from the snapshot (capacity checked like createVm).
+    onProgress(RESTORE_STEPS.creating_copy, 30);
+    let ramUsed = 0;
+    for (const v of this.vms.values()) ramUsed += v.ramMb;
+    const cap = await this.capacity();
+    if (ramUsed + input.ramMb > this.cap.ramMb || cap.diskUsedGb + input.diskGb > this.cap.diskGb) {
+      throw new DriverError('CAPACITY', 'not enough RAM or disk on this server');
+    }
+    this.seq++;
+    const ref = `mock-${this.seq}-${randomBytes(3).toString('hex')}`;
+    const sb = this.sandbox(ref);
+    await copyTree(snap.fsRoot, sb.fsRoot);
+    await fs.mkdir(sb.trashRoot, { recursive: true });
+    const vm: MockVm = {
+      ref,
+      machineId: input.machineId,
+      name: input.name,
+      os: meta.os,
+      status: 'stopped',
+      vcpu: input.vcpu,
+      ramMb: input.ramMb,
+      diskGb: input.diskGb,
+      ip: `10.20.${Math.floor(this.seq / 250) % 250}.${(this.seq % 250) + 2}`,
+      users: [],
+      browserUrl: null,
+      lastClick: null,
+      typed: '',
+      createdAt: new Date().toISOString(),
+    };
+    this.vms.set(ref, vm);
+    await this.save();
+    await sleep(this.stepMs);
+    onProgress(RESTORE_STEPS.starting, 85);
+    vm.status = 'running';
+    await this.save();
+    return { externalRef: ref, ip: vm.ip };
   }
 
   async action(ref: string, tool: ToolName, args: Record<string, unknown>): Promise<unknown> {

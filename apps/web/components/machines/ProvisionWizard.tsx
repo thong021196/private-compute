@@ -4,6 +4,7 @@ import type { AgentDto, GroupDto, HostDto, JobDto, TemplateDto } from '@pc/core'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { get, post, qs } from '@/lib/client-api';
+import { jobErrorMessage } from '@/lib/job-errors';
 import { SIZES } from '@/lib/machine-ui';
 import { Icon } from '../Icon';
 import { useT } from '../i18n/I18nProvider';
@@ -72,7 +73,7 @@ export function ProvisionWizard({
   initialTemplate?: string | null;
   initialHost?: string | null;
 }) {
-  const { t, fmt } = useT();
+  const { t, td, fmt } = useT();
   const router = useRouter();
   const toast = useToast();
   const errMsg = useApiError();
@@ -614,12 +615,8 @@ export function ProvisionWizard({
               <span>
                 {t('provision.failed', {
                   count: failed.length,
-                  // Host errors are technical English: translate the common ones, show the rest as sent.
-                  error: /not enough RAM or disk|CAPACITY/i.test(failed[0]?.error ?? '')
-                    ? t('provision.errCapacity')
-                    : /offline|disconnected|timed? ?out/i.test(failed[0]?.error ?? '')
-                      ? t('provision.errOffline')
-                      : (failed[0]?.error ?? ''),
+                  // Never the host's English text: the stable error code is translated (errors.job.<CODE>).
+                  error: failed[0] ? jobErrorMessage(td, failed[0]) : '',
                 })}
               </span>
             </div>

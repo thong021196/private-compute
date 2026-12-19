@@ -1,4 +1,3 @@
-import { orgs } from '@pc/core';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Icon } from '@/components/Icon';
@@ -6,6 +5,7 @@ import { I18nProvider } from '@/components/i18n/I18nProvider';
 import { DeleteOrg, OrgFieldCard, RegionCard, TransferOwnership } from '@/components/settings/SettingsClient';
 import { SettingsNav } from '@/components/settings/SettingsNav';
 import { Header } from '@/components/shell/Header';
+import { loadAdminShell } from '@/lib/data';
 import { clientMessages, resolveLocale, serverT } from '@/lib/i18n';
 import { canManage, requireStaff } from '@/lib/server';
 
@@ -17,8 +17,8 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 export default async function SettingsGeneral({ params }: { params: Promise<{ locale: string }> }) {
   const locale = await resolveLocale(params);
   const { t } = serverT(locale);
-  const { ctx, role, userId } = await requireStaff(locale, `/${locale}/app/settings`);
-  const org = await orgs.getOrg(ctx);
+  const { role, userId } = await requireStaff(locale, `/${locale}/app/settings`);
+  const org = await loadAdminShell().then((s) => s.org);
   const base = `/${locale}/app`;
   const manage = canManage(role);
   const host = (process.env.APP_URL ?? 'http://localhost:3000').replace(/^https?:\/\//, '').replace(/\/$/, '');

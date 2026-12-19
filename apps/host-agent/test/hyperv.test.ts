@@ -325,3 +325,148 @@ describe('HyperVDriver', () => {
     await expect(new HyperVDriver({ executor: exec }).start('pc-x')).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
+
+describe('HyperVDriver restore (command builder + fixtures)', () => {
+  const loc = 'E:\\PC-Backups\\local\\pc-mch-7f3k92qd\\2026-12-19T09-00-00-000Z';
+
+  it('lists a backup by mounting the exported disk read-only and always dismounts it', async () => {
+    const { exec, scripts } = fakeExec([[/Mount-VHD/, fixture('list.json')]]);
+    const d = new HyperVDriver({ executor: exec });
+    const r = await d.listBackupFiles('pc-mch-7f3k92qd', { location: loc, path: 'C:\\Users\\lan\\Documents' });
+    expect(r.entries.map((e) => e.name)).toEqual(['Bao-cao-Q4.xlsx', 'Hop-dong']);
+    const s = scripts[0] ?? '';
+    expect(s).toContain('Mount-VHD -Path $vhd.FullName -ReadOnly -Passthru');
+    expect(s).toMatch(
+      /try \{[\s\S]*Get-ChildItem -LiteralPath \(HostPath 'C:\\Users\\lan\\Documents'\)[\s\S]*\} finally \{\n {2}Dismount-VHD/,
+    );
+    expect(tokenize(s).literals).toContain(loc);
+    // The drive list maps the volume holding \Windows to C:
+    await d.listBackupFiles('pc-mch-7f3k92qd', { location: loc, path: '/' });
+    expect(scripts[1]).toContain("$map['C'] = $root");
+    await expect(d.listBackupFiles('pc-mch-7f3k92qd', { location: loc, path: '../../Windows' })).rejects.toMatchObject({
+      code: 'INVALID',
+    });
+  });
+
+  it('keeps hostile paths and folder names inside single-quoted literals', async () => {
+    const { exec, scripts } = fakeExec([
+      [/Join-Path \$parent \$name/, 'C:\\Users\\lan\\Restored 2026-12-18 23-04\r\n'],
+      [
+        /Copy-VMFile/,
+        '{"restoredTo":"C:\\\\Users\\\\lan\\\\Restored 2026-12-18 23-04\\\\a\'b.txt","bytes":12,"items":1}',
+      ],
+    ]);
+    const d = new HyperVDriver({ executor: exec });
+    const evil = "C:\\Users\\lan\\a'b.txt";
+    const steps: string[] = [];
+    const r = await d.restoreFile(
+      'pc-mch-7f3k92qd',
+      { location: loc, path: evil, folderName: "Restored 2026-12-18 23-04'; Stop-Computer; '" },
+      (s) => steps.push(s),
+    );
+    expect(steps).toEqual(['opening_backup', 'copying_files']);
+    expect(r).toEqual({ restoredTo: "C:\\Users\\lan\\Restored 2026-12-18 23-04\\a'b.txt", bytes: 12, items: 1 });
+    // 1) PowerShell Direct picks a folder that does not exist yet (… (2), (3)), 2) Copy-VMFile copies from the mount.
+    const unique = tokenize(scripts[0] ?? '');
+    expect(unique.literals).toEqual(
+      expect.arrayContaining(['C:\\Users\\lan', "Restored 2026-12-18 23-04'; Stop-Computer; '"]),
+    );
+    expect(unique.code).not.toContain('Stop-Computer');
+    const copy = scripts[1] ?? '';
+    expect(copy).toContain('-CreateFullPath -FileSource Host');
+    expect(copy).toContain("Copy-VMFile -Name 'pc-mch-7f3k92qd'");
+    expect(tokenize(copy).literals).toContain(evil);
+    await expect(
+      d.restoreFile('pc-mch-7f3k92qd', { location: loc, path: 'C:\\', folderName: 'x' }, () => {}),
+    ).rejects.toMatchObject({ code: 'INVALID' });
+  });
+
+  it('restores in place: old VM renamed aside, import under the original name, rollback on failure', async () => {
+    const { exec, scripts } = fakeExec([[/Heartbeat/, fixture('boot-ok.json')]]);
+    const d = new HyperVDriver({ executor: exec, pollMs: 1 });
+    const steps: string[] = [];
+    const r = await d.restoreVm(
+      {
+        mode: 'in_place',
+        location: loc,
+        sourceRef: 'pc-mch-7f3k92qd',
+        machineId: 'mch_7f3k92qd',
+        name: 'x',
+        vcpu: 4,
+        ramMb: 8192,
+        diskGb: 120,
+      },
+      (s) => steps.push(s),
+    );
+    expect(r.externalRef).toBe('pc-mch-7f3k92qd');
+    expect(steps).toEqual(['opening_backup', 'stopping', 'replacing_disk', 'starting']);
+    const s = scripts.find((x) => x.includes('Import-VM')) ?? '';
+    const lines = s.split('\n').map((l) => l.trim());
+    const at = (re: RegExp) => lines.findIndex((l) => re.test(l));
+    expect(at(/^Rename-VM -VM \$old -NewName 'pc-mch-7f3k92qd-pre-restore'$/)).toBeGreaterThan(-1);
+    expect(at(/^\$vm = Import-VM -Path \$src\.FullName -Copy -GenerateNewId/)).toBeGreaterThan(at(/-pre-restore/));
+    expect(lines).toContain("Rename-VM -VM $old -NewName 'pc-mch-7f3k92qd'"); // rollback in catch
+    expect(at(/^Remove-VM -VM \$old -Force$/)).toBeGreaterThan(at(/^\} catch \{$/));
+    expect(scripts.some((x) => x === "Start-VM -Name 'pc-mch-7f3k92qd'")).toBe(true);
+  });
+
+  it('restores as a copy with Import-VM -Copy -GenerateNewId, tagged and connected like a new machine', async () => {
+    const { exec, scripts } = fakeExec([
+      [/FreePhysicalMemory/, fixture('reserve.json')],
+      [/Heartbeat/, fixture('boot-ok.json')],
+    ]);
+    const d = new HyperVDriver({
+      executor: exec,
+      pollMs: 1,
+      vmPath: 'D:\\PC\\VMs',
+      vhdPath: 'D:\\PC\\Disks',
+      switchName: 'LAN',
+    });
+    const r = await d.restoreVm(
+      {
+        mode: 'copy',
+        location: loc,
+        sourceRef: 'pc-mch-7f3k92qd',
+        machineId: 'mch_copy01',
+        name: 'Copy',
+        vcpu: 2,
+        ramMb: 4096,
+        diskGb: 80,
+      },
+      () => {},
+    );
+    expect(r.externalRef).toBe('pc-mch-copy01');
+    const s = scripts.find((x) => x.includes('Import-VM')) ?? '';
+    expect(s).toContain(
+      "$vm = Import-VM -Path $src.FullName -Copy -GenerateNewId -VirtualMachinePath 'D:\\PC\\VMs\\pc-mch-copy01' -VhdDestinationPath 'D:\\PC\\Disks\\pc-mch-copy01'",
+    );
+    expect(s).toContain("Set-VM -Name 'pc-mch-copy01' -Notes 'pc:mch_copy01'");
+    expect(s).toContain("Connect-VMNetworkAdapter -SwitchName 'LAN'");
+    const tooBig = new HyperVDriver({
+      executor: fakeExec([[/FreePhysicalMemory/, '{"freeRamMb":1024,"freeDiskGb":10}']]).exec,
+    });
+    await expect(
+      tooBig.restoreVm(
+        { mode: 'copy', location: loc, sourceRef: 'x', machineId: 'm', name: 'n', vcpu: 2, ramMb: 4096, diskGb: 80 },
+        () => {},
+      ),
+    ).rejects.toMatchObject({ code: 'CAPACITY' });
+  });
+
+  it('classifies PowerShell failures: missing backup, full disk, access denied', async () => {
+    const fail = (stderr: string) => new HyperVDriver({ executor: async () => ({ code: 1, stdout: '', stderr }) });
+    const { errorCodeOf } = await import('../src/drivers/types');
+    const e1 = await fail('backup not found\r\nAt line:2')
+      .listBackupFiles('x', { location: loc, path: '/' })
+      .catch((e: unknown) => e);
+    expect(errorCodeOf(e1)).toBe('NOT_FOUND');
+    const e2 = await fail('Export-VM : There is not enough space on the disk.')
+      .backup('pc-x', { offsite: false })
+      .catch((e: unknown) => e);
+    expect(errorCodeOf(e2)).toBe('DISK_FULL');
+    const e3 = await fail('Invoke-Command : Access is denied.')
+      .action('pc-x', 'list_files', { path: 'C:\\' })
+      .catch((e: unknown) => e);
+    expect(errorCodeOf(e3)).toBe('AUTH_FAILED');
+  });
+});

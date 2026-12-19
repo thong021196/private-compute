@@ -1,4 +1,4 @@
-import { audit, orgs } from '@pc/core';
+import { audit } from '@pc/core';
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { AuditView } from '@/components/audit/AuditView';
@@ -6,6 +6,7 @@ import { Icon } from '@/components/Icon';
 import { I18nProvider } from '@/components/i18n/I18nProvider';
 import { Header } from '@/components/shell/Header';
 import { Chips, Pager, QuerySelect, SearchBox } from '@/components/ui/ListControls';
+import { loadAdminShell } from '@/lib/data';
 import { clientMessages, resolveLocale, serverT } from '@/lib/i18n';
 import { listParams, requireStaff, type SearchParams } from '@/lib/server';
 
@@ -37,7 +38,7 @@ export default async function AuditPage({
   const since = RANGES[range] ? new Date(Date.now() - RANGES[range] * 3600_000).toISOString() : undefined;
   const targetId = one('target') || undefined;
   const [org, page] = await Promise.all([
-    orgs.getOrg(ctx),
+    loadAdminShell().then((s) => s.org),
     audit.list(ctx, { q, cursor, limit, actorType, since, targetId }),
   ]);
   const base = `/${locale}/app`;

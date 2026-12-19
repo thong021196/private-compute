@@ -3,7 +3,7 @@
  * (one query for all connected hosts), queued jobs are claimed with claimJobsForHost
  * (FOR UPDATE SKIP LOCKED in core) and sent as `run_job`. Dispatch is serialised per host.
  */
-import { jobTypeSchema } from '@pc/protocol';
+import { AGENT_FEATURES, jobTypeSchema, RESTORE_JOB_TYPES } from '@pc/protocol';
 import type { CoreAdapter, JobListener } from './core-adapter';
 import type { Hub } from './hub';
 import { errInfo, type Log } from './log';
@@ -100,6 +100,22 @@ export class JobDispatcher {
           if (loc?.externalRef) payload.externalRef = loc.externalRef;
         }
         const live = this.hub.get(hostId);
+        // Restore jobs go only to agents that announced the capability; older agents would drop the frame.
+        const needsRestore = (RESTORE_JOB_TYPES as readonly string[]).includes(job.type);
+        if (type.success && needsRestore && !conn.features.has(AGENT_FEATURES.restore)) {
+          this.opts.log.warn({ hostId, jobId: job.id, type: job.type }, 'host agent too old for restore jobs');
+          await this.core
+            .updateJobFromHost(hostId, {
+              jobId: job.id,
+              status: 'failed',
+              progress: 0,
+              step: 'queued',
+              error: 'The server agent is too old for restores; update pc-host on this server.',
+              errorCode: 'UNSUPPORTED',
+            })
+            .catch((e) => this.opts.log.error({ ...errInfo(e), jobId: job.id }, 'could not fail unsupported job'));
+          continue;
+        }
         const sent =
           type.success &&
           live === conn &&
@@ -116,7 +132,14 @@ export class JobDispatcher {
             : `Unsupported job type ${job.type}`;
           this.opts.log.warn({ hostId, jobId: job.id }, 'job could not be sent');
           await this.core
-            .updateJobFromHost(hostId, { jobId: job.id, status: 'failed', progress: 0, step: 'queued', error })
+            .updateJobFromHost(hostId, {
+              jobId: job.id,
+              status: 'failed',
+              progress: 0,
+              step: 'queued',
+              error,
+              errorCode: type.success ? 'HOST_OFFLINE' : 'UNSUPPORTED',
+            })
             .catch((e) => this.opts.log.error({ ...errInfo(e), jobId: job.id }, 'could not fail undeliverable job'));
         }
       }

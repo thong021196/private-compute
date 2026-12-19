@@ -54,6 +54,8 @@ export interface JobUpdateInput {
   progress: number;
   step: string;
   error?: string;
+  /** Stable failure reason (JOB_ERROR_CODES) reported by the host agent or set by the gateway. */
+  errorCode?: string;
   result?: Record<string, unknown>;
 }
 
@@ -132,6 +134,10 @@ export interface CoreAdapter {
     ip: string | null,
   ): Promise<{ allowed: boolean; reason?: string }>;
   locateMachine(orgId: string, machineId: string): Promise<MachineLocation | null>;
+  /** Starts due nightly backups (policy backup.schedule, org timezone; respects the spend cap). Optional. */
+  runBackupSchedule?(): Promise<{ started: number; jobs: number; skippedForCap: number }>;
+  /** Sends spend-cap alerts (50/80/100 %, once per month each) for orgs with a cap. Optional. */
+  checkSpendCaps?(): Promise<{ orgs: number; alerts: number }>;
   /** LISTEN pc_jobs; `onNotify` receives the payload (host id) or null. `onError` fires when the listener dies. */
   listenJobs(onNotify: (hostId: string | null) => void, onError: (err: Error) => void): Promise<JobListener>;
   close(): Promise<void>;
@@ -145,6 +151,10 @@ export interface CoreServices {
   audit: AuditService;
   /** core's deliverOutbox(db, transport). */
   deliverOutbox: (db: Db, transport: MailTransport) => Promise<MailReport>;
+  /** core's runScheduledBackups(db) (optional: older cores have no schedule). */
+  runScheduledBackups?: (db: Db) => Promise<{ started: number; jobs: number; skippedForCap: number }>;
+  /** core's checkAllCloudCaps(db) (optional). */
+  checkAllCloudCaps?: (db: Db) => Promise<{ orgs: number; alerts: number }>;
 }
 
 export interface CoreAdapterOptions {
@@ -194,6 +204,12 @@ export function createCoreAdapter(db: Db, svc: CoreServices, opts: CoreAdapterOp
     purgeScheduledDeletions: () => svc.machines.purgeScheduledDeletions(db),
     purgeExpired: () => svc.auth.purgeExpired(db),
     deliverOutbox: (transport) => svc.deliverOutbox(db, transport),
+    ...(svc.runScheduledBackups
+      ? { runBackupSchedule: () => (svc.runScheduledBackups as NonNullable<CoreServices['runScheduledBackups']>)(db) }
+      : {}),
+    ...(svc.checkAllCloudCaps
+      ? { checkSpendCaps: () => (svc.checkAllCloudCaps as NonNullable<CoreServices['checkAllCloudCaps']>)(db) }
+      : {}),
     async withAdvisoryLock(key, fn) {
       // Session-level advisory lock on a dedicated connection: one pass across all replicas.
       const client = await db.$client.connect();

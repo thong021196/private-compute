@@ -3,12 +3,14 @@
  * Interactive UI flows against a running stack (web + gateway + mock host agent), seeded demo data.
  * Exercises: ⌘K, connect-server wizard with a real registration code, provision wizard until the job
  * finishes, bulk power + Undo, consent request → accept → live, invite modal, stop-all/resume-all,
- * full signup with TOTP. Screenshots go to --shots.
+ * full signup with TOTP; restore a file and a whole machine (as a copy) from a real mock backup, spending cap,
+ * AI live view (embedded viewer; error state without guacd), installable app (manifest + install steps).
+ * Screenshots go to --shots.
  *
  *   BASE=http://localhost:3100 GATEWAY=http://localhost:4100 DATABASE_URL=... node apps/web/scripts/flows.mjs --shots docs/screenshots
  */
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,6 +20,8 @@ const { chromium } = require('playwright');
 const { generate } = require('otplib');
 
 const BASE = process.env.BASE ?? 'http://localhost:3100';
+/** Where signed-in browser states are kept (separate dirs keep parallel runs against other servers apart). */
+const SESSION_DIR = process.env.SESSION_DIR ?? '/tmp';
 const GATEWAY = process.env.GATEWAY ?? 'http://localhost:4100';
 const DB = process.env.DATABASE_URL ?? 'postgres://pc@127.0.0.1:54329/pc_webdev';
 const SECRET = 'PCDEMOMINHANTOTPSECRETKEYABCDEFG';
@@ -54,7 +58,7 @@ async function codeFor(email, since) {
 }
 
 async function signedIn(browser, email) {
-  const file = `/tmp/pc-smoke-${email.replace(/[^a-z0-9]/gi, '_')}.json`;
+  const file = `${SESSION_DIR}/pc-smoke-${email.replace(/[^a-z0-9]/gi, '_')}.json`;
   const opts = { viewport: { width: 1440, height: 900 } };
   if (existsSync(file)) {
     const ctx = await browser.newContext({ ...opts, storageState: file });
@@ -91,6 +95,8 @@ const main = async () => {
   const { page, ctx: ownerCtx } = await signedIn(browser, 'minh@minhan.vn');
   page.on('pageerror', (e) => console.log('pageerror', String(e).slice(0, 200)));
   let newHostId = null;
+  /** Data dir of the mock hypervisor started by the connect-server flow (VM sandboxes + backup snapshots). */
+  let mockDir = null;
 
   await step('command palette (Ctrl+K) finds a machine by unaccented name', async () => {
     await page.goto(`${BASE}/${L}/app`);
@@ -124,6 +130,7 @@ const main = async () => {
     if (!code) throw new Error(`no code in: ${cmd}`);
     await shot(page, `flow-connect-code-${L}`);
     const dir = mkdtempSync(path.join(os.tmpdir(), 'pc-host-'));
+    mockDir = path.join(dir, 'mock');
     const env = { ...process.env, PC_HOST_CONFIG: path.join(dir, 'host.json') };
     const cli = path.join(repo, 'apps/host-agent/dist/cli.js');
     execFileSync(
@@ -461,7 +468,7 @@ const main = async () => {
     const r = await lan.page.request.get(`${BASE}/api/v1/me`);
     if (r.status() !== 401) throw new Error(`employee still signed in (${r.status()})`);
     await lan.ctx.close();
-    execFileSync('rm', ['-f', '/tmp/pc-smoke-lan_minhan_vn.json']);
+    execFileSync('rm', ['-f', `${SESSION_DIR}/pc-smoke-lan_minhan_vn.json`]);
   });
 
   await step('reset sign-in (lost phone) removes the member’s factors', async () => {
@@ -658,8 +665,214 @@ const main = async () => {
     if (fromNow() !== before) throw new Error('policy not restored');
   });
 
+  // ---------- Feature completion flows ----------
+  /** The machine the provision flow created on the new mock host (running, Windows template). */
+  const restoreMachine = () => {
+    const row = psql(
+      `select id || '|' || external_ref || '|' || name from machines where host_id='${newHostId}' and external_ref is not null and kind = 'employee' order by created_at limit 1`,
+    );
+    const [id, ref, name] = row.split('|');
+    if (!id || !ref) throw new Error('no machine on the new host');
+    return { id, ref, name };
+  };
+  const waitFor = async (what, fn, ms = 30000) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      const v = fn();
+      if (v) return v;
+      if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+      await sleep(300);
+    }
+  };
+
+  await step(
+    'restore a file: back up → browse the backup → restore into a dated folder (never overwrites)',
+    async () => {
+      if (!newHostId || !mockDir) throw new Error('no mock host');
+      const m = restoreMachine();
+      // Earlier flows (bulk power, offboarding) may have left it off: start it from its page.
+      if (psql(`select status from machines where id='${m.id}'`) === 'stopped') {
+        await page.goto(`${BASE}/${L}/app/machines/${m.id}`);
+        await page.locator('.oh button', { hasText: /^(Bật|Start)$/ }).click();
+      }
+      await waitFor('machine running', () => psql(`select status from machines where id='${m.id}'`) === 'running');
+      const docs = path.join(
+        mockDir,
+        'vms',
+        m.ref.replace(/[^a-zA-Z0-9_-]/g, '_'),
+        'fs',
+        'C',
+        'Users',
+        'agent',
+        'Documents',
+      );
+      mkdirSync(docs, { recursive: true });
+      writeFileSync(path.join(docs, 'Bao-cao-Q4.txt'), 'số liệu gốc');
+      await page.goto(`${BASE}/${L}/app/machines/${m.id}?tab=backups`);
+      const before = psql(`select count(*) from backups where machine_id='${m.id}'`);
+      await page
+        .locator('button', { hasText: /Sao lưu ngay|Back up now/ })
+        .first()
+        .click();
+      await page.waitForSelector('.toast');
+      await waitFor(
+        'backup ok',
+        () =>
+          psql(`select count(*) from backups where machine_id='${m.id}' and status='ok' and location is not null`) !==
+            '0' && psql(`select count(*) from backups where machine_id='${m.id}'`) !== before,
+      );
+      // The file now differs from the backup; restoring must not overwrite it.
+      writeFileSync(path.join(docs, 'Bao-cao-Q4.txt'), 'bị sửa nhầm');
+      await page.reload();
+      await page.locator('button', { hasText: /Lấy lại một file|Restore a file/ }).click();
+      await page.waitForSelector('[role="dialog"] [role="radio"]');
+      await shot(page, `flow-restore-file-pick-${L}`);
+      await page.click('[role="dialog"] .m-f .btn-primary'); // continue
+      for (const folder of ['C:', 'Users', 'agent', 'Documents']) {
+        await page.locator(`[role="dialog"] button[aria-label="${L === 'en' ? 'Open' : 'Mở'} ${folder}"]`).click();
+        await page.waitForSelector('[role="dialog"] [role="listbox"]');
+      }
+      await page.locator('[role="dialog"] [role="option"]', { hasText: 'Bao-cao-Q4.txt' }).click();
+      await shot(page, `flow-restore-file-browse-${L}`);
+      await page.locator('[role="dialog"] .m-f .btn-primary').click(); // restore
+      await page.waitForSelector('[role="dialog"] .note[role="status"] >> text=/Đã lấy lại vào|Restored to/', {
+        timeout: 30000,
+      });
+      await shot(page, `flow-restore-file-done-${L}`);
+      const folders = readdirSync(docs).filter((f) => /^(Đã khôi phục|Restored) /.test(f));
+      if (folders.length === 0) throw new Error(`no restore folder in ${readdirSync(docs).join(', ')}`);
+      const restored = readFileSync(path.join(docs, folders.at(-1), 'Bao-cao-Q4.txt'), 'utf8');
+      if (restored !== 'số liệu gốc') throw new Error(`restored content: ${restored}`);
+      if (readFileSync(path.join(docs, 'Bao-cao-Q4.txt'), 'utf8') !== 'bị sửa nhầm')
+        throw new Error('original overwritten');
+      const audit = psql(
+        `select count(*) from audit_events where action='backup.restore_file' and target_id='${m.id}' and at > now() - interval '5 minutes'`,
+      );
+      if (audit === '0') throw new Error('no backup.restore_file audit event');
+      await page.locator('[role="dialog"] .m-f .btn-primary').click(); // close
+    },
+  );
+
+  await step('restore the whole machine as a new copy on a server with room', async () => {
+    const m = restoreMachine();
+    const beforeCount = Number(psql(`select count(*) from machines where host_id='${newHostId}'`));
+    await page.goto(`${BASE}/${L}/app/machines/${m.id}?tab=backups&restore=machine`);
+    await page.waitForSelector('[role="dialog"] [role="radio"]');
+    const next = page.locator('[role="dialog"] .m-f .btn-primary');
+    await next.click(); // backup chosen
+    await page.waitForSelector('[role="dialog"] .badge.b-green'); // a server with room
+    await page
+      .locator('[role="dialog"] [role="radio"]', { hasText: /Khôi phục thành máy mới|Restore as a new computer/ })
+      .click();
+    await shot(page, `flow-restore-vm-mode-${L}`);
+    await next.click(); // how
+    await shot(page, `flow-restore-vm-confirm-${L}`);
+    await next.click(); // create the copy
+    await page.waitForSelector('[role="dialog"] .note[role="status"] >> text=/sẵn sàng|is ready/', { timeout: 60000 });
+    await shot(page, `flow-restore-vm-done-${L}`);
+    const copy = psql(
+      `select id || '|' || status from machines where host_id='${newHostId}' and meta->'restoredFrom'->>'machineId'='${m.id}' order by created_at desc limit 1`,
+    );
+    const [copyId, status] = copy.split('|');
+    if (!copyId || status !== 'running') throw new Error(`copy: ${copy}`);
+    if (Number(psql(`select count(*) from machines where host_id='${newHostId}'`)) !== beforeCount + 1)
+      throw new Error('expected exactly one new machine');
+    await page.locator('[role="dialog"] a', { hasText: /Mở máy mới|Open the new computer/ }).click();
+    await page.waitForURL(new RegExp(`/app/machines/${copyId}`));
+  });
+
+  await step('spending cap: owner saves a monthly cap and the action, usage bar shown, then clears it', async () => {
+    await page.goto(`${BASE}/${L}/app/settings/billing`);
+    const card = page.locator('[data-testid="spend-cap"]');
+    await card.waitFor();
+    await card.locator('input').fill('5000000');
+    await card.locator('select').selectOption('stop_new_backups');
+    await card.locator('.card-f .btn-primary').click();
+    await page.waitForSelector('.toast >> text=/Đã lưu hạn mức|Spending cap saved/');
+    const saved = psql(`select settings->'billing' from orgs where slug='minh-an'`);
+    if (!saved.includes('5000000') || !saved.includes('stop_new_backups')) throw new Error(`saved ${saved}`);
+    await card.locator('[role="meter"]').waitFor();
+    await shot(page, `flow-spend-cap-${L}`);
+    const audit = psql(
+      `select count(*) from audit_events where action='billing.cap_update' and at > now() - interval '5 minutes'`,
+    );
+    if (audit === '0') throw new Error('no billing.cap_update audit');
+    await card.locator('input').fill('');
+    await card.locator('select').selectOption('notify');
+    await card.locator('.card-f .btn-primary').click();
+    await page.waitForSelector('.toast >> text=/Đã bỏ hạn mức|Spending cap removed/');
+    const cleared = psql(`select settings->'billing'->>'cloudCapVnd' from orgs where slug='minh-an'`);
+    if (cleared !== '') throw new Error(`cap not cleared: ${cleared}`);
+  });
+
+  await step('AI live view: embedded view-only viewer (grant mode view), graceful error without guacd', async () => {
+    const agentId = psql(
+      `select a.id from ai_agents a join machines m on m.id = a.machine_id join orgs o on o.id = a.org_id
+       where o.slug='minh-an' and m.status='running' and a.status <> 'stopped' order by a.created_at limit 1`,
+    );
+    if (!agentId) throw new Error('no agent with a running machine');
+    const grants = [];
+    page.on('request', (r) => {
+      if (/\/api\/v1\/machines\/[^/]+\/desktop$/.test(r.url()) && r.method() === 'POST') grants.push(r.postDataJSON());
+    });
+    const grantRes = page.waitForResponse((r) => /\/desktop$/.test(r.url()) && r.request().method() === 'POST');
+    await page.goto(`${BASE}/${L}/app/agents/${agentId}`);
+    await page.locator('[data-testid="agent-live"] .desk-embedded').waitFor();
+    const res = await grantRes;
+    const body = await res.json();
+    if (res.status() !== 200 || body.mode !== 'view') throw new Error(`grant ${res.status()} ${JSON.stringify(body)}`);
+    if (!grants.some((g) => g?.mode === 'view')) throw new Error('viewer did not ask for a view-only grant');
+    // No guacd in this sandbox: the tunnel fails and the viewer shows its error state with a retry.
+    await page.waitForSelector('[data-testid="agent-live"] .desk-embedded[data-conn="error"]', { timeout: 30000 });
+    await page.locator('[data-testid="agent-live"] .dark-ovl button', { hasText: /Kết nối lại|Reconnect/ }).waitFor();
+    await shot(page, `flow-live-view-${L}`);
+    // The owner of the org is not the agent's person in charge: control is explained, not offered.
+    await page
+      .locator('[data-testid="agent-live"] .live-note', { hasText: /Chỉ .* mới giành|Only .* can take control/ })
+      .waitFor();
+  });
+
+  await step('installable app: manifest + service worker served, install steps on /me, no "Coming soon"', async () => {
+    for (const loc of ['vi', 'en']) {
+      const r = await page.request.get(`${BASE}/${loc}/manifest.webmanifest`);
+      const m = await r.json();
+      if (!r.ok() || m.display !== 'standalone' || m.start_url !== `/${loc}/me?source=pwa` || m.icons.length < 3)
+        throw new Error(`manifest ${loc}: ${r.status()} ${JSON.stringify(m).slice(0, 120)}`);
+      const icon = await page.request.get(`${BASE}${m.icons[1].src}`);
+      if (!icon.ok() || !(icon.headers()['content-type'] ?? '').includes('image/png'))
+        throw new Error('icon not served');
+    }
+    const sw = await page.request.get(`${BASE}/sw.js`);
+    if (!sw.ok() || !(await sw.text()).includes('pc-shell')) throw new Error('service worker not served');
+    const off = await page.request.get(`${BASE}/${L}/offline`);
+    if (!off.ok()) throw new Error('offline page');
+    // An employee no other flow signs out (email codes are rate limited per address).
+    const lan = await signedIn(browser, 'ha@minhan.vn');
+    await lan.page.goto(`${BASE}/${L}/me#apps`);
+    const href = await lan.page.locator('link[rel="manifest"]').getAttribute('href');
+    if (href !== `/${L}/manifest.webmanifest`) throw new Error(`manifest link ${href}`);
+    const steps = lan.page.locator('[data-testid="install-steps"] li');
+    await steps.first().waitFor();
+    if ((await steps.count()) !== 4) throw new Error('expected 4 platform instructions');
+    await lan.page.locator('#apps').scrollIntoViewIfNeeded();
+    await shot(lan.page, `flow-install-app-${L}`);
+    const meText = await lan.page.locator('main').innerText();
+    if (/Coming soon|Sắp có/.test(meText)) throw new Error('"Coming soon" still shown on /me');
+    // The service worker registers in production builds.
+    await lan.page.waitForFunction(() => navigator.serviceWorker?.getRegistration().then((r) => !!r), null, {
+      timeout: 10000,
+    });
+    await lan.ctx.close();
+    const pub = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const lp = await pub.newPage();
+    await lp.goto(`${BASE}/${L}`);
+    await lp.locator('#install [data-testid="install-steps"]').waitFor();
+    if (/Coming soon|Sắp có/.test(await lp.locator('main').innerText())) throw new Error('"Coming soon" on landing');
+    await pub.close();
+  });
+
   // Role changes rotate the session id: keep the owner's current cookie for the next run.
-  await ownerCtx.storageState({ path: '/tmp/pc-smoke-minh_minhan_vn.json' });
+  await ownerCtx.storageState({ path: `${SESSION_DIR}/pc-smoke-minh_minhan_vn.json` });
   await browser.close();
 };
 

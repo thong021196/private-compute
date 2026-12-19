@@ -17,18 +17,24 @@ export const GET = handler({ auth: 'session' }, async ({ db, session, ip }) => {
     network: null as { from: string; allowed: boolean } | null,
   };
   if (!session.mfaPassed) return base;
-  const mine = await orgs.listMyOrgs(db, session.userId);
-  base.orgs = who.session.pinnedOrgId ? mine.filter((o) => o.id === who.session.pinnedOrgId) : mine;
-  if (!session.orgId) return base;
-  try {
-    const ctx = await auth.ctxFromSession(db, session.token, ip);
-    const [org, pending] = await Promise.all([orgs.getOrg(ctx), machines.listPendingViewRequestsForMe(ctx)]);
-    base.org = org;
-    base.role = ctx.actor.type === 'user' ? ctx.actor.role : null;
-    base.pendingViewRequests = pending;
-    base.network = ctx.network ?? null;
-  } catch {
-    // Membership gone / org deleted: the client routes to the org picker.
+  const pinned = who.session.pinnedOrgId;
+  const onlyPinned = (list: Awaited<ReturnType<typeof orgs.listMyOrgs>>) =>
+    pinned ? list.filter((o) => o.id === pinned) : list;
+  if (session.orgId) {
+    try {
+      const ctx = await auth.ctxFromSession(db, session.token, ip);
+      // One query for org + my orgs (orgs.shell) next to the pending view requests.
+      const [shell, pending] = await Promise.all([orgs.shell(ctx), machines.listPendingViewRequestsForMe(ctx)]);
+      base.orgs = onlyPinned(shell.orgs);
+      base.org = shell.org;
+      base.role = ctx.actor.type === 'user' ? ctx.actor.role : null;
+      base.pendingViewRequests = pending;
+      base.network = ctx.network ?? null;
+      return base;
+    } catch {
+      // Membership gone / org deleted: the client routes to the org picker.
+    }
   }
+  base.orgs = onlyPinned(await orgs.listMyOrgs(db, session.userId));
   return base;
 });

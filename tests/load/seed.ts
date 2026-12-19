@@ -486,7 +486,8 @@ async function main() {
     sessRows,
   );
   await client.query('SET session_replication_role = origin');
-  await client.query('ANALYZE');
+  // VACUUM sets the visibility map so count(*) / keyset scans can be index-only from the first request.
+  await client.query('VACUUM (ANALYZE)');
 
   const counts =
     await client.query(`SELECT (SELECT count(*) FROM orgs) orgs, (SELECT count(*) FROM users) users, (SELECT count(*) FROM hosts) hosts,

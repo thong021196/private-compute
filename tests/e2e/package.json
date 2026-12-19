@@ -3,6 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "scripts": { "e2e": "playwright test", "typecheck": "tsc --noEmit -p ." },
-  "dependencies": { "@playwright/test": "1.66.1", "pg": "8.23.1" }
+  "scripts": {
+    "e2e": "bash run.sh"
+  },
+  "dependencies": {
+    "@playwright/test": "1.66.1",
+    "pg": "8.23.1"
+  }
 }

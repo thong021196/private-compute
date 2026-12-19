@@ -3,9 +3,9 @@ import { z } from 'zod';
 import type { AuditDto, AuditService, Ctx, Page } from '../contracts';
 import type { Db } from '../db';
 import { parse } from '../lib/errors';
-import { clampLimit, decodeCursor, keysetBefore, toPage } from '../lib/pagination';
+import { clampLimit, decodeCursor, keysetBefore, pageWithTotal, toPage } from '../lib/pagination';
 import { isStaff, orgOf, userOf } from '../lib/rbac';
-import { one, rows, searchWhere, where } from '../lib/sql';
+import { rows, searchWhere, where } from '../lib/sql';
 import { csvCell } from '../lib/text';
 
 export interface AuditEntry {
@@ -150,19 +150,20 @@ export const audit: AuditService = {
       p.result ? sql`a.result = ${p.result}::audit_result` : undefined,
       searchWhere(sql`a.search`, p.q),
     );
-    const [fetched, total] = await Promise.all([
-      rows<AuditRow>(
-        ctx.db,
+    const { rows: fetched, total } = await pageWithTotal<AuditRow>(
+      ctx.db,
+      (totalColumn) =>
         sql`select a.id::text as id, a.at, a.actor_type as "actorType", a.actor_label as "actorLabel", a.action,
-                   a.target_type as "targetType", a.target_label as "targetLabel", a.result, a.ip, a.meta, a.at::text as _ck
+                   a.target_type as "targetType", a.target_label as "targetLabel", a.result, a.ip, a.meta, a.at::text as _ck,
+                   ${totalColumn}
             from audit_events a
             where ${filters} and ${keysetBefore(sql`a.at`, sql`a.id`, cursor, 'bigint') ?? sql`true`}
             order by a.at desc, a.id desc
             limit ${limit + 1}`,
-      ),
-      one<{ n: number }>(ctx.db, sql`select count(*)::int as n from audit_events a where ${filters}`),
-    ]);
-    return toPage(fetched, limit, (r) => r.id, toDto, total?.n ?? 0);
+      sql`select count(*)::int as n from audit_events a where ${filters}`,
+      !!cursor,
+    );
+    return toPage(fetched, limit, (r) => r.id, toDto, total);
   },
 
   async exportCsv(ctx, q) {

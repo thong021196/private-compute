@@ -16,6 +16,8 @@ const { chromium } = require('playwright');
 const { generate } = require('otplib');
 
 const BASE = process.env.BASE ?? 'http://localhost:3100';
+/** Where signed-in browser states are kept (separate dirs keep parallel runs against other servers apart). */
+const SESSION_DIR = process.env.SESSION_DIR ?? '/tmp';
 const DB = process.env.DATABASE_URL ?? 'postgres://pc@127.0.0.1:54329/pc_webdev';
 const SECRET = process.env.TOTP_SECRET ?? 'PCDEMOMINHANTOTPSECRETKEYABCDEFG';
 const args = process.argv.slice(2);
@@ -28,7 +30,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** New context signed in as `email`, reusing a saved session when still valid (email codes are rate limited). */
 async function signedInContext(browser, email, opts) {
-  const file = `/tmp/pc-smoke-${email.replace(/[^a-z0-9]/gi, '_')}.json`;
+  const file = `${SESSION_DIR}/pc-smoke-${email.replace(/[^a-z0-9]/gi, '_')}.json`;
   if (existsSync(file)) {
     const ctx = await browser.newContext({ ...opts, storageState: file });
     const page = await ctx.newPage();

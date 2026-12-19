@@ -23,6 +23,8 @@ export class HostConnection {
   ready = false;
   alive = true;
   agentVersion: string | null = null;
+  /** Capability flags from hello.features (AGENT_FEATURES); empty for older agents. */
+  features = new Set<string>();
   lastMessageAt = Date.now();
   /** Serialises job_update processing so updates for a job reach core in order. */
   chain: Promise<void> = Promise.resolve();

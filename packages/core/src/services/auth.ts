@@ -9,12 +9,13 @@ import {
 import { sql } from 'drizzle-orm';
 import { generateSecret, generateURI, verify as verifyOtp } from 'otplib';
 import { z } from 'zod';
-import type { AuthService, OrgPolicies, Role } from '../contracts';
+import type { AuthService, Ctx, OrgPolicies, Role } from '../contracts';
 import type { Db } from '../db';
 import { AppError } from '../errors';
 import { newId } from '../ids';
 import { ipInCidrs } from '../lib/cidr';
 import { CODE_ALPHABET, randomDigits, randomFrom, randomToken, safeEqual, sha256 } from '../lib/crypto';
+import { type CachedCtx, ctxCacheGeneration, getCachedCtx, invalidateCtx, putCachedCtx } from '../lib/ctx-cache';
 import { env } from '../lib/env';
 import { parse } from '../lib/errors';
 import { MAIL, queueEmail } from '../lib/mail';
@@ -129,6 +130,7 @@ async function rotateSessionId(db: Db, sessionId: string): Promise<string> {
     sql`update sessions set id = ${sha256(token)}, rotate_required = false where id = ${sessionId} returning id`,
   );
   if (!r) throw new AppError('UNAUTHENTICATED', 'Session missing or expired');
+  invalidateCtx({ sid: sessionId });
   return token;
 }
 
@@ -160,6 +162,17 @@ function networkStatus(
   if (f === 'anywhere') return { from: f, allowed: true };
   const list = Array.isArray(cidrs) ? cidrs.filter((c): c is string => typeof c === 'string') : [];
   return { from: f, allowed: ipInCidrs(ip, list) };
+}
+
+/** Request context from a (possibly cached) session row; the network check uses this request's IP. */
+function ctxFromCached(db: Db, c: CachedCtx, ip: string | null | undefined): Ctx {
+  return {
+    db,
+    actor: { type: 'user', userId: c.userId, orgId: c.orgId, role: c.role, label: c.label },
+    ip: ip ?? null,
+    network: networkStatus(c.netFrom, c.netCidrs, ip),
+    ...(c.rotate ? { sessionRotationDue: true } : {}),
+  };
 }
 
 /** Marks the session MFA-complete and extends it to the org's session length. */
@@ -623,6 +636,16 @@ export const auth: AuthService = {
   },
 
   async getSession(db, sessionToken) {
+    // A context cached for this session (MFA passed, live, ≤ 5 s old, invalidated like ctxFromSession) answers too.
+    const cached = validToken(sessionToken) ? getCachedCtx(db, sha256(sessionToken)) : null;
+    if (cached) {
+      return {
+        userId: cached.userId,
+        orgId: cached.orgId,
+        mfaPassed: true,
+        expiresAt: new Date(cached.sessionExpiresAt),
+      };
+    }
     const s = await sessionRow(db, sessionToken);
     return s ? { userId: s.userId, orgId: s.orgId, mfaPassed: s.mfaPassed, expiresAt: s.expiresAt } : null;
   },
@@ -643,6 +666,7 @@ export const auth: AuthService = {
     if (!m) throw new AppError('NOT_FOUND', 'Organisation not found');
     return dbTx(db, async (tx) => {
       await tx.execute(sql`update sessions set org_id = ${orgId} where id = ${s.id}`);
+      invalidateCtx({ sid: s.id });
       await tx.execute(
         sql`update memberships set last_seen_at = now() where org_id = ${orgId} and user_id = ${s.userId}`,
       );
@@ -666,6 +690,7 @@ export const auth: AuthService = {
 
   async logout(db, sessionToken) {
     if (!validToken(sessionToken)) return;
+    invalidateCtx({ sid: sha256(sessionToken) });
     await dbTx(db, async (tx) => {
       const gone = await one<{ userId: string; orgId: string | null; name: string }>(
         tx,
@@ -687,12 +712,18 @@ export const auth: AuthService = {
         ]);
       }
     });
+    invalidateCtx({ sid: sha256(sessionToken) });
   },
 
   async ctxFromSession(db, sessionToken, ip) {
     if (!validToken(sessionToken)) {
       throw new AppError('UNAUTHENTICATED', 'Sign in required');
     }
+    const sid = sha256(sessionToken);
+    // Web servers cache the resolved session for ≤ 5 s (lib/ctx-cache.ts: explicit + LISTEN-based invalidation).
+    const cached = getCachedCtx(db, sid);
+    if (cached) return ctxFromCached(db, cached, ip);
+    const generation = ctxCacheGeneration();
     const r = await one<{
       userId: string;
       orgId: string | null;
@@ -705,17 +736,19 @@ export const auth: AuthService = {
       rotate: boolean;
       netFrom: string | null;
       netCidrs: unknown;
+      expiresAt: Date;
     }>(
       db,
       sql`select s.user_id as "userId", s.org_id as "orgId", s.mfa_passed as "mfaPassed", u.name,
                  m.role, m.status, o.deleted_at as "deletedAt", s.rotate_required as rotate,
                  o.settings->'session'->>'from' as "netFrom", o.settings->'session'->'officeCidrs' as "netCidrs",
-                 (m.last_seen_at is null or m.last_seen_at < now() - make_interval(secs => ${LAST_SEEN_THROTTLE_SEC})) as stale
+                 (m.last_seen_at is null or m.last_seen_at < now() - make_interval(secs => ${LAST_SEEN_THROTTLE_SEC})) as stale,
+                 s.expires_at as "expiresAt"
           from sessions s
           join users u on u.id = s.user_id
           left join memberships m on m.org_id = s.org_id and m.user_id = s.user_id
           left join orgs o on o.id = s.org_id
-          where s.id = ${sha256(sessionToken)} and s.expires_at > now()`,
+          where s.id = ${sid} and s.expires_at > now()`,
     );
     if (!r) throw new AppError('UNAUTHENTICATED', 'Sign in required');
     if (!r.mfaPassed) throw new AppError('MFA_REQUIRED', 'Complete two-step sign-in first');
@@ -727,13 +760,19 @@ export const auth: AuthService = {
         sql`update memberships set last_seen_at = now() where org_id = ${r.orgId} and user_id = ${r.userId}`,
       );
     }
-    return {
-      db,
-      actor: { type: 'user', userId: r.userId, orgId: r.orgId, role: r.role, label: r.name },
-      ip: ip ?? null,
-      network: networkStatus(r.netFrom, r.netCidrs, ip),
-      ...(r.rotate ? { sessionRotationDue: true } : {}),
+    const entry: CachedCtx = {
+      sid,
+      userId: r.userId,
+      orgId: r.orgId,
+      role: r.role,
+      label: r.name,
+      netFrom: r.netFrom,
+      netCidrs: r.netCidrs,
+      rotate: r.rotate,
+      sessionExpiresAt: r.expiresAt.getTime(),
     };
+    putCachedCtx(db, entry, generation);
+    return ctxFromCached(db, entry, ip);
   },
 
   async operatorCtxFromSession(db, sessionToken, ip) {
@@ -748,18 +787,33 @@ export const auth: AuthService = {
   },
 
   async whoami(db, sessionToken) {
-    const s = await requireSession(db, sessionToken);
-    const u = await one<{ id: string; email: string; name: string; locale: string; isOperator: boolean }>(
+    if (!validToken(sessionToken)) throw new AppError('UNAUTHENTICATED', 'Session missing or expired');
+    // Session + user + factors in one round trip (was three queries).
+    const r = await one<
+      SessionRow & {
+        email: string;
+        name: string;
+        locale: string;
+        isOperator: boolean;
+        totp: boolean;
+        passkeys: number;
+        recovery: number;
+      }
+    >(
       db,
-      sql`select id, email, name, locale, is_operator as "isOperator" from users where id = ${s.userId}`,
+      sql`select s.id, s.user_id as "userId", s.org_id as "orgId", s.mfa_passed as "mfaPassed", s.expires_at as "expiresAt",
+                 s.auth_method as "authMethod", s.pinned_org_id as "pinnedOrgId",
+                 u.email, u.name, u.locale, u.is_operator as "isOperator",
+                 exists(select 1 from totp_secrets t where t.user_id = s.user_id and t.confirmed_at is not null) as totp,
+                 (select count(*)::int from webauthn_credentials w where w.user_id = s.user_id) as passkeys,
+                 (select count(*)::int from recovery_codes rc where rc.user_id = s.user_id and rc.used_at is null) as recovery
+          from sessions s join users u on u.id = s.user_id
+          where s.id = ${sha256(sessionToken)} and s.expires_at > now()`,
     );
-    if (!u) throw new AppError('UNAUTHENTICATED', 'Sign in required');
-    const f = await one<{ totp: boolean; passkeys: number; recovery: number }>(
-      db,
-      sql`select exists(select 1 from totp_secrets t where t.user_id = ${s.userId} and t.confirmed_at is not null) as totp,
-                 (select count(*)::int from webauthn_credentials w where w.user_id = ${s.userId}) as passkeys,
-                 (select count(*)::int from recovery_codes r where r.user_id = ${s.userId} and r.used_at is null) as recovery`,
-    );
+    if (!r) throw new AppError('UNAUTHENTICATED', 'Session missing or expired');
+    const s = r;
+    const u = { id: r.userId, email: r.email, name: r.name, locale: r.locale, isOperator: r.isOperator };
+    const f = { totp: r.totp, passkeys: r.passkeys, recovery: r.recovery };
     return {
       user: {
         id: u.id,
@@ -815,16 +869,19 @@ export const auth: AuthService = {
           from cur where exists (select 1 from old)
           returning id`,
     );
+    if (r) invalidateCtx({ sid: sha256(sessionToken) });
     return r ? { sessionToken: token } : null;
   },
 
   async logoutEverywhere(db, sessionToken) {
     const s = await requireSession(db, sessionToken);
+    invalidateCtx({ userId: s.userId });
     return dbTx(db, async (tx) => {
       const gone = await rows<{ orgId: string | null }>(
         tx,
         sql`delete from sessions where user_id = ${s.userId} returning org_id as "orgId"`,
       );
+      invalidateCtx({ userId: s.userId });
       const u = await one<{ name: string }>(tx, sql`select name from users where id = ${s.userId}`);
       await writeAudit(tx, [
         {

@@ -6,16 +6,22 @@
  * UPID which is polled at /nodes/{node}/tasks/{upid}/status until `status=stopped`.
  * Agent actions use the guest agent (file-read/file-write/exec) and `sendkey`.
  */
+import { randomBytes } from 'node:crypto';
 import {
+  type BackupEntry,
+  type BackupListResult,
   type BackupResult,
   type Capacity,
   type InventoryItem,
   MAX_FILE_CONTENT,
   PROVISION_STEPS,
+  RESTORE_STEPS,
+  type RestoreFileResult,
+  type RestoreVmResult,
   type ToolName,
 } from '@pc/protocol';
 import { formEncode, httpRequest } from '../http';
-import { type Driver, DriverError, type ProgressFn, sleep, type VmSpec } from './types';
+import { type Driver, DriverError, type ProgressFn, type RestoreVmInput, sleep, type VmSpec } from './types';
 
 export interface ProxmoxOptions {
   baseUrl: string; // https://pve.example:8006
@@ -34,6 +40,8 @@ export interface ProxmoxOptions {
   connectorPath?: { linux: string; windows: string };
   /** Disk bus/slot that is grown on resize (default scsi0). */
   disk?: string;
+  /** Largest single-file/folder restore streamed into a guest (default 64 MiB; restore the machine for more). */
+  maxFileRestoreBytes?: number;
 }
 
 type Params = Record<string, string | number | boolean | (string | number)[] | undefined>;
@@ -97,6 +105,19 @@ export function parseDiskSizeGb(spec: string | undefined): number | null {
   return n * factor;
 }
 
+/** Storage id of a volume id ("pbs:backup/vm/101/2026-12-18T16:04:00Z" → "pbs"). */
+export function volumeStorage(volid: string): string {
+  const i = volid.indexOf(':');
+  const storage = i > 0 ? volid.slice(0, i) : '';
+  if (!/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(storage)) throw new DriverError('NOT_FOUND', 'unknown backup volume');
+  return storage;
+}
+
+const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
+const PVE_TYPE: Record<string, BackupEntry['type']> = { d: 'dir', v: 'dir', f: 'file' };
+const NOT_PBS_RE =
+  /not .*proxmox backup server|not a pbs|file.restore.*(not|un)supported|no such (method|path)|not implemented/i;
+
 export function dnsName(prefix: string, raw: string): string {
   const slug = raw
     .normalize('NFD')
@@ -130,6 +151,7 @@ export class ProxmoxDriver implements Driver {
         windows: 'C:\\Program Files\\PrivateCompute\\pc-connector.exe',
       },
       disk: 'scsi0',
+      maxFileRestoreBytes: 64 * 1024 * 1024,
       ...opts,
       baseUrl: opts.baseUrl.replace(/\/+$/, ''),
     };
@@ -162,7 +184,7 @@ export class ProxmoxDriver implements Driver {
     } catch {
       /* non-JSON error page */
     }
-    if (res.status === 401) throw new DriverError('DENIED', 'Proxmox rejected the API token');
+    if (res.status === 401) throw new DriverError('DENIED', 'Proxmox rejected the API token', 'AUTH_FAILED');
     if (res.status >= 400) {
       const detail = json.errors
         ? Object.entries(json.errors)
@@ -274,7 +296,8 @@ export class ProxmoxDriver implements Driver {
   async createVm(spec: VmSpec, onProgress: ProgressFn) {
     const [reserve, disk, boot, user] = PROVISION_STEPS;
     const template = spec.templateRef && /^\d+$/.test(spec.templateRef) ? spec.templateRef : this.o.defaultTemplate;
-    if (!template) throw new DriverError('INVALID', 'no Proxmox template configured for this machine');
+    if (!template)
+      throw new DriverError('INVALID', 'no Proxmox template configured for this machine', 'TEMPLATE_MISSING');
 
     onProgress(reserve.key, reserve.progress);
     const cap = await this.capacity();
@@ -287,15 +310,25 @@ export class ProxmoxDriver implements Driver {
     onProgress(disk.key, disk.progress);
     const vmid = String(await this.api<string | number>('GET', '/cluster/nextid'));
     const name = dnsName(this.o.namePrefix, spec.machineId ?? spec.name);
-    await this.waitTask(
-      await this.api('POST', this.vmPath(template, '/clone'), {
-        newid: vmid,
-        name,
-        full: 1,
-        storage: this.o.storage,
-        description: `Private Compute machine ${spec.machineId ?? ''}`.trim(),
-      }),
-    );
+    try {
+      await this.waitTask(
+        await this.api('POST', this.vmPath(template, '/clone'), {
+          newid: vmid,
+          name,
+          full: 1,
+          storage: this.o.storage,
+          description: `Private Compute machine ${spec.machineId ?? ''}`.trim(),
+        }),
+      );
+    } catch (e) {
+      if (e instanceof DriverError && e.code === 'NOT_FOUND')
+        throw new DriverError(
+          'NOT_FOUND',
+          `the template ${template} does not exist on this server`,
+          'TEMPLATE_MISSING',
+        );
+      throw e;
+    }
     try {
       await this.waitTask(
         await this.api('POST', this.vmPath(vmid, '/config'), { cores: spec.vcpu, memory: spec.ramMb }),
@@ -336,7 +369,7 @@ export class ProxmoxDriver implements Driver {
         return;
       } catch (e) {
         if (Date.now() > deadline) throw new DriverError('TIMEOUT', 'the machine did not report back (guest agent)');
-        if (e instanceof DriverError && e.code === 'DENIED') throw e;
+        if (e instanceof DriverError && (e.code === 'DENIED' || e.errorCode === 'AUTH_FAILED')) throw e;
       }
       await sleep(this.o.pollMs);
     }
@@ -410,6 +443,207 @@ export class ProxmoxDriver implements Driver {
     const newest = content.filter((c) => String(c.vmid ?? ref) === ref).sort((a, b) => b.ctime - a.ctime)[0];
     if (!newest) throw new DriverError('BACKEND', 'backup finished but no archive was found');
     return { sizeBytes: newest.size, location: newest.volid };
+  }
+
+  // ---------- restore ----------
+  /**
+   * Lists a folder of a backup through the PVE file-restore API (Proxmox Backup Server storages). Paths are PVE's own
+   * archive paths (e.g. /drive-scsi0.img.fidx/part/2/Users/lan); vzdump archives on plain storages cannot be
+   * browsed file by file (UNSUPPORTED → restore the whole machine as a copy instead).
+   */
+  async listBackupFiles(_ref: string, q: { location: string; path: string }): Promise<BackupListResult> {
+    const storage = volumeStorage(q.location);
+    const filepath = !q.path || q.path === '\\' ? '/' : q.path;
+    let list: {
+      filepath: string;
+      text: string;
+      type: string;
+      leaf?: number | boolean;
+      size?: number;
+      mtime?: number;
+    }[];
+    try {
+      list = await this.api('GET', this.nodePath(`/storage/${encodeURIComponent(storage)}/file-restore/list`), {
+        volume: q.location,
+        filepath: b64(filepath),
+      });
+    } catch (e) {
+      throw this.fileRestoreError(e);
+    }
+    return {
+      path: filepath,
+      entries: (list ?? []).map((e) => ({
+        name: e.text,
+        path: Buffer.from(e.filepath, 'base64').toString('utf8'),
+        type: PVE_TYPE[e.type] ?? 'other',
+        size: Number(e.size) || 0,
+        modifiedAt: e.mtime ? new Date(e.mtime * 1000).toISOString() : null,
+      })),
+    };
+  }
+
+  private fileRestoreError(e: unknown): unknown {
+    if (e instanceof DriverError && (e.code === 'BACKEND' || e.code === 'NOT_FOUND') && NOT_PBS_RE.test(e.message)) {
+      return new DriverError(
+        'UNSUPPORTED',
+        'single-file restore needs a Proxmox Backup Server storage; restore the whole machine instead',
+      );
+    }
+    return e;
+  }
+
+  /** Downloads an archive (tar) of a file or folder from the backup — binary, not a JSON envelope. */
+  async downloadFromBackup(location: string, filepath: string): Promise<Buffer> {
+    const storage = volumeStorage(location);
+    const qs = formEncode({ volume: location, filepath: b64(filepath), tar: 1 });
+    const url = `${this.o.baseUrl}/api2/json${this.nodePath(`/storage/${encodeURIComponent(storage)}/file-restore/download`)}?${qs}`;
+    let res: Awaited<ReturnType<typeof httpRequest>>;
+    try {
+      res = await httpRequest(url, {
+        headers: { authorization: `PVEAPIToken=${this.o.tokenId}=${this.o.tokenSecret}` },
+        ca: this.o.ca,
+        rejectUnauthorized: !this.o.insecureTls,
+        maxBytes: this.o.maxFileRestoreBytes,
+        timeoutMs: 10 * 60_000,
+      });
+    } catch (e) {
+      if (/too large/.test((e as Error).message))
+        throw new DriverError('INVALID', 'this item is too large to restore as a file; restore the whole machine');
+      throw new DriverError('BACKEND', `Proxmox API unreachable: ${(e as Error).message}`);
+    }
+    if (res.status === 401) throw new DriverError('DENIED', 'Proxmox rejected the API token', 'AUTH_FAILED');
+    if (res.status >= 400) {
+      let msg = '';
+      try {
+        msg = (JSON.parse(res.body) as { message?: string }).message ?? '';
+      } catch {
+        /* binary or empty */
+      }
+      throw this.fileRestoreError(
+        new DriverError(
+          res.status === 404 ? 'NOT_FOUND' : 'BACKEND',
+          `file-restore download failed (${res.status}) ${msg}`.trim(),
+        ),
+      );
+    }
+    return res.raw;
+  }
+
+  /**
+   * Restores a file or folder into the running guest: the archive is streamed to the in-guest connector in chunks
+   * (guest-agent exec input) and unpacked by `pc-connector restore-archive`, which maps the archive path to the
+   * guest's volume, creates "<folderName>" (or "<folderName> (2)" …) next to the original and never overwrites.
+   */
+  async restoreFile(
+    ref: string,
+    input: { location: string; path: string; folderName: string },
+    onProgress: ProgressFn,
+  ): Promise<RestoreFileResult> {
+    const st = await this.vmStatus(ref);
+    if (st.status !== 'running') throw new DriverError('NOT_RUNNING', 'machine is not running');
+    onProgress(RESTORE_STEPS.opening_backup, 15);
+    const archive = await this.downloadFromBackup(input.location, input.path);
+    onProgress(RESTORE_STEPS.copying_files, 40);
+    const win = await this.isWindows(ref);
+    const conn = win ? this.o.connectorPath.windows : this.o.connectorPath.linux;
+    const tmp = win
+      ? `C:\\Windows\\Temp\\pc-restore-${randomBytes(6).toString('hex')}.tar`
+      : `/tmp/pc-restore-${randomBytes(6).toString('hex')}.tar`;
+    const CHUNK = 45 * 1024;
+    for (let off = 0; off < archive.length || off === 0; off += CHUNK) {
+      const part = archive.subarray(off, off + CHUNK).toString('base64');
+      const r = await this.exec(ref, [conn, 'append-file', '--base64', tmp], { input: part, timeoutMs: 60_000 });
+      if (r.exitCode !== 0) throw new DriverError('BACKEND', r.stderr.trim() || `connector exit code ${r.exitCode}`);
+      if (archive.length === 0) break;
+      onProgress(
+        RESTORE_STEPS.copying_files,
+        40 + Math.round((Math.min(off + CHUNK, archive.length) / archive.length) * 45),
+      );
+    }
+    const r = await this.exec(
+      ref,
+      [conn, 'restore-archive', '--archive', tmp, '--source', input.path, '--folder', input.folderName],
+      { timeoutMs: 10 * 60_000 },
+    );
+    if (r.exitCode !== 0) throw new DriverError('BACKEND', r.stderr.trim() || `connector exit code ${r.exitCode}`);
+    let out: Partial<RestoreFileResult> = {};
+    try {
+      out = JSON.parse(r.stdout) as Partial<RestoreFileResult>;
+    } catch {
+      throw new DriverError('BACKEND', 'unexpected answer from the connector');
+    }
+    return {
+      restoredTo: String(out.restoredTo ?? ''),
+      bytes: Number(out.bytes) || archive.length,
+      items: Number(out.items) || 1,
+    };
+  }
+
+  /**
+   * Whole-machine restore from a vzdump/PBS archive with `POST /nodes/{node}/qemu` (archive=<volid>):
+   * in place → stop, restore over the same vmid (force=1), start; copy → next free vmid with unique=1 (new MAC),
+   * named like provisioned machines so inventory finds it, then start.
+   */
+  async restoreVm(input: RestoreVmInput, onProgress: ProgressFn): Promise<RestoreVmResult> {
+    onProgress(RESTORE_STEPS.opening_backup, 10);
+    volumeStorage(input.location);
+    if (input.mode === 'in_place') {
+      const vmid = input.sourceRef;
+      const st = await this.vmStatus(vmid);
+      onProgress(RESTORE_STEPS.stopping, 20);
+      if (st.status === 'running') await this.waitTask(await this.api('POST', this.vmPath(vmid, '/status/stop')));
+      onProgress(RESTORE_STEPS.replacing_disk, 45);
+      await this.waitTask(
+        await this.api('POST', this.nodePath('/qemu'), {
+          vmid,
+          archive: input.location,
+          storage: this.o.storage,
+          force: 1,
+        }),
+      );
+      onProgress(RESTORE_STEPS.starting, 85);
+      await this.start(vmid);
+      await this.waitForGuestAgent(vmid);
+      const ip = await this.guestIp(vmid);
+      if (ip) this.ips.set(vmid, ip);
+      this.osType.delete(vmid);
+      return { externalRef: vmid, ...(ip ? { ip } : {}) };
+    }
+    onProgress(RESTORE_STEPS.creating_copy, 30);
+    const cap = await this.capacity();
+    const node = await this.nodeStatus();
+    const freeRamMb = Math.floor((node.memory.total - node.memory.used) / 1024 / 1024);
+    if (input.ramMb > freeRamMb || input.diskGb > cap.diskGb - cap.diskUsedGb) {
+      throw new DriverError('CAPACITY', 'not enough RAM or disk on this server');
+    }
+    const vmid = String(await this.api<string | number>('GET', '/cluster/nextid'));
+    await this.waitTask(
+      await this.api('POST', this.nodePath('/qemu'), {
+        vmid,
+        archive: input.location,
+        storage: this.o.storage,
+        unique: 1,
+      }),
+    );
+    try {
+      await this.waitTask(
+        await this.api('POST', this.vmPath(vmid, '/config'), {
+          name: dnsName(this.o.namePrefix, input.machineId ?? input.name),
+          cores: input.vcpu,
+          memory: input.ramMb,
+          description: `Private Compute machine ${input.machineId ?? ''} (restored from backup)`.trim(),
+        }),
+      );
+      onProgress(RESTORE_STEPS.starting, 85);
+      await this.start(vmid);
+      await this.waitForGuestAgent(vmid);
+      const ip = await this.guestIp(vmid);
+      if (ip) this.ips.set(vmid, ip);
+      return { externalRef: vmid, ...(ip ? { ip } : {}) };
+    } catch (e) {
+      await this.delete(vmid).catch(() => undefined);
+      throw e;
+    }
   }
 
   // ---------- guest agent ----------

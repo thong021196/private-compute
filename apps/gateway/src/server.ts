@@ -16,6 +16,7 @@ import { JobDispatcher } from './dispatcher';
 import { registerDownloadRoutes } from './downloads';
 import { HeartbeatCoalescer } from './heartbeats';
 import { Hub } from './hub';
+import { registerInternalRoutes } from './internal';
 import { FailureLimiter } from './limits';
 import { errInfo, type Log, redactUrl } from './log';
 import { Maintenance, OutboxDelivery } from './maintenance';
@@ -238,6 +239,15 @@ export async function createGateway(deps: {
   });
 
   registerDownloadRoutes(app, config.downloads);
+
+  registerInternalRoutes(app, {
+    hub,
+    log,
+    metrics,
+    desktopTokenKey: config.desktopTokenKey,
+    authFailures,
+    timeoutMs: Math.min(config.actionTimeoutMs, 25_000),
+  });
 
   registerMcpRoutes(app, {
     core,

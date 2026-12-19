@@ -1,10 +1,10 @@
 'use client';
 
 import type { AgentDto, MachineDto, ViewRequestDto } from '@pc/core';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { post } from '@/lib/client-api';
+import { AgentLiveView } from '../agents/AgentLiveView';
 import { mcpConfig } from '../agents/AgentsClient';
 import { CopyButton } from '../hosts/HostsClient';
 import { Icon } from '../Icon';
@@ -172,10 +172,10 @@ export function MyAgentToggle({ agent, action }: { agent: AgentDto; action: 'pau
   );
 }
 
-export function LiveToggle({ agent }: { agent: AgentDto }) {
+/** "AI I'm in charge of": watch the agent's computer live (embedded viewer), take control, pause, stop. */
+export function LiveToggle({ agent, machineStatus = null }: { agent: AgentDto; machineStatus?: string | null }) {
   const { t, locale } = useT();
   const [open, setOpen] = useState(false);
-  const paused = agent.status === 'paused';
   return (
     <>
       <div className="li" style={{ borderTop: 0 }}>
@@ -200,54 +200,15 @@ export function LiveToggle({ agent }: { agent: AgentDto }) {
       </div>
       {open ? (
         <div style={{ padding: '0 20px 20px' }}>
-          <div className="live">
-            <div
-              className="live-bar"
-              style={{ background: paused ? '#a35200' : agent.status === 'active' ? '#7d2ac9' : '#4d4d4d' }}
-            >
-              <span>
-                {paused
-                  ? t('agents.live.paused')
-                  : agent.status === 'active'
-                    ? t('agents.live.working')
-                    : t(`common.agentStatus.${agent.status}`)}
-              </span>
-              {agent.status === 'active' || paused ? (
-                <MyAgentToggle agent={agent} action={paused ? 'resume' : 'pause'} />
-              ) : null}
-            </div>
-            <div className="live-screen" style={{ aspectRatio: '16 / 6' }}>
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  display: 'grid',
-                  placeItems: 'center',
-                  color: '#fff',
-                  textAlign: 'center',
-                  padding: 16,
-                }}
-              >
-                <div style={{ display: 'grid', gap: 6, justifyItems: 'center' }}>
-                  <div className="h3" style={{ color: '#fff' }}>
-                    {agent.machine?.name ?? t('agents.live.mcpOnly')}
-                  </div>
-                  <div className="small" style={{ color: '#c9c9c9' }}>
-                    {agent.task || t('agents.noTask')}
-                  </div>
-                  {agent.machine ? (
-                    <Link
-                      href={`/${locale}/session/${agent.machine.id}`}
-                      className="btn btn-sm"
-                      style={{ background: '#fff', color: '#171717', marginTop: 4 }}
-                    >
-                      {t('agents.live.openLive')}
-                    </Link>
-                  ) : null}
-                </div>
-              </div>
-            </div>
-          </div>
+          <AgentLiveView
+            agent={agent}
+            machineStatus={machineStatus}
+            locale={locale}
+            canView
+            canControl
+            canManage
+            compact
+          />
         </div>
       ) : null}
     </>

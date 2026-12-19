@@ -1,4 +1,4 @@
-import { type AgentDto, agents, audit, hosts, type MachineDto, machines, orgs } from '@pc/core';
+import { type AgentDto, agents, audit, hosts, type MachineDto, machines } from '@pc/core';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -13,10 +13,12 @@ import {
   RenameMachine,
   ResizeMachine,
 } from '@/components/machines/MachineClient';
+import { RestoreLaunchers } from '@/components/machines/RestoreClient';
 import { Header } from '@/components/shell/Header';
 import { LinkTabs } from '@/components/ui/LinkTabs';
 import { initials, MeterRow, Status } from '@/components/ui/Status';
 import { actorName, auditSentence } from '@/lib/audit-text';
+import { loadAdminShell } from '@/lib/data';
 import { clientMessages, resolveLocale, serverFmt, serverT } from '@/lib/i18n';
 import { kindBadge, sizeOf, statusTone } from '@/lib/machine-ui';
 import { canManage, requireStaff, type SearchParams, soft } from '@/lib/server';
@@ -54,7 +56,7 @@ export default async function MachineDetail({
     notFound();
   }
   const [org, host, templates, activity, backups, attached, access] = await Promise.all([
-    orgs.getOrg(ctx),
+    loadAdminShell().then((s) => s.org),
     m.hostId ? soft(hosts.getHost(ctx, m.hostId), null, 'getHost') : Promise.resolve(null),
     soft(machines.listTemplates(ctx), [], 'listTemplates'),
     tab === 'overview' || tab === 'activity'
@@ -457,7 +459,7 @@ export default async function MachineDetail({
                     <dt>{t('machines.how.browser')}</dt>
                     <dd>{t('common.on')}</dd>
                     <dt>{t('machines.how.apps')}</dt>
-                    <dd>Windows, macOS, iOS, Android</dd>
+                    <dd>{t('machines.how.appsV')}</dd>
                     <dt>{t('machines.how.from')}</dt>
                     <dd>{t(`machines.how.fromV.${org.policies.session.from}`)}</dd>
                     <dt>{t('machines.how.clipboard')}</dt>
@@ -525,7 +527,18 @@ export default async function MachineDetail({
                 }}
               >
                 <h2 className="h2">{t('machines.bk.list')}</h2>
-                {manage ? <BackupNowButton machineIds={[m.id]} /> : null}
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  {manage || own ? (
+                    <RestoreLaunchers
+                      machine={{ id: m.id, name: m.name, status: m.status, ramMb: m.ramMb }}
+                      backups={backups}
+                      canMachine={manage}
+                      locale={locale}
+                      orgLocale={org.locale}
+                    />
+                  ) : null}
+                  {manage ? <BackupNowButton machineIds={[m.id]} /> : null}
+                </div>
               </div>
               <div className="tbl">
                 <table className="t">
@@ -561,9 +574,28 @@ export default async function MachineDetail({
                           </td>
                           <td>{b.offsite ? t('machines.bk.both') : t('machines.bk.local')}</td>
                           <td>
-                            <Status tone={b.status === 'failed' ? 'red' : b.status === 'running' ? 'blue' : 'green'}>
-                              {td(`machines.bk.st.${b.status}`, undefined, b.status)}
-                            </Status>
+                            <span
+                              style={{
+                                display: 'flex',
+                                gap: 8,
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <Status tone={b.status === 'failed' ? 'red' : b.status === 'running' ? 'blue' : 'green'}>
+                                {td(`machines.bk.st.${b.status}`, undefined, b.status)}
+                              </Status>
+                              {b.restorable && (manage || own) ? (
+                                <Link
+                                  href={`?tab=backups&restore=file&backup=${b.id}`}
+                                  scroll={false}
+                                  className="link small"
+                                >
+                                  {t('machines.restore.rowFiles')}
+                                </Link>
+                              ) : null}
+                            </span>
                           </td>
                         </tr>
                       ))

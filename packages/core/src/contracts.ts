@@ -77,6 +77,11 @@ export interface OrgPolicies {
     autoFailover: boolean;
     keyFingerprint: string;
   };
+  /**
+   * Additive: spend cap for Private Compute cloud usage (cloud backup + cloud failover), owner-only.
+   * Changed through BillingService.setCloudCap (PATCH /org/policies refuses this key). Always filled by readPolicies.
+   */
+  billing?: { cloudCapVnd: number | null; onCap: 'notify' | 'stop_new_backups' };
 }
 
 export interface OrgDto {
@@ -214,6 +219,10 @@ export interface JobDto {
   hostId: string | null;
   batchId: string | null;
   error: string | null;
+  /** Additive: stable failure reason (JOB_ERROR_CODES in @pc/protocol), null when none was reported. */
+  errorCode?: string | null;
+  /** Additive: restore_file jobs report where the file/folder was put on the machine. */
+  restoredTo?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -256,6 +265,10 @@ export interface OverviewDto {
   }[];
   activeAgents: AgentDto[];
   recentAudit: AuditDto[];
+  /** Additive: with `opts.topHosts` — newest hosts with capacity (as hosts.listHosts). */
+  topHosts?: HostDto[];
+  /** Additive: with `opts.desktopSessionsSince` — `desktop.open` events since then, newest first (as audit.list). */
+  desktopSessions?: AuditDto[];
   setup: {
     hostConnected: boolean;
     templateCreated: boolean;
@@ -381,11 +394,33 @@ export interface OrgService {
   updateOrg(ctx: Ctx, patch: Partial<Pick<OrgDto, 'name' | 'slug' | 'locale' | 'timezone'>>): Promise<OrgDto>;
   updatePolicies(ctx: Ctx, patch: DeepPartial<OrgPolicies>): Promise<OrgPolicies>;
   listMyOrgs(db: Db, userId: string): Promise<{ id: string; name: string; slug: string; role: Role }[]>;
-  overview(ctx: Ctx): Promise<OverviewDto>;
+  /** `opts` (additive, for the overview page): also return the newest hosts and recent desktop sessions in the same query. */
+  overview(
+    ctx: Ctx,
+    opts?: { topHosts?: number; desktopSessionsSince?: string; desktopSessionsLimit?: number },
+  ): Promise<OverviewDto>;
   usage(ctx: Ctx): Promise<UsageDto>;
   deleteOrg(ctx: Ctx, confirmName: string): Promise<void>;
   /** Additive: owner hands ownership to an active member and becomes admin. */
   transferOwnership(ctx: Ctx, toUserId: string): Promise<void>;
+  /**
+   * Additive (performance): everything the app shell (sidebar + header) needs in ONE query — the current org,
+   * the signed-in user's orgs, their name/email and, with `counts: true`, the admin sidebar totals.
+   */
+  shell(ctx: Ctx, opts?: { counts?: boolean; account?: boolean }): Promise<ShellDto>;
+}
+
+export interface ShellDto {
+  org: OrgDto;
+  orgs: { id: string; name: string; slug: string; role: Role }[];
+  me: { userId: string; name: string; email: string };
+  /** Admin sidebar totals (same definitions as OverviewDto: people excludes suspended members). */
+  counts: { machines: number; hosts: number; people: number; agents: number } | null;
+  /**
+   * With `account: true` (employee portal account card): the user's sign-in factors (as WhoAmI.mfa) and their
+   * signed-in devices in this org (as members.listSessions for oneself).
+   */
+  account: { mfa: { totp: boolean; passkeys: number; recoveryCodesLeft: number }; sessions: SessionDto[] } | null;
 }
 
 export interface MemberService {
@@ -394,6 +429,8 @@ export interface MemberService {
     q: ListQuery & { role?: Role | 'admin_any'; status?: 'invited' | 'active' | 'suspended'; groupId?: string },
   ): Promise<Page<MemberDto>>;
   getMember(ctx: Ctx, userId: string): Promise<MemberDto>;
+  /** Additive (performance): the people-list filter chip totals in one grouped query (staff only). */
+  countMembers(ctx: Ctx): Promise<{ all: number; admin: number; staff: number; invited: number }>;
   invite(
     ctx: Ctx,
     input: { emails: string[]; role: Role; groupId?: string | null; provisionMachine?: boolean },
@@ -495,7 +532,13 @@ export interface MachineService {
       mine?: boolean;
       ownerUserId?: string;
     },
-  ): Promise<Page<MachineDto> & { counts: Record<MachineKind | 'all', number> }>;
+  ): Promise<
+    Page<MachineDto> & {
+      counts: Record<MachineKind | 'all', number>;
+      /** Additive: running machines among those counted (same filters as `counts.all`). */
+      running?: number;
+    }
+  >;
   getMachine(ctx: Ctx, machineId: string): Promise<MachineDto>;
   /** Provision one or many machines (group). Validates host capacity. Creates jobs (create_vm) in one batch. */
   provision(
@@ -527,7 +570,12 @@ export interface MachineService {
     input: { name: string; os: string; apps: string; forAgents: boolean; sourceRef: string },
   ): Promise<TemplateDto>;
   /** Desktop access. Owner/shared user → 'use'. Admin/support on employee machine → requires accepted view request. Agent/shared machines → admins can view directly. */
-  grantDesktop(ctx: Ctx, machineId: string, opts?: { viewRequestId?: string }): Promise<DesktopGrant>;
+  grantDesktop(
+    ctx: Ctx,
+    machineId: string,
+    /** Additive: `mode` asks for a view-only (always allowed when any access is) or a control grant. */
+    opts?: { viewRequestId?: string; mode?: 'view' | 'control' },
+  ): Promise<DesktopGrant>;
   requestView(
     ctx: Ctx,
     machineId: string,
@@ -552,6 +600,8 @@ export interface MachineService {
       progress: number;
       step: string;
       error?: string;
+      /** Additive: stable failure reason (unknown values are stored as INTERNAL). */
+      errorCode?: string;
       result?: Record<string, unknown>;
     },
   ): Promise<void>;
@@ -564,9 +614,19 @@ export interface MachineService {
     ctx: Ctx,
     machineId: string,
   ): Promise<
-    { id: string; startedAt: string; sizeBytes: number; offsite: boolean; status: string; finishedAt?: string | null }[]
+    {
+      id: string;
+      startedAt: string;
+      sizeBytes: number;
+      offsite: boolean;
+      status: string;
+      finishedAt?: string | null;
+      /** Additive: the host reported where the archive is, so files and the machine can be restored from it. */
+      restorable?: boolean;
+    }[]
   >;
-  backupNow(ctx: Ctx, machineIds?: string[]): Promise<{ jobIds: string[] }>;
+  /** Additive result: `skippedForCap` = cloud backups not started because the spend cap is reached. */
+  backupNow(ctx: Ctx, machineIds?: string[]): Promise<{ jobIds: string[]; skippedForCap?: number }>;
   backupStatus(ctx: Ctx): Promise<{
     rule32110: {
       copies: boolean;
@@ -600,6 +660,8 @@ export interface AgentService {
     ctx: Ctx,
     q: ListQuery & { status?: 'active' | 'not_active'; onEmployeeMachine?: boolean; ownerUserId?: string },
   ): Promise<Page<AgentDto>>;
+  /** Additive (performance): the agents-list filter chip totals in one grouped query (visibility as listAgents). */
+  countAgents(ctx: Ctx): Promise<{ all: number; active: number; notActive: number; employee: number }>;
   getAgent(ctx: Ctx, agentId: string): Promise<AgentDto>;
   /** Returns the MCP token once. */
   createAgent(
@@ -814,3 +876,88 @@ export interface ScimConfigDto {
 }
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] };
+
+// ---------- Restore, spend cap (additive) ----------
+export interface BackupEntryDto {
+  name: string;
+  type: 'file' | 'dir' | 'other';
+  size: number;
+  modifiedAt: string | null;
+  /** Full path inside the backup, as on the machine. */
+  path: string;
+}
+
+export interface RestoreTargetDto {
+  hostId: string;
+  name: string;
+  status: 'registering' | 'online' | 'offline';
+  freeRamMb: number;
+  freeDiskGb: number;
+  fits: boolean;
+  /** The backup archive is stored on this server (restoring elsewhere needs shared backup storage). */
+  holdsBackup: boolean;
+}
+
+export interface RestoreService {
+  /** Lists one folder of a backup (the host agent reads the archive). Admins: any machine; machine owners: their own. */
+  browseBackup(
+    ctx: Ctx,
+    machineId: string,
+    backupId: string,
+    path?: string,
+  ): Promise<{ path: string; parent: string | null; entries: BackupEntryDto[] }>;
+  /** Copies a file or folder from a backup into a new "Restored <date>" folder next to it (never overwrites). */
+  restoreFile(
+    ctx: Ctx,
+    machineId: string,
+    input: { backupId: string; path: string },
+  ): Promise<{ jobId: string; batchId: string; folderName: string }>;
+  /** Admins: replace the machine's disk in place (type the name), or create a copy on a server with room. */
+  restoreMachine(
+    ctx: Ctx,
+    machineId: string,
+    input:
+      | { backupId: string; mode: 'in_place'; confirmName: string }
+      | { backupId: string; mode: 'copy'; hostId: string; name?: string },
+  ): Promise<{ jobId: string; batchId: string; machineId: string; name: string }>;
+  /** Servers that could hold a restored copy of this machine (capacity check like provisioning). */
+  restoreTargets(ctx: Ctx, machineId: string, backupId?: string): Promise<RestoreTargetDto[]>;
+}
+
+export interface CloudSpendDto {
+  periodStart: string;
+  periodEnd: string;
+  /** Month (UTC) as YYYY-MM. */
+  period: string;
+  cloudBackupGb: number;
+  failoverHours: number;
+  /** Null until unit prices are configured (prices are placeholders in this release). */
+  estimatedVnd: number | null;
+  priced: boolean;
+}
+
+export interface CloudCapDto {
+  cloudCapVnd: number | null;
+  onCap: 'notify' | 'stop_new_backups';
+  spend: CloudSpendDto;
+  /** Share of the cap used (0–100+), null without a cap or without prices. */
+  usedPct: number | null;
+  /** New cloud backups are currently refused (onCap = stop_new_backups and the cap is reached). */
+  blocking: boolean;
+  /** Thresholds already emailed this month. */
+  alertsSent: (50 | 80 | 100)[];
+}
+
+export interface BillingService {
+  getCloudCap(ctx: Ctx): Promise<CloudCapDto>;
+  setCloudCap(
+    ctx: Ctx,
+    input: { cloudCapVnd: number | null; onCap: 'notify' | 'stop_new_backups' },
+  ): Promise<CloudCapDto>;
+  /** Sends the 50/80/100 % owner emails (once per month each). Returns the thresholds sent now. */
+  checkCloudCap(
+    db: Db,
+    orgId: string,
+    now?: Date,
+  ): Promise<{ sent: number[]; usedPct: number | null; blocking: boolean }>;
+}

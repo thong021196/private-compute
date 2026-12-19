@@ -1,0 +1,22 @@
+NS = 'templates'
+M = {
+  'intro': ('A template is a pre-built computer with software. Computers provisioned from it come with the software ready, nothing to reinstall.', 'Mẫu là máy dựng sẵn phần mềm. Cấp máy từ mẫu thì máy mới có ngay phần mềm, không phải cài lại.'),
+  'usedBy': ('Used by {count, plural, one {# computer} other {# computers}}', 'Đang dùng cho {count} máy'),
+  'use': ('Use this template', 'Dùng mẫu này'),
+  'noApps': ('No extra software', 'Không cài thêm phần mềm'),
+  'emptyT': ('No templates yet', 'Chưa có mẫu máy'),
+  'emptyD': ('Create a template from a computer that already has your software installed.', 'Tạo mẫu từ một máy đã cài sẵn phần mềm của công ty.'),
+  'create': ('Create template', 'Tạo mẫu'),
+  'createHint': ('The source image stays on your server', 'Ảnh gốc nằm trên máy chủ của bạn'),
+  'save': ('Create template', 'Tạo mẫu'),
+  'created': ('Created template {name}', 'Đã tạo mẫu {name}'),
+  'name': ('Name', 'Tên mẫu'),
+  'namePh': ('Office standard', 'Văn phòng chuẩn'),
+  'os': ('Operating system', 'Hệ điều hành'),
+  'apps': ('Software included', 'Phần mềm có sẵn'),
+  'appsPh': ('Office, Zalo, Chrome, office printer', 'Office, Zalo, Chrome, máy in văn phòng'),
+  'source': ('Source image on the server', 'Ảnh gốc trên máy chủ'),
+  'sourceHelp': ('Proxmox: the template VM ID. Hyper-V: the path to the template .vhdx.', 'Proxmox: số VM mẫu. Hyper-V: đường dẫn tới file .vhdx mẫu.'),
+  'forAgents': ('For AI agents', 'Dành cho AI agent'),
+  'forAgentsD': ('Shown first when provisioning a computer for an AI agent', 'Hiện đầu tiên khi cấp máy cho AI agent'),
+}

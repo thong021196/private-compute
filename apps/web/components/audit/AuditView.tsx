@@ -3,6 +3,7 @@
 import type { AuditDto } from '@pc/core';
 import { type ReactNode, useRef, useState } from 'react';
 import { actorName, auditLabel, auditSentence, resultTone } from '@/lib/audit-text';
+import { jobErrorMessage } from '@/lib/job-errors';
 import { useT } from '../i18n/I18nProvider';
 import { initials } from '../ui/Status';
 
@@ -116,6 +117,12 @@ export function AuditView({ items, pager }: { items: AuditDto[]; pager: ReactNod
                   <dd className={e.ip ? 'mono' : undefined}>{e.ip ?? t('common.dash')}</dd>
                   <dt>{t('audit.d.result')}</dt>
                   <dd>{t(`common.result.${e.result}`)}</dd>
+                  {typeof e.meta?.errorCode === 'string' ? (
+                    <>
+                      <dt>{t('audit.d.reason')}</dt>
+                      <dd>{jobErrorMessage(td, { errorCode: e.meta.errorCode })}</dd>
+                    </>
+                  ) : null}
                 </dl>
                 <p className="small" style={{ margin: '14px 0 0' }}>
                   {auditSentence(e, td)}

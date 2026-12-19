@@ -8,21 +8,24 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import {
   type Action,
+  AGENT_FEATURES,
   CLOSE_CODES,
   decodeGatewayMessage,
   encodeHostMessage,
   type HostMessage,
   type InventoryItem,
+  isSystemTool,
   isToolName,
   type JobSpec,
   type JobUpdate,
+  SYSTEM_TOOLS,
   toolSchemas,
   type WithoutVersion,
 } from '@pc/protocol';
 import WebSocket, { type ClientOptions } from 'ws';
 import { Backoff, type BackoffOptions } from './backoff';
 import { agentWsUrl } from './config';
-import { type Driver, DriverError } from './drivers/types';
+import { type Driver, DriverError, errorCodeOf } from './drivers/types';
 import { errorMessage, executeJob } from './jobs';
 import { type Logger, silentLogger } from './log';
 import { AGENT_VERSION } from './version';
@@ -283,6 +286,7 @@ export class HostAgent extends EventEmitter {
         hostId: this.o.hostId,
         agentVersion: this.o.agentVersion,
         ...(this.osDescription ? { os: this.osDescription.slice(0, 200) } : {}),
+        features: Object.values(AGENT_FEATURES),
         capacity,
         inventory,
       });
@@ -398,22 +402,34 @@ export class HostAgent extends EventEmitter {
 
   // ---------- actions ----------
   private async onAction(msg: Action) {
-    const reply = (r: { ok: true; data: unknown } | { ok: false; error: string }) =>
+    const reply = (r: { ok: true; data: unknown } | { ok: false; error: string; errorCode?: string }) =>
       this.send({ type: 'action_result', reqId: msg.reqId, ...r });
-    if (!isToolName(msg.tool)) return reply({ ok: false, error: `unknown tool ${msg.tool}` });
-    const parsed = toolSchemas[msg.tool].safeParse(msg.args);
-    if (!parsed.success) return reply({ ok: false, error: 'invalid arguments' });
+    let run: () => Promise<unknown>;
+    if (isSystemTool(msg.tool)) {
+      // Gateway-only system tools (never reachable from MCP): read backup archives for the restore browser.
+      const parsed = SYSTEM_TOOLS[msg.tool].safeParse(msg.args);
+      if (!parsed.success) return reply({ ok: false, error: 'invalid arguments', errorCode: 'INVALID_REQUEST' });
+      const a = parsed.data;
+      run = () => this.o.driver.listBackupFiles(msg.machineRef, { location: a.location, path: a.path });
+    } else {
+      if (!isToolName(msg.tool))
+        return reply({ ok: false, error: `unknown tool ${msg.tool}`, errorCode: 'UNSUPPORTED' });
+      const tool = msg.tool;
+      const parsed = toolSchemas[tool].safeParse(msg.args);
+      if (!parsed.success) return reply({ ok: false, error: 'invalid arguments', errorCode: 'INVALID_REQUEST' });
+      run = () => this.o.driver.action(msg.machineRef, tool, parsed.data as Record<string, unknown>);
+    }
     let timer: NodeJS.Timeout | undefined;
     try {
       const data = await Promise.race([
-        this.o.driver.action(msg.machineRef, msg.tool, parsed.data as Record<string, unknown>),
+        run(),
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => reject(new DriverError('TIMEOUT', 'action timed out')), this.o.actionTimeoutMs);
         }),
       ]);
       reply({ ok: true, data });
     } catch (e) {
-      reply({ ok: false, error: errorMessage(e) });
+      reply({ ok: false, error: errorMessage(e), errorCode: errorCodeOf(e) });
     } finally {
       clearTimeout(timer);
     }

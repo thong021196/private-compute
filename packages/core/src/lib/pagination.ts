@@ -1,5 +1,7 @@
 import { type SQL, sql } from 'drizzle-orm';
+import type { Db } from '../db';
 import { AppError } from '../errors';
+import { one, rows } from './sql';
 
 export function clampLimit(limit: number | undefined | null): number {
   if (limit === undefined || limit === null || Number.isNaN(limit)) return 25;
@@ -60,4 +62,23 @@ export function toPage<R extends { _ck: string }, T>(
     nextCursor: hasMore && last ? encodeCursor(last._ck, idOf(last)) : null,
     total,
   };
+}
+
+/**
+ * A keyset page and its total in ONE round trip. `list` receives the column to splice into its select list: the
+ * count as an uncorrelated scalar subquery (`"__total"`, evaluated once per statement). Only an empty page after
+ * a cursor needs a second statement for the total.
+ */
+export async function pageWithTotal<R>(
+  db: Db,
+  list: (totalColumn: SQL) => SQL,
+  count: SQL,
+  hasCursor: boolean,
+): Promise<{ rows: R[]; total: number }> {
+  const fetched = await rows<R & { __total: number }>(db, list(sql`(${count}) as "__total"`));
+  const first = fetched[0];
+  if (first) return { rows: fetched, total: Number(first.__total) || 0 };
+  if (!hasCursor) return { rows: [], total: 0 };
+  const c = await one<{ n: number }>(db, count);
+  return { rows: [], total: c?.n ?? 0 };
 }

@@ -27,6 +27,18 @@ interface I18nValue {
   messages: Partial<Messages>;
 }
 
+/** Parsed dictionaries by JSON text: one JSON.parse per distinct subset (server renders and client navigations). */
+const parsed = new Map<string, Partial<Messages>>();
+function parseMessages(json: string): Partial<Messages> {
+  let m = parsed.get(json);
+  if (!m) {
+    m = JSON.parse(json) as Partial<Messages>;
+    if (parsed.size >= 64) parsed.clear();
+    parsed.set(json, m);
+  }
+  return m;
+}
+
 const Ctx = createContext<I18nValue>({ locale: 'vi', timeZone: 'Asia/Ho_Chi_Minh', messages: {} });
 
 /** Provides a dictionary subset to client components. Nested providers merge namespaces. */
@@ -38,17 +50,19 @@ export function I18nProvider({
 }: {
   locale: Locale;
   timeZone?: string;
-  messages: Partial<Messages>;
+  /** A dictionary subset, or the same as a JSON string (what `clientMessages()` returns — see lib/i18n.ts). */
+  messages: Partial<Messages> | string;
   children: ReactNode;
 }) {
   const parent = useContext(Ctx);
+  const own = typeof messages === 'string' ? parseMessages(messages) : messages;
   const value = useMemo<I18nValue>(
     () => ({
       locale,
       timeZone: timeZone ?? parent.timeZone,
-      messages: { ...parent.messages, ...messages },
+      messages: { ...parent.messages, ...own },
     }),
-    [locale, timeZone, messages, parent],
+    [locale, timeZone, own, parent],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

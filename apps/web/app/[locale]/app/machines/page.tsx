@@ -1,4 +1,4 @@
-import { type MachineKind, machines, orgs } from '@pc/core';
+import { type MachineKind, machines } from '@pc/core';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -10,6 +10,7 @@ import { ProvisionLauncher } from '@/components/machines/ProvisionWizard';
 import { Header } from '@/components/shell/Header';
 import { LinkTabs } from '@/components/ui/LinkTabs';
 import { Chips, Pager, SearchBox } from '@/components/ui/ListControls';
+import { loadAdminShell } from '@/lib/data';
 import { clientMessages, resolveLocale, serverFmt, serverT } from '@/lib/i18n';
 import { canManage, listParams, requireStaff, type SearchParams, soft } from '@/lib/server';
 
@@ -37,18 +38,15 @@ export default async function MachinesPage({
   const kind = KINDS.includes(kindParam as MachineKind) && kindParam !== 'all' ? (kindParam as MachineKind) : undefined;
   const manage = canManage(role);
   const base = `/${locale}/app`;
-  const [org, page, templates, running] = await Promise.all([
-    orgs.getOrg(ctx),
+  // The list query also returns the per-kind counts and the running total (one statement).
+  const [{ org }, page, templates] = await Promise.all([
+    loadAdminShell(),
     view === 'all'
       ? machines.listMachines(ctx, { q, cursor, limit, kind })
       : soft(machines.listMachines(ctx, { limit: 1 }), null, 'listMachines'),
     view === 'templates' ? soft(machines.listTemplates(ctx), [], 'listTemplates') : Promise.resolve([]),
-    soft(
-      machines.listMachines(ctx, { status: 'running', limit: 1 }).then((r) => r.total),
-      0,
-      'running count',
-    ),
   ]);
+  const running = page?.running ?? 0;
   const fmt = serverFmt(locale, org.timezone);
   const counts = page?.counts ?? { all: 0, employee: 0, shared: 0, agent: 0, physical: 0 };
   return (

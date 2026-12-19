@@ -7,4 +7,5 @@ export * from './drivers';
 export { executeJob } from './jobs';
 export { createLogger, type Logger, silentLogger } from './log';
 export { registerHost } from './register';
+export { type FileEntry, Sandbox, SandboxError } from './sandbox';
 export { AGENT_VERSION } from './version';

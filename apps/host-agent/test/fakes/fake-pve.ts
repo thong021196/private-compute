@@ -51,8 +51,20 @@ export class FakePve {
   readonly requests: RecordedRequest[] = [];
   readonly execs: { vmid: number; command: string[]; input?: string }[] = [];
   readonly sentKeys: { vmid: number; key: string }[] = [];
-  readonly backups: { volid: string; size: number; ctime: number; vmid: number; format: string; content: string }[] =
-    [];
+  readonly backups: {
+    volid: string;
+    size: number;
+    ctime: number;
+    vmid: number;
+    format: string;
+    content: string;
+    /** Snapshot of the guest files and config at backup time (used by file-restore and qmrestore). */
+    files?: Map<string, string>;
+    config?: Record<string, string | number>;
+  }[] = [];
+  readonly restores: { vmid: number; archive: string; force: boolean; unique: boolean }[] = [];
+  /** Prefix under which guest files appear in file-restore listings (disk image / partition). */
+  readonly fileRestoreRoot = '/drive-scsi0.img.fidx/part/1';
   failNextTask: string | null = null;
   private readonly taskPolls: number;
   private readonly agentDelayMs: number;
@@ -125,6 +137,11 @@ export class FakePve {
     return upid;
   }
 
+  private sendRaw(res: http.ServerResponse, status: number, body: Buffer) {
+    res.writeHead(status, { 'content-type': 'application/octet-stream', 'content-length': body.length });
+    res.end(body);
+  }
+
   private send(res: http.ServerResponse, status: number, body: unknown) {
     const text = JSON.stringify(body);
     res.writeHead(status, {
@@ -162,6 +179,7 @@ export class FakePve {
     }
     try {
       const out = this.route(method, decodeURIComponent(p), params);
+      if (Buffer.isBuffer(out)) return this.sendRaw(res, 200, out);
       if (out && typeof out === 'object' && 'status' in out && 'error' in out) {
         return this.send(res, out.status as number, { data: null, ...(out.error as object) });
       }
@@ -208,6 +226,38 @@ export class FakePve {
         used += (Number(/size=(\d+)G/.exec(String(vm.config.scsi0))?.[1]) || 0) * 1024 ** 3;
       return { total: 4000 * 1024 ** 3, used, avail: 4000 * 1024 ** 3 - used, active: 1, enabled: 1 };
     }
+    const fr = /^storage\/([^/]+)\/file-restore\/(list|download)$/.exec(rest);
+    if (fr && method === 'GET') {
+      if (fr[1] !== 'pbs')
+        return this.err(500, { message: `storage '${fr[1]}' is not a Proxmox Backup Server storage` });
+      const b = this.backups.find((x) => x.volid === this.one(q.volume));
+      if (!b?.files) return this.err(500, { message: `volume '${this.one(q.volume)}' does not exist` });
+      const fp = Buffer.from(this.one(q.filepath) ?? '', 'base64').toString('utf8') || '/';
+      return fr[2] === 'list' ? this.fileList(b.files, fp) : this.fileDownload(b.files, fp);
+    }
+    if (rest === 'qemu' && method === 'POST' && q.archive) {
+      const vmid = Number(this.one(q.vmid));
+      const archive = this.one(q.archive) ?? '';
+      const force = this.one(q.force) === '1';
+      const b = this.backups.find((x) => x.volid === archive);
+      if (!b) return this.err(500, { message: `volume '${archive}' does not exist` });
+      const existing = this.vms.get(vmid);
+      if (existing && !force)
+        return this.err(500, { message: `unable to restore VM ${vmid} - VM ${vmid} already exists on node '${n}'` });
+      if (existing?.status === 'running')
+        return this.err(500, { message: `VM ${vmid} is running - unable to restore` });
+      this.restores.push({ vmid, archive, force, unique: this.one(q.unique) === '1' });
+      return this.newTask('qmrestore', String(vmid), () => {
+        const cfg = { ...(b.config ?? { cores: 2, memory: 4096, ostype: 'l26' }) };
+        cfg.scsi0 = String(cfg.scsi0 ?? `local-lvm:vm-${vmid}-disk-0,size=32G`).replace(/(base|vm)-\d+/, `vm-${vmid}`);
+        const fsCopy = new Map(b.files ?? []);
+        if (existing) {
+          existing.config = cfg;
+          existing.fs = fsCopy;
+          existing.status = 'stopped';
+        } else this.addVm({ vmid, name: `restore-${vmid}`, config: cfg, fs: fsCopy });
+      });
+    }
     if (/^storage\/([^/]+)\/content$/.test(rest) && method === 'GET') {
       return this.backups.filter(
         (b) => (!q.content || b.content === q.content) && (!q.vmid || String(b.vmid) === this.one(q.vmid)),
@@ -241,9 +291,12 @@ export class FakePve {
       const vmid = Number(this.one(q.vmid));
       if (!this.vms.has(vmid)) return this.err(500, { message: `guest ${vmid} does not exist` });
       const storage = this.one(q.storage) ?? 'local';
+      const src = this.vms.get(vmid);
       return this.newTask('vzdump', String(vmid), () => {
         const ctime = Math.floor(Date.now() / 1000) + this.backups.length;
         this.backups.push({
+          files: new Map(src?.fs ?? []),
+          config: { ...(src?.config ?? {}) },
           volid: `${storage}:backup/vzdump-qemu-${vmid}-${ctime}.vma.zst`,
           size: 5_368_709_120,
           ctime,
@@ -289,8 +342,13 @@ export class FakePve {
         patch[k] = k === 'cores' || k === 'memory' ? Number(this.one(v)) : (this.one(v) ?? '');
       if (patch.cores !== undefined && (!Number.isInteger(patch.cores) || (patch.cores as number) < 1))
         return this.err(400, { errors: { cores: 'invalid' } });
-      if (method === 'POST') return this.newTask('qmconfig', String(vmid), () => Object.assign(vm.config, patch));
-      Object.assign(vm.config, patch);
+      const apply = () => {
+        const { name, ...cfg } = patch;
+        Object.assign(vm.config, cfg);
+        if (typeof name === 'string' && name) vm.name = name; // `name` is a config property shown by /qemu
+      };
+      if (method === 'POST') return this.newTask('qmconfig', String(vmid), apply);
+      apply();
       return null;
     }
     if (sub === 'resize' && method === 'PUT') {
@@ -384,10 +442,79 @@ export class FakePve {
     return this.err(501, { message: `Method '${method} /nodes/${n}/qemu/${vmid}/${sub}' not implemented` });
   }
 
+  /** file-restore/list: children of `fp` (guest files appear under fileRestoreRoot). */
+  private fileList(files: Map<string, string>, fp: string) {
+    const b64 = (x: string) => Buffer.from(x, 'utf8').toString('base64');
+    const dir = fp === '/' ? '' : fp.replace(/\/$/, '');
+    const out = new Map<
+      string,
+      { filepath: string; text: string; type: string; leaf: number; size?: number; mtime: number }
+    >();
+    for (const [guest, content] of files) {
+      const full = `${this.fileRestoreRoot}${guest}`;
+      if (!full.startsWith(`${dir}/`)) continue;
+      const restPath = full.slice(dir.length + 1);
+      const name = restPath.split('/')[0] ?? '';
+      const isFile = !restPath.includes('/');
+      const type = isFile ? 'f' : dir === '' ? 'v' : 'd';
+      out.set(name, {
+        filepath: b64(`${dir}/${name}`),
+        text: name,
+        type,
+        leaf: isFile ? 1 : 0,
+        ...(isFile ? { size: Buffer.byteLength(content) } : {}),
+        mtime: 1734567890,
+      });
+    }
+    if (out.size === 0 && dir !== '') return this.err(500, { message: `path '${fp}' not found in archive` });
+    return [...out.values()];
+  }
+
+  /** file-restore/download?tar=1: a fake "tar" (JSON of relative path → content) of a file or folder. */
+  private fileDownload(
+    files: Map<string, string>,
+    fp: string,
+  ): Buffer | { status: number; error: Record<string, unknown> } {
+    const entries: Record<string, string> = {};
+    const base = fp.replace(/\/$/, '');
+    const parent = base.slice(0, base.lastIndexOf('/'));
+    for (const [guest, content] of files) {
+      const full = `${this.fileRestoreRoot}${guest}`;
+      if (full === base || full.startsWith(`${base}/`)) entries[full.slice(parent.length + 1)] = content;
+    }
+    if (Object.keys(entries).length === 0) return this.err(500, { message: `path '${fp}' not found in archive` });
+    return Buffer.from(`FAKETAR${JSON.stringify(entries)}`, 'utf8');
+  }
+
   private simulateExec(vm: FakeVm, command: string[], input?: string): { exitcode: number; out: string; err: string } {
     const [exe, ...args] = command;
     if (exe?.endsWith('pc-connector') || exe?.endsWith('pc-connector.exe')) {
       if (args[0] === 'add-user') return { exitcode: 0, out: 'user created\n', err: '' };
+      if (args[0] === 'append-file' && args[1] === '--base64') {
+        const f = args[2] ?? '';
+        const prev = Buffer.from(vm.fs.get(f) ?? '', 'base64');
+        vm.fs.set(f, Buffer.concat([prev, Buffer.from(input ?? '', 'base64')]).toString('base64'));
+        return { exitcode: 0, out: '', err: '' };
+      }
+      if (args[0] === 'restore-archive') {
+        const opt = (k: string) => args[args.indexOf(k) + 1] ?? '';
+        const archive = Buffer.from(vm.fs.get(opt('--archive')) ?? '', 'base64').toString('utf8');
+        if (!archive.startsWith('FAKETAR')) return { exitcode: 2, out: '', err: 'not an archive\n' };
+        vm.fs.delete(opt('--archive'));
+        const entries = JSON.parse(archive.slice(7)) as Record<string, string>;
+        const source = opt('--source');
+        const guestParent = source.slice(this.fileRestoreRoot.length, source.lastIndexOf('/')) || '/';
+        let folder = `${guestParent.replace(/\/$/, '')}/${opt('--folder')}`;
+        for (let i = 2; [...vm.fs.keys()].some((k) => k.startsWith(`${folder}/`)); i++)
+          folder = `${guestParent.replace(/\/$/, '')}/${opt('--folder')} (${i})`;
+        let bytes = 0;
+        for (const [rel, content] of Object.entries(entries)) {
+          vm.fs.set(`${folder}/${rel}`, content);
+          bytes += Buffer.byteLength(content);
+        }
+        const restoredTo = `${folder}/${source.slice(source.lastIndexOf('/') + 1)}`;
+        return { exitcode: 0, out: JSON.stringify({ restoredTo, bytes, items: Object.keys(entries).length }), err: '' };
+      }
       if (args[0] === 'screenshot') return { exitcode: 0, out: 'iVBORw0KGgo=\n', err: '' };
       if (args[0] === 'write') {
         vm.fs.set(args[1] ?? '', input ?? '');

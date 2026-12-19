@@ -3,7 +3,7 @@
  * HTTP upgrade; the first frame must be `hello` with the same host id. Any invalid frame closes the
  * socket with 4400.
  */
-import { CLOSE_CODES, decodeHostMessage, type HostMessage } from '@pc/protocol';
+import { CLOSE_CODES, decodeHostMessage, type HostMessage, normalizeJobErrorCode } from '@pc/protocol';
 import type WebSocket from 'ws';
 import type { CoreAdapter, HostAuth } from './core-adapter';
 import type { JobDispatcher } from './dispatcher';
@@ -51,6 +51,7 @@ export function handleHostSocket(ws: WebSocket, auth: HostAuth, ip: string | nul
         clearTimeout(handshake);
         conn.ready = true;
         conn.agentVersion = msg.agentVersion;
+        conn.features = new Set(msg.features ?? []);
         conn.send({ type: 'welcome', heartbeatSec: d.heartbeatSec }, d.metrics);
         d.coalescer.add({
           hostId: auth.hostId,
@@ -93,7 +94,7 @@ export function handleHostSocket(ws: WebSocket, auth: HostAuth, ip: string | nul
         return;
       case 'job_update': {
         if (!conn.ready) return reject(CLOSE_CODES.INVALID_MESSAGE, 'hello expected');
-        const { jobId, status, progress, step, error, result } = msg;
+        const { jobId, status, progress, step, error, errorCode, result } = msg;
         conn.chain = conn.chain
           .then(() =>
             d.core.updateJobFromHost(auth.hostId, {
@@ -102,12 +103,13 @@ export function handleHostSocket(ws: WebSocket, auth: HostAuth, ip: string | nul
               progress,
               step,
               ...(error !== undefined ? { error } : {}),
+              ...(errorCode !== undefined ? { errorCode: normalizeJobErrorCode(errorCode) ?? undefined } : {}),
               ...(result !== undefined ? { result } : {}),
             }),
           )
           .then(() => {
             if (status !== 'running') {
-              log.info({ hostId: auth.hostId, jobId, status, error }, 'job finished');
+              log.info({ hostId: auth.hostId, jobId, status, error, errorCode }, 'job finished');
               d.metrics.inc('pc_gateway_jobs_finished_total', 'Jobs finished by host agents', { status });
             }
           })
