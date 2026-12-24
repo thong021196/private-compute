@@ -9,14 +9,14 @@
     "build": "tsup",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
-    "scale": "tsup && tsx test/scale/ws-scale.ts"
+    "scale": "tsup && tsx test/scale/ws-scale.ts",
+    "scale:screens": "tsx test/scale/relay-scale.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
     "@pc/core": "*",
     "@pc/protocol": "*",
     "fastify": "5.12.10",
-    "guacamole-lite": "1.2.0",
     "ws": "8.23.4",
     "zod": "4.6.7"
   },

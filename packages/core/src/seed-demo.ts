@@ -470,11 +470,19 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
     for (const m of ms) {
       const id = newId('mch');
       mid[m.key] = id;
-      const meta = m.kind === 'physical' ? { hostname: 'MINHAN-GD-01', cpu: 'Intel Core i7-12700 · 12 lõi' } : {};
+      const meta = {};
+      if (m.kind === 'physical') {
+        m.host = newId('hst');
+        await tx.execute(
+          sql`insert into hosts (id, org_id, name, kind, platform, status, os, cpu_cores, ram_mb, disk_gb, disk_used_gb, cpu_pct, agent_version, ip, token_hash, last_seen_at, created_at)
+              values (${m.host}, ${orgId}, 'MINHAN-GD-01', 'pc', 'pc', 'online', ${m.os}, ${m.vcpu}, ${m.ram}, 512, 210, 6, '2.4.1', '113.161.70.21',
+                      ${sha256(m.host)}, now(), ${vn(m.created, '09:00', now)})`,
+        );
+      }
       await tx.execute(
         sql`insert into machines (id, org_id, name, kind, host_id, template_id, owner_user_id, os, vcpu, ram_mb, disk_gb, status, backup_mode, external_ref, location, meta, last_backup_at, created_at)
             values (${id}, ${orgId}, ${m.name}, ${m.kind}::machine_kind, ${m.host}, ${m.tpl}, ${m.owner ? uid[m.owner] : null}, ${m.os}, ${m.vcpu}, ${m.ram}, ${m.disk},
-                    ${m.status}::machine_status, ${m.backup}::backup_mode, ${m.kind === 'physical' ? null : `vm-${m.key}`},
+                    ${m.status}::machine_status, ${m.backup}::backup_mode, ${m.kind === 'physical' ? 'this-pc' : `vm-${m.key}`},
                     ${m.kind === 'physical' ? 'Phòng giám đốc, tầng 3' : null}, ${JSON.stringify(meta)}::jsonb,
                     ${m.kind === 'physical' ? null : vn(-1, '23:04', now)}, ${vn(m.created, '09:00', now)})`,
       );

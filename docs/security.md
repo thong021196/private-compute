@@ -16,7 +16,7 @@ Every control below is enforced in `packages/core` (so the web API, the gateway 
 
 ## Consent for screens
 - Nobody views an employee's machine without that employee accepting a request on their own machine (view or control, 5-minute expiry). The viewed person sees a banner for the whole session and can end it. Shared and AI-agent machines are viewable by staff and audited.
-- Desktop tokens are AES-256-CBC (guacamole-lite format), valid 60 s, single use, and carry the session policies (clipboard in/out, file transfer, printing, watermark). Office-network policies (`officeCidrs`, IPv4/IPv6) block desktop grants from outside.
+- Desktop tokens are AES-256-CBC, valid 60 s, single use, and carry the session policies (clipboard in/out, file transfer, printing, watermark). Office-network policies (`officeCidrs`, IPv4/IPv6) block desktop grants from outside.
 
 ## AI agents (least agency)
 - Each agent has its own identity and token (hashed), a responsible human, and scopes: allowed folders (read/write), web allowlist, apps, shell on/off, trash-only deletes, hours.
@@ -32,10 +32,15 @@ Every control below is enforced in `packages/core` (so the web API, the gateway 
 - `audit_events` is append-only: database triggers reject `UPDATE`, `DELETE` and `TRUNCATE`. Every mutation writes its event in the same transaction, separating people, AI agents, hosts and the system. Retained one year; CSV export.
 
 ## Transport and infrastructure
-- Hosts connect outbound only (TLS WebSocket); no inbound ports on customer networks. Host tokens are validated at upgrade; malformed messages close the socket (4400); failed token attempts are rate-limited per IP.
+- Hosts connect outbound only (TLS WebSocket); no inbound ports on customer networks, for screens too. A relay id is random, single use, valid for seconds and only for the host it was issued to; the listener guacd connects to accepts guacd's address only.
+- Windows passwords typed to open a screen are held in memory for that connection, never stored or logged.
+- Every right to an open screen is revocable at once: sign-out, offboarding, role change, consent ended, computer reassigned or company closed end the tunnel (instant notice, plus a check every 60 s). Host tokens are validated at upgrade; malformed messages close the socket (4400); failed token attempts are rate-limited per IP.
 - Security headers and a Content-Security-Policy are set by the web app; `X-Powered-By` is disabled; logs redact tokens.
 
 ## Known limits
+- Watching an AI agent's Windows computer opens a Windows session, so it asks for that computer's Windows password.
+- The RDP certificate of a computer is not pinned: the leg between the agent and a virtual machine inside the customer's network trusts that network (for an office PC the leg is loopback).
+- The Windows installer is unsigned until you build it with your own code-signing certificate; host agents do not update themselves.
 - SSO is OIDC only (no SAML) and there is no "require SSO" switch yet; email-code sign-in still works (with MFA) in SSO organisations.
 - Real Google/Microsoft tenants, real DNS TXT verification and real hypervisors were not reachable in the build environment; they are covered by protocol-faithful fakes (see `docs/testing.md`).
 - Mail delivery is at-least-once. Desktop tokens are not bound to the client IP (they are single use and expire in 60 s).

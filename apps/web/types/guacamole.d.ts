@@ -18,12 +18,17 @@ declare module 'guacamole-common-js' {
     interface OutputStream {
       onack: ((status: Status) => void) | null;
     }
+    interface InputStream {
+      sendAck(message: string, code: number): void;
+    }
     class Display {
       getElement(): HTMLElement;
       getWidth(): number;
       getHeight(): number;
       scale(scale: number): void;
       showCursor(shown: boolean): void;
+      draw(layer: unknown, x: number, y: number, url: string): void;
+      drawStream: (layer: unknown, x: number, y: number, stream: InputStream, mimetype: string) => void;
       onresize: ((width: number, height: number) => void) | null;
     }
     class Client {
@@ -37,7 +42,12 @@ declare module 'guacamole-common-js' {
       createFileStream(mimetype: string, filename: string): OutputStream;
       onstatechange: ((state: number) => void) | null;
       onerror: ((status: Status) => void) | null;
-      onclipboard: unknown;
+      onclipboard: ((stream: InputStream, mimetype: string) => void) | null;
+      onfile: ((stream: InputStream, mimetype: string, filename: string) => void) | null;
+      /** guacd needs these connection parameters (username, password, domain) to go on. */
+      onrequired: ((parameters: string[]) => void) | null;
+      createArgumentValueStream(mimetype: string, name: string): OutputStream;
+      createClipboardStream(mimetype: string): OutputStream;
       onname: ((name: string) => void) | null;
     }
     class Mouse {
@@ -59,7 +69,28 @@ declare module 'guacamole-common-js' {
       onkeyup: ((keysym: number) => void) | null;
       reset(): void;
     }
+    class StringReader {
+      constructor(stream: InputStream);
+      ontext: ((text: string) => void) | null;
+      onend: (() => void) | null;
+    }
+    class StringWriter {
+      constructor(stream: OutputStream);
+      sendText(text: string): void;
+      sendEnd(): void;
+    }
+    class DataURIReader {
+      constructor(stream: InputStream, mimetype: string);
+      getURI(): string;
+      onend: (() => void) | null;
+    }
+    class BlobReader {
+      constructor(stream: InputStream, mimetype: string);
+      getBlob(): Blob;
+      onend: (() => void) | null;
+    }
     class BlobWriter {
+      sendEnd(): void;
       constructor(stream: OutputStream);
       sendBlob(blob: Blob): void;
       onprogress: ((blob: Blob, offset: number) => void) | null;

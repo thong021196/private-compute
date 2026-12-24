@@ -21,7 +21,7 @@ import {
 
 export const roleEnum = pgEnum('role', ['owner', 'admin', 'support', 'member']);
 export const memberStatusEnum = pgEnum('member_status', ['active', 'invited', 'suspended']);
-export const platformEnum = pgEnum('platform', ['hyperv', 'proxmox', 'mock']);
+export const platformEnum = pgEnum('platform', ['hyperv', 'proxmox', 'mock', 'pc']);
 export const hostStatusEnum = pgEnum('host_status', ['registering', 'online', 'offline']);
 export const machineKindEnum = pgEnum('machine_kind', ['employee', 'shared', 'agent', 'physical']);
 export const machineStatusEnum = pgEnum('machine_status', ['creating', 'running', 'stopped', 'error', 'deleting']);
@@ -387,6 +387,12 @@ export const registrationCodes = pgTable('registration_codes', {
     .notNull()
     .references(() => orgs.id, { onDelete: 'cascade' }),
   createdBy: text('created_by'),
+  /** 'server' connects a hypervisor; 'pc' connects one office PC (Windows installer). */
+  kind: text('kind').notNull().default('server'),
+  /** kind 'pc': the person who will use the computer (null → an admin assigns it later). */
+  ownerUserId: text('owner_user_id').references(() => users.id, { onDelete: 'cascade' }),
+  /** kind 'pc': the machine created when the code was used, so the wizard that made the code can follow it. */
+  machineId: text('machine_id'),
   expiresAt: ts('expires_at').notNull(),
   usedAt: ts('used_at'),
   createdAt: createdAt(),
@@ -402,6 +408,8 @@ export const hosts = pgTable(
     name: text('name').notNull(),
     location: text('location').notNull().default(''),
     platform: platformEnum('platform').notNull(),
+    /** 'server' runs virtual computers; 'pc' is the agent on one office PC (hidden from the Servers pages). */
+    kind: text('kind').notNull().default('server'),
     status: hostStatusEnum('status').notNull().default('registering'),
     os: text('os').notNull().default(''),
     cpuCores: integer('cpu_cores').notNull().default(0),

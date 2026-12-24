@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -373,17 +374,26 @@ const main = async () => {
     const p = lan.page;
     await p.goto(`${BASE}/${L}/me`);
     await p.locator('.ph .btn-secondary').click();
-    const next = p.locator('[role="dialog"] .m-f .btn-primary');
-    await next.click();
-    await next.click();
-    await p.fill('[role="dialog"] input[data-autofocus]', `Máy bàn ${Date.now() % 1000}`);
-    await p.fill('[role="dialog"] input.mono', 'DESKTOP-7KQ2');
-    await p.fill('[role="dialog"] input[placeholder="Core i5"]', 'Core i5');
+    const code = (await p.locator('.pc-code').innerText()).trim();
+    if (!/^PCR-/.test(code)) throw new Error(`code=${code}`);
     await shot(p, `flow-me-addpc-${L}`);
-    await next.click();
-    await p.locator('[role="dialog"] .note', { hasText: /Máy thật|Physical PC/ }).waitFor();
-    await next.click();
-    await p.waitForSelector('.toast');
+    // What the Windows installer does: register with the code, then run.
+    const cfg = path.join(os.tmpdir(), `pc-e2e-host-pc-${L}-${process.pid}.json`);
+    const cli = fileURLToPath(new URL('../../host-agent/dist/cli.js', import.meta.url));
+    const name = `OFFICE-${L}-${Date.now() % 10000}`.toUpperCase();
+    execFileSync('node', [
+      cli,
+      'register',
+      ...['--server', GATEWAY, '--code', code, '--platform', 'pc', '--name', name, '--config', cfg],
+    ]);
+    const pcAgent = spawn('node', [cli, 'run', '--config', cfg], { stdio: 'ignore' });
+    try {
+      await p.locator('[role="dialog"] .note', { hasText: name }).waitFor();
+      await p.locator('[role="dialog"] .m-f .btn-primary').click();
+      await p.getByText(name).first().waitFor();
+    } finally {
+      pcAgent.kill();
+    }
     // Attach AI to Lan's own computer (if not attached yet)
     await p.goto(`${BASE}/${L}/me`);
     const attach = p.locator('button', { hasText: /Gắn AI vào máy này|Attach AI to this computer/ }).first();
@@ -811,6 +821,11 @@ const main = async () => {
        where o.slug='minh-an' and m.status='running' and a.status <> 'stopped' order by a.created_at limit 1`,
     );
     if (!agentId) throw new Error('no agent with a running machine');
+    // The demo company's servers do not exist: put this computer on the live (mock) one.
+    psql(
+      `update machines set host_id='${newHostId}', external_ref=(select external_ref from machines where host_id='${newHostId}' and status='running' limit 1) || '-ai'
+       where id=(select machine_id from ai_agents where id='${agentId}')`,
+    );
     const grants = [];
     page.on('request', (r) => {
       if (/\/api\/v1\/machines\/[^/]+\/desktop$/.test(r.url()) && r.method() === 'POST') grants.push(r.postDataJSON());
@@ -822,7 +837,11 @@ const main = async () => {
     const body = await res.json();
     if (res.status() !== 200 || body.mode !== 'view') throw new Error(`grant ${res.status()} ${JSON.stringify(body)}`);
     if (!grants.some((g) => g?.mode === 'view')) throw new Error('viewer did not ask for a view-only grant');
-    // No guacd in this sandbox: the tunnel fails and the viewer shows its error state with a retry.
+    // Windows asks who is signing in first; then, with no guacd here, the viewer shows its error state with a retry.
+    const signIn = page.locator('[data-testid="agent-live"] .desk-signin');
+    await signIn.locator('input').first().fill('ai');
+    await signIn.locator('input[type=password]').fill('x');
+    await signIn.locator('button[type=submit]').click();
     await page.waitForSelector('[data-testid="agent-live"] .desk-embedded[data-conn="error"]', { timeout: 30000 });
     await page.locator('[data-testid="agent-live"] .dark-ovl button', { hasText: /Kết nối lại|Reconnect/ }).waitFor();
     await shot(page, `flow-live-view-${L}`);

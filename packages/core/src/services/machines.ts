@@ -45,6 +45,8 @@ export type SizeKey = keyof typeof SIZES;
 const VIEW_REQUEST_TTL_MS = 5 * 60_000;
 const VIEW_SESSION_TTL_MS = 2 * 3_600_000;
 const DESKTOP_TOKEN_TTL_MS = 60_000;
+/** Placeholder in desktop tokens; not resolvable (RFC 2606), so a token can never make guacd dial anywhere by itself. */
+const RELAY_HOSTNAME = 'relay.invalid';
 
 const idSchema = z.string().min(1).max(64);
 const machineNameSchema = z.string().transform(cleanName).pipe(z.string().min(1).max(40));
@@ -88,17 +90,20 @@ const machineFrom = sql`from machines m
 export const machineSelect = sql`select ${machineColumns} ${machineFrom}`;
 
 export function toMachineDto(r: MachineRow): MachineDto {
+  // An office PC is its own "server": that technical row is not shown as a place the computer runs on.
+  const phys = r.kind === 'physical';
   return {
     id: r.id,
     name: r.name,
     kind: r.kind,
-    status: r.status,
+    status: phys && !r.hostId ? 'stopped' : r.status,
+    linked: !phys || !!r.hostId,
     os: r.os,
     vcpu: r.vcpu,
     ramMb: r.ramMb,
     diskGb: r.diskGb,
-    hostId: r.hostId,
-    hostName: r.hostName,
+    hostId: phys ? null : r.hostId,
+    hostName: phys ? null : r.hostName,
     location: r.location,
     templateId: r.templateId,
     owner: r.ownerId ? { userId: r.ownerId, name: r.ownerName ?? '' } : null,
@@ -231,7 +236,7 @@ export async function lockHostCapacity(db: Db, orgId: string, hostId: string): P
   const h = await one<{ id: string; name: string; status: string; ramMb: number; diskGb: number; diskUsedGb: number }>(
     db,
     sql`select id, name, status, ram_mb as "ramMb", disk_gb as "diskGb", disk_used_gb as "diskUsedGb"
-        from hosts where id = ${hostId} and org_id = ${orgId} for update`,
+        from hosts where id = ${hostId} and org_id = ${orgId} and kind = 'server' for update`,
   );
   if (!h) throw notFound('Host');
   const used = await one<{ ram: number; pendingDisk: number }>(
@@ -413,7 +418,8 @@ function connectionFor(
   const linux = /ubuntu|linux|debian/i.test(m.os);
   const type: 'rdp' | 'ssh' = linux && m.kind === 'agent' ? 'ssh' : 'rdp';
   const s = policies.session;
-  const hostname = typeof m.meta?.hostname === 'string' ? m.meta.hostname : (m.externalRef ?? m.id);
+  // Never an address here: the gateway asks the machine's own server (its agent) to connect, and fills these in.
+  const hostname = RELAY_HOSTNAME;
   const settings: Record<string, string | number | boolean> =
     type === 'ssh'
       ? { hostname, port: 22, 'disable-copy': !s.clipboardOut, 'disable-paste': !s.clipboardIn }
@@ -606,47 +612,29 @@ export const machines: MachineService = {
     });
   },
 
-  async addPhysical(ctx, input) {
-    const u = userOf(ctx);
+  async assignOwner(ctx, machineId, userId) {
+    requireAdmin(ctx);
     const orgId = orgOf(ctx);
-    const p = parse(
-      z.object({
-        name: machineNameSchema,
-        hostname: z
-          .string()
-          .trim()
-          .min(1)
-          .max(253)
-          .regex(/^[A-Za-z0-9._-]+$/, 'Letters, digits, dot, dash or underscore'),
-        os: z.string().trim().min(1).max(80),
-        cpu: z.string().trim().max(120),
-        ramMb: z.number().int().min(0).max(4_194_304),
-        location: z.string().trim().max(120).optional(),
-      }),
-      input,
-    );
-    const policies = await loadPolicies(ctx.db, orgId);
-    if (!policies.session.selfAddPhysical && !isAdmin(u.role)) {
-      throw new AppError('POLICY', 'Your company does not allow adding your own PC', {
-        policy: 'session.selfAddPhysical',
-      });
-    }
-    const cores = Number(/(\d+)\s*(?:cores?|lõi|c\b)/i.exec(p.cpu)?.[1] ?? 0);
-    const id = newId('mch');
+    const to = parse(idSchema.nullable(), userId);
     return inTx(ctx, async (c) => {
+      const m = await rawMachine(c.db, orgId, parse(idSchema, machineId), true);
+      if (m.kind !== 'physical')
+        throw new AppError('VALIDATION', 'Only office PCs can be reassigned here', { reason: 'not_physical' });
+      const [next] = to ? await activeMembers(c.db, orgId, [to]) : [];
+      if (m.ownerUserId === to) return loadMachineDto(c, m.id);
+      // A new person never inherits the previous person's running consent.
       await c.db.execute(
-        sql`insert into machines (id, org_id, name, kind, owner_user_id, os, vcpu, ram_mb, disk_gb, status, backup_mode, location, meta)
-            values (${id}, ${orgId}, ${p.name}, 'physical', ${u.userId}, ${p.os}, ${cores}, ${p.ramMb}, 0, 'running', 'na',
-                    ${p.location ?? null}, ${JSON.stringify({ hostname: p.hostname, cpu: p.cpu })}::jsonb)`,
+        sql`update view_requests set status = 'ended' where machine_id = ${m.id} and status in ('pending', 'accepted')`,
       );
+      await c.db.execute(sql`update machines set owner_user_id = ${to} where id = ${m.id}`);
       await recordAudit(c, {
-        action: 'machine.add_physical',
+        action: 'machine.assign',
         targetType: 'machine',
-        targetId: id,
-        targetLabel: p.name,
-        meta: { hostname: p.hostname, os: p.os },
+        targetId: m.id,
+        targetLabel: m.name,
+        meta: { from: m.ownerUserId, to, name: next?.name ?? '' },
       });
-      return loadMachineDto(c, id);
+      return loadMachineDto(c, m.id);
     });
   },
 
@@ -796,6 +784,9 @@ export const machines: MachineService = {
       let jobId: string | null = null;
       if (m.kind === 'physical' || !m.hostId || (!m.externalRef && (running?.n ?? 0) === 0)) {
         await c.db.execute(sql`delete from machines where id = ${m.id}`);
+        // An office PC's agent has nothing else to do: revoke its token (the gateway drops the connection).
+        if (m.kind === 'physical' && m.hostId)
+          await c.db.execute(sql`delete from hosts where id = ${m.hostId} and kind = 'pc'`);
       } else {
         await c.db.execute(sql`update machines set status = 'deleting' where id = ${m.id}`);
         [jobId = null] = await createJobs(c.db, [
@@ -844,6 +835,8 @@ export const machines: MachineService = {
       }
       const prev = new Set(before.map((b) => b.userId));
       const next = new Set(members.map((u) => u.userId));
+      for (const gone of prev)
+        if (!next.has(gone)) await c.db.execute(sql`select pg_notify('pc_desktop', ${`access:${m.id}:${gone}`})`);
       await recordAudit(c, {
         action: 'machine.access',
         targetType: 'machine',
@@ -927,6 +920,7 @@ export const machines: MachineService = {
       const staff = isStaff(u.role);
       let mode: DesktopGrant['mode'] | null = null;
       let usedRequest: string | null = null;
+      let viewUntil: number | null = null;
       if (m.kind === 'employee' || m.kind === 'physical') {
         if (m.ownerUserId === u.userId) mode = 'use';
         else if (!staff) throw notFound('Machine');
@@ -957,6 +951,7 @@ export const machines: MachineService = {
           }
           mode = vr.mode;
           usedRequest = vrId;
+          viewUntil = vr.expiresAt.getTime();
         }
       } else if (m.kind === 'shared') {
         if (await canUseMachine(c.db, m, u.userId)) mode = 'use';
@@ -980,6 +975,15 @@ export const machines: MachineService = {
         });
       if (m.status !== 'running')
         throw new AppError('CONFLICT', 'Machine is not running', { reason: `machine_${m.status}` });
+      const h = m.hostId
+        ? await one<{ status: string }>(c.db, sql`select status from hosts where id = ${m.hostId}`)
+        : undefined;
+      if (!h || !m.externalRef)
+        throw new AppError('CONFLICT', 'The Private Compute app is not installed on this computer', {
+          reason: 'agent_missing',
+        });
+      if (h.status === 'offline')
+        throw new AppError('CONFLICT', "This computer's server is offline", { reason: 'host_offline' });
       const policies = await loadPolicies(c.db, orgId);
       const expiresAt = new Date(now.getTime() + DESKTOP_TOKEN_TTL_MS);
       const payload: DesktopTokenPayload = {
@@ -990,6 +994,10 @@ export const machines: MachineService = {
         orgId,
         mode,
         viewRequestId: usedRequest,
+        machineRef: m.externalRef,
+        sid: ctx.sessionId ?? null,
+        until: viewUntil,
+        joinOnly: usedRequest !== null,
         exp: expiresAt.getTime(),
         jti: newId('dsk'),
       };
@@ -1159,13 +1167,13 @@ export const machines: MachineService = {
     return toViewDto(r, now);
   },
 
-  async listPendingViewRequestsForMe(ctx) {
+  async listPendingViewRequestsForMe(ctx, opts) {
     const u = userOf(ctx);
     const orgId = orgOf(ctx);
     const now = nowOf(ctx);
     const r = await rows<ViewRow>(
       ctx.db,
-      sql`${viewSelect} where v.org_id = ${orgId} and m.owner_user_id = ${u.userId} and v.status = 'pending' and v.expires_at > ${now}
+      sql`${viewSelect} where v.org_id = ${orgId} and m.owner_user_id = ${u.userId} and v.status in ('pending', ${opts?.active ? 'accepted' : 'pending'}) and v.expires_at > ${now}
           order by v.created_at desc limit 20`,
     );
     return r.map((x) => toViewDto(x, now));

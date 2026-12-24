@@ -130,7 +130,7 @@ async function pickHost(db: Db, orgId: string, ramMb: number, diskGb: number): P
         left join lateral (select coalesce(sum(ram_mb) filter (where status <> 'deleting'), 0) as ram,
                                   coalesce(sum(disk_gb) filter (where status = 'creating'), 0) as pdisk
                            from machines m where m.host_id = h.id) a on true
-        where h.org_id = ${orgId} and h.status = 'online'
+        where h.org_id = ${orgId} and h.kind = 'server' and h.status = 'online'
           and h.ram_mb - a.ram >= ${ramMb} and h.disk_gb - h.disk_used_gb - a.pdisk >= ${diskGb}
         order by h.ram_mb - a.ram desc limit 1`,
   );

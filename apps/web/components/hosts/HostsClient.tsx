@@ -17,11 +17,9 @@ type Os = 'hyperv' | 'proxmox' | 'fresh';
 /** "Connect server" button + 4-step wizard with a real registration code. Opens with ?connect=1. */
 export function ConnectHostLauncher({
   gatewayUrl,
-  appUrl,
   variant = 'primary',
 }: {
   gatewayUrl: string;
-  appUrl: string;
   variant?: 'primary' | 'secondary';
 }) {
   const { t } = useT();
@@ -42,20 +40,12 @@ export function ConnectHostLauncher({
         <Icon name="plus" />
         {t('hosts.connect')}
       </button>
-      {open ? <ConnectHostWizard onClose={close} gatewayUrl={gatewayUrl} appUrl={appUrl} /> : null}
+      {open ? <ConnectHostWizard onClose={close} gatewayUrl={gatewayUrl} /> : null}
     </>
   );
 }
 
-function ConnectHostWizard({
-  onClose,
-  gatewayUrl,
-  appUrl,
-}: {
-  onClose: () => void;
-  gatewayUrl: string;
-  appUrl: string;
-}) {
+function ConnectHostWizard({ onClose, gatewayUrl }: { onClose: () => void; gatewayUrl: string }) {
   const { t, fmt, locale } = useT();
   const router = useRouter();
   const toast = useToast();
@@ -116,11 +106,10 @@ function ConnectHostWizard({
     };
   }, [step, code, errRef]);
 
-  const platform = os === 'hyperv' ? 'hyperv' : 'proxmox';
   const cmd = code
     ? os === 'hyperv'
-      ? `iwr ${appUrl}/install/host-agent.ps1 -UseBasicParsing | iex; pc-host register --server ${gatewayUrl} --code ${code.code} --platform hyperv; pc-host run`
-      : `curl -fsSL ${appUrl}/install/host-agent.sh | sudo sh -s -- --server ${gatewayUrl} --code ${code.code} --platform ${platform}`
+      ? `iwr ${gatewayUrl}/install/win -UseBasicParsing | iex; Install-PcHost -Code ${code.code}`
+      : `curl -fsSL ${gatewayUrl}/install/linux | sudo sh -s -- --code ${code.code} --platform proxmox`
     : '';
   const titles = ['', t('hosts.wiz.t1'), t('hosts.wiz.t2'), t('hosts.wiz.t3'), t('hosts.wiz.t4')];
   const checks: [string, string, boolean][] = host

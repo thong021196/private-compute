@@ -192,7 +192,7 @@ export interface SeedOrgOptions {
     diskGb?: number;
     diskUsedGb?: number;
     status?: 'online' | 'offline' | 'registering';
-    platform?: 'mock' | 'hyperv' | 'proxmox';
+    platform?: 'mock' | 'hyperv' | 'proxmox' | 'pc';
     agentVersion?: string;
   }[];
   /** Creates running machines: one employee machine for owner/member, one shared machine, one agent machine. */
@@ -259,7 +259,7 @@ export async function createHost(
     diskGb?: number;
     diskUsedGb?: number;
     status?: 'online' | 'offline' | 'registering';
-    platform?: 'mock' | 'hyperv' | 'proxmox';
+    platform?: 'mock' | 'hyperv' | 'proxmox' | 'pc';
     cpuCores?: number;
     agentVersion?: string;
   } = {},
@@ -267,8 +267,8 @@ export async function createHost(
   const hostId = newId('hst');
   const token = `pch_${randomToken(32)}`;
   await db.execute(
-    sql`insert into hosts (id, org_id, name, platform, status, os, cpu_cores, ram_mb, disk_gb, disk_used_gb, agent_version, token_hash, last_seen_at)
-        values (${hostId}, ${orgId}, ${h.name ?? `Host ${rnd()}`}, ${h.platform ?? 'mock'}::platform, ${h.status ?? 'online'}::host_status, 'Mock OS',
+    sql`insert into hosts (id, org_id, name, kind, platform, status, os, cpu_cores, ram_mb, disk_gb, disk_used_gb, agent_version, token_hash, last_seen_at)
+        values (${hostId}, ${orgId}, ${h.name ?? `Host ${rnd()}`}, ${h.platform === 'pc' ? 'pc' : 'server'}, ${h.platform ?? 'mock'}::platform, ${h.status ?? 'online'}::host_status, 'Mock OS',
                 ${h.cpuCores ?? 16}, ${h.ramMb ?? 65536}, ${h.diskGb ?? 2000}, ${h.diskUsedGb ?? 100}, ${h.agentVersion ?? '2.4.1'}, ${sha256(token)}, now())`,
   );
   return { hostId, token };
@@ -292,12 +292,15 @@ export async function createMachine(
   },
 ): Promise<string> {
   const id = newId('mch');
+  // An office PC always comes with its own agent (kind 'pc'), like after running the installer.
+  const hostId =
+    m.kind === 'physical' ? (await createHost(db, orgId, { name: m.name, platform: 'pc' })).hostId : (m.hostId ?? null);
   await db.execute(
     sql`insert into machines (id, org_id, name, kind, host_id, template_id, owner_user_id, os, vcpu, ram_mb, disk_gb, status, backup_mode, external_ref)
-        values (${id}, ${orgId}, ${m.name}, ${m.kind}::machine_kind, ${m.kind === 'physical' ? null : (m.hostId ?? null)}, ${m.templateId ?? null},
+        values (${id}, ${orgId}, ${m.name}, ${m.kind}::machine_kind, ${hostId}, ${m.templateId ?? null},
                 ${m.ownerUserId ?? null}, ${m.os ?? 'Windows 11 Pro'}, ${m.vcpu ?? 2}, ${m.ramMb ?? 4096}, ${m.diskGb ?? 80},
                 ${m.status ?? 'running'}::machine_status, ${m.backupMode ?? (m.kind === 'physical' ? 'na' : 'cloud')}::backup_mode,
-                ${m.kind === 'physical' ? null : `vm-${rnd()}`})`,
+                ${m.kind === 'physical' ? 'this-pc' : `vm-${rnd()}`})`,
   );
   return id;
 }

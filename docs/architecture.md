@@ -10,13 +10,13 @@ Private Compute turns servers a business already owns into private computers for
                      │  PostgreSQL 16  ◀──── LISTEN/NOTIFY pc_jobs ────┐                                                                 │
                      │      ▲                                         │                                                                 │
  AI agents (MCP) ────▶ apps/gateway (Fastify 5 + ws) ── /v1/mcp/:agentId ── authorizeAction ── forward action ─┐                         │
- Browser desktop ────▶       │  /v1/desktop  (guacamole-lite, single-use 60 s tokens) ──▶ guacd ──▶ RDP/VNC/SSH │                       │
+ Browser desktop ────▶       │  /v1/desktop  (single-use 60 s tokens) ⇄ guacd ⇄ /v1/agent/relay ⇄ pc-host ⇄ RDP                        │
                      │       │  /v1/agent    (host WebSocket: hello, heartbeat, job_update, action_result)      │                       │
                      └───────┼──────────────────────────────────────────────────────────────────────────────────┼───────────────────────┘
                              │ outbound TLS WebSocket (no inbound ports on the customer side)                    │
                      ┌───────▼──────────────────── Customer site ───────────────────────────────────────────────▼───────┐
                      │ apps/host-agent `pc-host` (systemd / Windows service)                                             │
-                     │   drivers: proxmox (PVE REST API) · hyperv (PowerShell) · mock (development, tests)               │
+                     │   drivers: proxmox (PVE REST API) · hyperv (PowerShell) · pc (one office PC) · mock (tests)       │
                      │   VMs: employee · shared · AI agent ; physical office PCs register themselves                     │
                      │   backups: local NAS + off-site (Private Compute cloud or customer S3, Object Lock)               │
                      └──────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -41,7 +41,16 @@ Private Compute turns servers a business already owns into private computers for
 
 **Provision machines.** `machines.provision` validates host capacity, creates machines (`creating`) and `create_vm` jobs in one transaction and `NOTIFY pc_jobs`. The gateway claims jobs with `FOR UPDATE SKIP LOCKED` and sends `run_job`; the host agent reports the product's steps (reserve resources → create disk from template → boot and install connector → create user → notify). Group provisioning is one batch of jobs with shared progress.
 
-**Open a computer.** `grantDesktop` applies the consent rules (owner uses; staff need an accepted view request on employee machines; shared/agent machines are viewable and audited) and the session policies (clipboard, file transfer, printing, watermark, office networks), then mints an AES-256-CBC guacamole-lite token valid for 60 s and single use. The browser connects to the gateway tunnel, which forwards to guacd.
+**Open a computer.** `grantDesktop` applies the consent rules (owner uses; staff need an accepted view request on employee machines; shared/agent machines are viewable and audited) and the session policies (clipboard, file transfer, printing, watermark, office networks), then mints an AES-256-CBC token valid for 60 s and single use. The centre cannot reach the computer, and does not need to:
+
+1. The browser opens `/v1/desktop` on the gateway. For RDP the gateway asks for the Windows user name and password first; they stay in memory for that connection and are never stored or logged.
+2. The gateway opens a one-time TCP listener that accepts guacd only, and asks the host agent (`desktop_connect`) to carry this screen.
+3. The agent connects to the computer (its own address on that network; loopback for an office PC) and dials a WebSocket **out** to `/v1/agent/relay`. The gateway joins the two.
+4. guacd speaks RDP into the listener. The address of the computer always comes from the agent, never from the browser, the token or the gateway.
+
+This is the shape of Azure Virtual Desktop's reverse connect and Citrix's Cloud Connector. Someone watching with consent joins the owner's live session (nothing opens if nobody is using the computer) and their input is dropped in the gateway as well as in guacd. Losing the right to a screen (sign-out, offboarding, consent ended, machine reassigned) closes it at once through `NOTIFY pc_desktop`; a check every 60 s is the safety net.
+
+**Add an office PC.** The person gets a one-time code and `PrivateCompute-Setup.exe`, whose file name carries the gateway address and the code, so there is nothing to type. It installs `pc-host` as a Windows service (`pc` driver), turns Remote Desktop on with network-level authentication, and opens no firewall port. Such a PC is a host row with `kind = 'pc'` holding exactly one machine; it is left out of server lists and server alerts.
 
 **AI agents.** Each agent has its own identity, token (hashed) and scopes (folders, web allowlist, apps, shell, trash-only). MCP tool calls hit `/v1/mcp/:agentId`; the gateway normalises paths, asks `agents.authorizeAction` (audited `ok`/`blocked`) and forwards the action to the host running the agent's machine. Paused, stopped or org-wide-stopped agents are refused.
 

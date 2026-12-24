@@ -42,7 +42,7 @@ The approved visual design lives in `/home/claude/pc-design/src/*.dc.html` (HTML
 apps/web         Next.js 16 (App Router, React 19). UI for /, /app, /me, /ops, /session + REST API /api/v1/*
 apps/gateway     Fastify 5 + ws. Host-agent WebSocket (/v1/agent), host registration, job dispatch,
                  heartbeat coalescing, offline sweeper, MCP server for AI agents (/v1/mcp/:agentId),
-                 desktop tunnel (guacamole-lite → guacd, /v1/desktop)
+                 desktop tunnel + screen relay (/v1/desktop ⇄ guacd ⇄ /v1/agent/relay)
 apps/host-agent  CLI `pc-host` installed on customer hosts. Drivers: proxmox | hyperv | mock
 packages/core    Drizzle schema + migrations, domain services (contracts.ts), RBAC, audit, auth
 packages/protocol Zod schemas for gateway⇄host-agent messages and MCP tool arguments
@@ -128,7 +128,7 @@ Auth details:
 - Email code: 6 digits, sha256 stored, 10 min expiry, 5 attempts, max 5 codes / 15 min / email → `RATE_LIMITED`. In non-production the code is also written to the outbox (tests read `outbox`).
 - MFA is mandatory: `mfaPassed` becomes true only after TOTP/passkey/recovery; `ctxFromSession` throws `MFA_REQUIRED` otherwise. Signup forces MFA setup.
 - TOTP via `otplib` (30 s, 6 digits, ±1 window). Passkeys via `@simplewebauthn/server` (challenge stored server-side with 5 min expiry). 10 recovery codes (sha256 stored).
-- Desktop grant token: guacamole-lite format — AES-256-CBC with `DESKTOP_TOKEN_KEY`, payload `{ connection: { type: 'rdp' | 'vnc' | 'ssh', settings: {...} } }`, policies mapped to guacd params (`disable-copy`, `disable-paste`, `enable-drive`, `disable-download`, `disable-upload`, printing). Expires in 60 s (must be used to open the tunnel), embeds `machineId`, `userId`, `mode`.
+- Desktop grant token: AES-256-CBC with `DESKTOP_TOKEN_KEY`, payload `{ connection: { type: 'rdp' | 'vnc' | 'ssh', settings: {...} } }`, policies mapped to guacd params (`disable-copy`, `disable-paste`, `enable-drive`, `disable-download`, `disable-upload`, printing). Expires in 60 s (must be used to open the tunnel), embeds `machineId`, `userId`, `mode`.
 
 Consent rules (`grantDesktop`):
 - owner of employee/physical machine → `use`;
@@ -161,7 +161,7 @@ GET  /api/v1/members  POST /api/v1/members/invite  GET|PATCH /api/v1/members/:us
 POST /api/v1/members/:userId/offboard | /reactivate     POST /api/v1/invites/accept {token}
 GET|POST /api/v1/groups
 GET  /api/v1/hosts  POST /api/v1/hosts/registration-codes  GET|PATCH|DELETE /api/v1/hosts/:id
-GET  /api/v1/machines  POST /api/v1/machines/provision  POST /api/v1/machines/physical  POST /api/v1/machines/power
+GET  /api/v1/machines  POST /api/v1/machines/provision  POST /api/v1/machines/physical/codes  GET /api/v1/machines/physical/codes/:id  PUT /api/v1/machines/:id/owner  POST /api/v1/machines/power
 GET|PATCH|DELETE /api/v1/machines/:id  POST /api/v1/machines/:id/resize  PUT /api/v1/machines/:id/access
 POST /api/v1/machines/:id/desktop  POST /api/v1/machines/:id/view-requests  GET /api/v1/machines/:id/backups
 GET  /api/v1/view-requests/pending  POST /api/v1/view-requests/:id/decide {decision}  POST /api/v1/view-requests/:id/end
@@ -182,7 +182,8 @@ GET  /api/v1/ops/stats  GET /api/v1/ops/orgs
 - Heartbeats are coalesced in memory and flushed with **one batched UPDATE every 2 s** (`hosts.recordHeartbeats`). A sweeper runs every 30 s: hosts silent > 120 s → `offline` (+ audit `host.offline`).
 - Job dispatch: on connect and on `LISTEN pc_jobs` notifications (fallback poll 2 s), `claimJobsForHost` → `run_job`.
 - `POST|GET|DELETE /v1/mcp/:agentId` — MCP Streamable HTTP (`@modelcontextprotocol/sdk`), Bearer = agent token. Tools: `screenshot`, `click {x,y,button?}`, `type_text {text}`, `press_keys {keys}`, `list_files {path}`, `read_file {path}`, `write_file {path,content}`, `move_to_trash {path}`, `run_command {command}`, `open_url {url}`. Each call: `agents.authorizeAction` → forward `action` to the host agent running the agent's machine → await `action_result` (30 s timeout) → MCP result. Paused/stopped agents get a tool error.
-- `GET /v1/desktop` WebSocket tunnel via `guacamole-lite` to guacd (token from `grantDesktop`).
+- `GET /v1/desktop` WebSocket tunnel to guacd (token from `grantDesktop`). guacd never dials a customer: it connects back to a one-time listener in the gateway, whose other end is a WebSocket the host agent dialled out (`GET /v1/agent/relay?id=`, asked for with the system tool `desktop_connect`).
+- `GET /downloads/windows?code=PCR-…` serves `PrivateCompute-Setup.exe` for ordinary Windows PCs, named after the gateway and the code.
 - `GET /health`, `GET /metrics` (Prometheus text: connected hosts, messages/s, flush latency, RSS).
 
 ## 9. Host agent (`apps/host-agent`)

@@ -171,6 +171,7 @@ function ctxFromCached(db: Db, c: CachedCtx, ip: string | null | undefined): Ctx
     actor: { type: 'user', userId: c.userId, orgId: c.orgId, role: c.role, label: c.label },
     ip: ip ?? null,
     network: networkStatus(c.netFrom, c.netCidrs, ip),
+    sessionId: c.sid,
     ...(c.rotate ? { sessionRotationDue: true } : {}),
   };
 }
@@ -869,7 +870,11 @@ export const auth: AuthService = {
           from cur where exists (select 1 from old)
           returning id`,
     );
-    if (r) invalidateCtx({ sid: sha256(sessionToken) });
+    if (r) {
+      invalidateCtx({ sid: sha256(sessionToken) });
+      // The desktops opened with the old id now belong to the new one (the gateway follows pc_desktop).
+      await db.execute(sql`select pg_notify('pc_desktop', ${`rot:${sha256(sessionToken)}:${sha256(token)}`})`);
+    }
     return r ? { sessionToken: token } : null;
   },
 

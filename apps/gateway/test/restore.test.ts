@@ -103,7 +103,12 @@ describe('error codes', () => {
 describe('restore jobs', () => {
   it('runs restore_file and restore_vm on an agent that announced the capability', async () => {
     await connectedAgent('hst_a', 'tok_a');
-    expect([...(gw.hub.get('hst_a')?.features ?? [])]).toEqual(['restore', 'backup_browse', 'error_codes']);
+    expect([...(gw.hub.get('hst_a')?.features ?? [])]).toEqual([
+      'restore',
+      'backup_browse',
+      'error_codes',
+      'desktop_relay',
+    ]);
     const { ref, location } = await vmWithBackup('hst_a');
     const rf = await runJob('hst_a', 'restore_file', {
       externalRef: ref,

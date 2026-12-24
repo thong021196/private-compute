@@ -82,7 +82,12 @@ describe('restore protocol (additive)', () => {
       inventory: [],
     };
     const d = decodeHostMessage(encodeHostMessage(hello));
-    expect(d.ok && d.msg.type === 'hello' && d.msg.features).toEqual(['restore', 'backup_browse', 'error_codes']);
+    expect(d.ok && d.msg.type === 'hello' && d.msg.features).toEqual([
+      'restore',
+      'backup_browse',
+      'error_codes',
+      'desktop_relay',
+    ]);
     const { features: _f, ...old } = hello;
     expect(decodeHostMessage(JSON.stringify({ v: 1, ...old })).ok).toBe(true);
   });

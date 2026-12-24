@@ -310,7 +310,7 @@ export const orgs: OrgService = {
                  ${
                    withCounts
                      ? sql`(select count(*)::int from machines where org_id = o.id) as "cMachines",
-                 (select count(*)::int from hosts where org_id = o.id) as "cHosts",
+                 (select count(*)::int from hosts where org_id = o.id and kind = 'server') as "cHosts",
                  (select (count(*) filter (where status <> 'suspended'))::int from memberships where org_id = o.id) as "cPeople",
                  (select count(*)::int from ai_agents where org_id = o.id) as "cAgents"`
                      : sql`null::int as "cMachines", null::int as "cHosts", null::int as "cPeople", null::int as "cAgents"`
@@ -444,7 +444,7 @@ export const orgs: OrgService = {
       sql`select m.*, p.*, a.*, h.*,
             (select coalesce(json_agg(x order by x.name), '[]') from (
                select id, name, status, disk_gb as "diskGb", disk_used_gb as "diskUsedGb", last_seen_at as "lastSeenAt"
-               from hosts where org_id = ${orgId} and (status = 'offline' or (disk_gb > 0 and disk_used_gb * 100 >= disk_gb * 80))) x) as "hostRows",
+               from hosts where org_id = ${orgId} and kind = 'server' and (status = 'offline' or (disk_gb > 0 and disk_used_gb * 100 >= disk_gb * 80))) x) as "hostRows",
             (select coalesce(json_agg(x order by x.name), '[]') from (
                select id, name from machines where org_id = ${orgId} and kind <> 'physical' and status <> 'deleting' and backup_mode <> 'cloud'
                order by name limit 50) x) as "backupGaps",
@@ -469,7 +469,7 @@ export const orgs: OrgService = {
                order by at desc, id desc limit ${o.desktopSessionsLimit ?? 6}) x)`
                 : sql`null::json`
             } as "desktopSessions",
-            exists(select 1 from hosts where org_id = ${orgId}) as "sHosts",
+            exists(select 1 from hosts where org_id = ${orgId} and kind = 'server') as "sHosts",
             exists(select 1 from templates where org_id = ${orgId} and source_ref <> '') as "sTemplates",
             (exists(select 1 from memberships where org_id = ${orgId} and role <> 'owner') or exists(select 1 from invites where org_id = ${orgId})) as "sMembers",
             exists(select 1 from ai_agents where org_id = ${orgId}) as "sAgents",
@@ -486,7 +486,7 @@ export const orgs: OrgService = {
                     (count(*) filter (where status = 'resting'))::int as "aResting"
                from ai_agents where org_id = ${orgId}) a,
             (select count(*)::int as "hTotal", (count(*) filter (where status = 'online'))::int as "hOnline"
-               from hosts where org_id = ${orgId}) h`,
+               from hosts where org_id = ${orgId} and kind = 'server') h`,
     );
     const counts = r;
     const hostRows = (r?.hostRows ?? []).map((h) => ({

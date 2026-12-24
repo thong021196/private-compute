@@ -9,7 +9,9 @@ import fs from 'node:fs/promises';
 import {
   type Action,
   AGENT_FEATURES,
+  type BackupListArgs,
   CLOSE_CODES,
+  type DesktopConnectArgs,
   decodeGatewayMessage,
   encodeHostMessage,
   type HostMessage,
@@ -28,6 +30,7 @@ import { agentWsUrl } from './config';
 import { type Driver, DriverError, errorCodeOf } from './drivers/types';
 import { errorMessage, executeJob } from './jobs';
 import { type Logger, silentLogger } from './log';
+import { openRelay } from './relay';
 import { AGENT_VERSION } from './version';
 
 export interface HostAgentOptions {
@@ -71,6 +74,7 @@ export interface AgentStatus {
 }
 
 const MAX_BUFFERED = 8 * 1024 * 1024;
+const MAX_RELAYS = 500;
 
 export class HostAgent extends EventEmitter {
   private readonly o: Required<Omit<HostAgentOptions, 'logger' | 'backoff' | 'wsOptions' | 'statusFile'>> &
@@ -91,12 +95,15 @@ export class HostAgent extends EventEmitter {
   private cachedState: { at: number; cap: Awaited<ReturnType<Driver['capacity']>>; inventory: InventoryItem[] } | null =
     null;
   private stateDirty = true;
+  /** Grows with every finished job. */
+  private epoch = 0;
   private osDescription: string | null = null;
   private readonly pendingUpdates = new Map<string, WithoutVersion<JobUpdate>>();
   private readonly active = new Map<string, Promise<void>>();
   private readonly queue: JobSpec[] = [];
   private readonly finished = new Map<string, WithoutVersion<JobUpdate>>();
   private readonly lastRunning = new Map<string, WithoutVersion<JobUpdate>>();
+  private readonly relays = new Map<string, { close(): void }>();
   private keepaliveTimer: NodeJS.Timeout | null = null;
   private statusState: AgentStatus;
   private statusWrite: Promise<void> = Promise.resolve();
@@ -324,20 +331,23 @@ export class HostAgent extends EventEmitter {
     try {
       // CPU every beat; capacity + inventory are cached (each read can spawn PowerShell or hit the PVE API).
       const fresh = !this.stateDirty && this.cachedState && Date.now() - this.cachedState.at < this.o.stateRefreshMs;
+      const epoch = this.epoch;
+      if (!fresh) this.stateDirty = false; // a job that ends while we read sets it again
       const [cpuPct, state] = await Promise.all([
         this.o.driver.cpuPct(),
         fresh && this.cachedState
           ? Promise.resolve(this.cachedState)
           : Promise.all([this.o.driver.capacity(), this.o.driver.inventory()]).then(([cap, inv]) => {
-              this.stateDirty = false;
               this.cachedState = { at: Date.now(), cap, inventory: inv };
               return this.cachedState;
             }),
       ]);
       const { cap, inventory } = state;
       const key = JSON.stringify(inventory);
+      // Read before a job changed something: that report would undo the job's result. The next beat has the truth.
       const includeInventory =
-        key !== this.lastInventoryKey || Date.now() - this.lastInventoryAt > this.o.inventoryEveryMs;
+        epoch === this.epoch &&
+        (key !== this.lastInventoryKey || Date.now() - this.lastInventoryAt > this.o.inventoryEveryMs);
       if (
         this.send({
           type: 'heartbeat',
@@ -351,6 +361,7 @@ export class HostAgent extends EventEmitter {
         this.emit('heartbeat');
       }
     } catch (e) {
+      this.stateDirty = true;
       this.log.warn('heartbeat failed', { error: errorMessage(e) });
     } finally {
       this.heartbeatBusy = false;
@@ -384,6 +395,7 @@ export class HostAgent extends EventEmitter {
         }
         this.emitUpdate(msg);
       }).finally(() => {
+        this.epoch++;
         this.stateDirty = true; // VMs may have been created, resized or removed
         this.active.delete(job.id);
         this.emit('job', job.id);
@@ -409,8 +421,13 @@ export class HostAgent extends EventEmitter {
       // Gateway-only system tools (never reachable from MCP): read backup archives for the restore browser.
       const parsed = SYSTEM_TOOLS[msg.tool].safeParse(msg.args);
       if (!parsed.success) return reply({ ok: false, error: 'invalid arguments', errorCode: 'INVALID_REQUEST' });
-      const a = parsed.data;
-      run = () => this.o.driver.listBackupFiles(msg.machineRef, { location: a.location, path: a.path });
+      if (msg.tool === 'desktop_connect') {
+        const a = parsed.data as DesktopConnectArgs;
+        run = () => this.connectDesktop(msg.machineRef, a);
+      } else {
+        const a = parsed.data as BackupListArgs;
+        run = () => this.o.driver.listBackupFiles(msg.machineRef, { location: a.location, path: a.path });
+      }
     } else {
       if (!isToolName(msg.tool))
         return reply({ ok: false, error: `unknown tool ${msg.tool}`, errorCode: 'UNSUPPORTED' });
@@ -435,6 +452,23 @@ export class HostAgent extends EventEmitter {
     }
   }
 
+  /** Opens the computer's screen towards the gateway (see relay.ts). The address always comes from the driver. */
+  private async connectDesktop(ref: string, a: DesktopConnectArgs): Promise<{ connected: true }> {
+    if (this.relays.size >= MAX_RELAYS) throw new DriverError('BACKEND', 'too many open screens on this server');
+    const target = await this.o.driver.desktopTarget(ref, a.service);
+    const relay = await openRelay({
+      server: this.o.server,
+      token: this.o.token,
+      relayId: a.relayId,
+      target,
+      wsOptions: this.o.wsOptions,
+      onClose: () => this.relays.delete(a.relayId),
+    });
+    this.relays.set(a.relayId, relay);
+    this.log.info('screen opened', { machineRef: ref, service: a.service, open: this.relays.size });
+    return { connected: true };
+  }
+
   // ---------- status / shutdown ----------
   private setStatus(patch: Partial<AgentStatus>) {
     Object.assign(this.statusState, patch, { updatedAt: new Date().toISOString() });
@@ -452,6 +486,7 @@ export class HostAgent extends EventEmitter {
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     if (this.keepaliveTimer) clearInterval(this.keepaliveTimer);
     this.queue.length = 0;
+    for (const r of this.relays.values()) r.close();
     if (this.active.size > 0) {
       this.log.info('waiting for running jobs', { count: this.active.size });
       await Promise.race([

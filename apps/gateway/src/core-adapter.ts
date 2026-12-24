@@ -2,6 +2,7 @@
  * CoreAdapter: the only surface the gateway uses to reach @pc/core. Production wires it to the
  * real services + PostgreSQL (createCoreAdapter); unit tests inject an in-memory fake.
  */
+
 import type {
   AgentScopes,
   AgentService,
@@ -12,6 +13,7 @@ import type {
   HostService,
   MachineService,
 } from '@pc/core';
+import type { OpenDesktop } from './desktop';
 
 export interface HostAuth {
   hostId: string;
@@ -62,7 +64,7 @@ export interface JobUpdateInput {
 export interface RegisterHostInput {
   code: string;
   name: string;
-  platform: 'hyperv' | 'proxmox' | 'mock';
+  platform: 'hyperv' | 'proxmox' | 'mock' | 'pc';
   os: string;
   cpuCores: number;
   ramMb: number;
@@ -138,8 +140,17 @@ export interface CoreAdapter {
   runBackupSchedule?(): Promise<{ started: number; jobs: number; skippedForCap: number }>;
   /** Sends spend-cap alerts (50/80/100 %, once per month each) for orgs with a cap. Optional. */
   checkSpendCaps?(): Promise<{ orgs: number; alerts: number }>;
-  /** LISTEN pc_jobs; `onNotify` receives the payload (host id) or null. `onError` fires when the listener dies. */
-  listenJobs(onNotify: (hostId: string | null) => void, onError: (err: Error) => void): Promise<JobListener>;
+  /**
+   * LISTEN pc_jobs + pc_desktop; `onNotify` receives the host id or null, `onDesktop` the rights-changed notice.
+   * `onError` fires when the listener dies.
+   */
+  listenJobs(
+    onNotify: (hostId: string | null) => void,
+    onError: (err: Error) => void,
+    onDesktop?: (payload: string) => void,
+  ): Promise<JobListener>;
+  /** Of these open desktops, the ids whose right to be open is gone (left the company, consent ended, …). */
+  lostDesktops(open: OpenDesktop[]): Promise<string[]>;
   close(): Promise<void>;
 }
 
@@ -243,11 +254,33 @@ export function createCoreAdapter(db: Db, svc: CoreServices, opts: CoreAdapterOp
       const row = r.rows[0];
       return row ? { hostId: row.host_id, externalRef: row.external_ref, status: row.status } : null;
     },
-    async listenJobs(onNotify, onError) {
+    async lostDesktops(open) {
+      const r = await db.$client.query<{ id: string }>(
+        `select x.id from unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[])
+                as x(id, machine_id, user_id, org_id, host_id, view_id)
+          where not exists (select 1 from memberships m join orgs o on o.id = m.org_id
+                             where m.org_id = x.org_id and m.user_id = x.user_id and m.status = 'active' and o.deleted_at is null)
+             or not exists (select 1 from sessions s where s.user_id = x.user_id and s.expires_at > now())
+             or not exists (select 1 from machines c where c.id = x.machine_id and c.org_id = x.org_id and c.host_id = x.host_id)
+             or (x.view_id is not null and not exists (
+                  select 1 from view_requests v where v.id = x.view_id and v.status = 'accepted' and v.expires_at > now()))`,
+        [
+          open.map((d) => d.id),
+          open.map((d) => d.machineId),
+          open.map((d) => d.userId),
+          open.map((d) => d.orgId),
+          open.map((d) => d.hostId),
+          open.map((d) => d.viewRequestId),
+        ],
+      );
+      return r.rows.map((x) => x.id);
+    },
+    async listenJobs(onNotify, onError, onDesktop) {
       const client = await db.$client.connect();
       let closed = false;
       const onNotification = (msg: { channel: string; payload?: string }) => {
         if (msg.channel === 'pc_jobs') onNotify(msg.payload ? msg.payload : null);
+        else if (msg.channel === 'pc_desktop' && msg.payload) onDesktop?.(msg.payload);
       };
       const onErr = (err: Error) => {
         if (closed) return;
@@ -259,7 +292,7 @@ export function createCoreAdapter(db: Db, svc: CoreServices, opts: CoreAdapterOp
       client.on('notification', onNotification);
       client.on('error', onErr);
       try {
-        await client.query('LISTEN pc_jobs');
+        await client.query('LISTEN pc_jobs; LISTEN pc_desktop');
       } catch (e) {
         onErr(e as Error);
         throw e;
@@ -271,7 +304,7 @@ export function createCoreAdapter(db: Db, svc: CoreServices, opts: CoreAdapterOp
           client.removeListener('notification', onNotification);
           client.removeListener('error', onErr);
           try {
-            await client.query('UNLISTEN pc_jobs');
+            await client.query('UNLISTEN *');
             client.release();
           } catch (e) {
             client.release(e as Error);

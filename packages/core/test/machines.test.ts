@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type DesktopTokenPayload, decryptDesktopToken, machines, orgs } from '../src/index';
+import { type DesktopTokenPayload, decryptDesktopToken, hosts, machines, orgs } from '../src/index';
 import { one, rows } from '../src/lib/sql';
 import {
   addMember,
@@ -490,42 +490,129 @@ describe('templates and physical PCs', () => {
       'VALIDATION',
     );
   });
+});
 
-  it('addPhysical: employees may add their own PC unless the policy forbids it', async () => {
+describe('office PCs (Windows installer)', () => {
+  const pc = (code: string, name = 'MINHAN-PC-07') => ({
+    code,
+    name,
+    platform: 'pc' as const,
+    os: 'Windows 11 Pro',
+    cpuCores: 6,
+    ramMb: 16384,
+    diskGb: 512,
+    agentVersion: '1.0.0',
+  });
+
+  it('an employee adds their own PC: code → installer registers → it is theirs and opens', async () => {
     const x = await seedOrg(t.db);
-    const m = await machines.addPhysical(x.ctx.member, {
-      name: 'PC văn phòng',
-      hostname: 'MINHAN-PC-07',
-      os: 'Windows 11 Pro',
-      cpu: 'Intel i5 · 6 cores',
-      ramMb: 16384,
-    });
-    expect(m).toMatchObject({
+    const c = await hosts.createPcCode(x.ctx.member);
+    expect(c.code).toMatch(/^PCR-/);
+    expect(await hosts.pcCodeStatus(x.ctx.member, c.id)).toEqual({ machine: null, expired: false });
+    const r = await hosts.registerHost(t.db, pc(c.code));
+    const st = await hosts.pcCodeStatus(x.ctx.member, c.id);
+    expect(st.machine).toMatchObject({
+      name: 'MINHAN-PC-07',
       kind: 'physical',
       status: 'running',
-      backupMode: 'na',
+      linked: true,
       hostId: null,
+      backupMode: 'na',
       vcpu: 6,
       owner: { userId: x.member.userId },
     });
-    await expectCode(
-      machines.addPhysical(x.ctx.member, { name: 'x', hostname: 'bad host!', os: 'W', cpu: '', ramMb: 1 }),
-      'VALIDATION',
-    );
+    // The PC is a computer, not a server: it never shows among the servers.
+    expect((await hosts.listHosts(x.ctx.admin)).items.map((h) => h.id)).not.toContain(r.hostId);
+    await expectCode(hosts.getHost(x.ctx.admin, r.hostId), 'NOT_FOUND');
+    await expectCode(hosts.removeHost(x.ctx.admin, r.hostId), 'NOT_FOUND');
+    const g = await machines.grantDesktop(x.ctx.member, st.machine?.id as string);
+    const p = decryptDesktopToken<DesktopTokenPayload>(g.token);
+    expect(p).toMatchObject({ hostId: r.hostId, machineRef: 'this-pc', joinOnly: false });
+    expect(p.connection.settings.hostname).toBe('relay.invalid');
+    // Codes work once, only for their kind, and only their author can follow them.
+    await expectCode(hosts.registerHost(t.db, pc(c.code)), 'UNAUTHENTICATED');
+    const server = await hosts.createRegistrationCode(x.ctx.admin);
+    await expectCode(hosts.registerHost(t.db, pc(server.code)), 'UNAUTHENTICATED');
+    const c2 = await hosts.createPcCode(x.ctx.member);
+    await expectCode(hosts.registerHost(t.db, { ...pc(c2.code), platform: 'hyperv' }), 'UNAUTHENTICATED');
+    await expectCode(hosts.pcCodeStatus(x.ctx.admin, c2.id), 'NOT_FOUND');
+    expect((await auditRows(t.db, x.orgId, 'machine.add_physical')).length).toBe(1);
+  });
+
+  it('policy, roles and assignment', async () => {
+    const x = await seedOrg(t.db, { machines: true });
+    await expectCode(hosts.createPcCode(x.ctx.member, { ownerUserId: x.admin.userId }), 'FORBIDDEN');
+    await expectCode(hosts.createPcCode(x.ctx.member, { ownerUserId: null }), 'FORBIDDEN');
+    await expectCode(hosts.createPcCode(x.ctx.admin, { ownerUserId: 'usr_nope' }), 'NOT_FOUND');
     await orgs.updatePolicies(x.ctx.owner, { session: { selfAddPhysical: false } });
-    await expectCode(
-      machines.addPhysical(x.ctx.member, { name: 'PC 2', hostname: 'PC2', os: 'W', cpu: '', ramMb: 1 }),
-      'POLICY',
+    await expectCode(hosts.createPcCode(x.ctx.member), 'POLICY');
+    const c = await hosts.createPcCode(x.ctx.admin, { ownerUserId: null });
+    await hosts.registerHost(t.db, pc(c.code, 'LE-TAN'));
+    const id = (await hosts.pcCodeStatus(x.ctx.admin, c.id)).machine?.id as string;
+    // Nobody can open it until a person is chosen, not even the admin who added it.
+    await expectCode(machines.grantDesktop(x.ctx.admin, id), 'CONSENT_REQUIRED');
+    await expectCode(machines.assignOwner(x.ctx.member, id, x.member.userId), 'FORBIDDEN');
+    await expectCode(machines.assignOwner(x.ctx.admin, x.machineIds.member as string, null), 'VALIDATION');
+    expect((await machines.assignOwner(x.ctx.admin, id, x.member.userId)).owner?.userId).toBe(x.member.userId);
+    expect((await machines.grantDesktop(x.ctx.member, id)).mode).toBe('use');
+    // Another person takes over: a consent given by the previous one does not carry over.
+    const vr = await machines.requestView(x.ctx.admin, id, { mode: 'view', reason: '' });
+    await machines.decideView(x.ctx.member, vr.id, 'accept');
+    const g = await machines.grantDesktop(x.ctx.admin, id, { viewRequestId: vr.id });
+    expect(decryptDesktopToken<DesktopTokenPayload>(g.token).joinOnly).toBe(true);
+    await machines.assignOwner(x.ctx.admin, id, x.owner.userId);
+    await expectCode(machines.grantDesktop(x.ctx.admin, id, { viewRequestId: vr.id }), 'CONSENT_REQUIRED');
+    await expectCode(machines.grantDesktop(x.ctx.member, id), 'NOT_FOUND');
+  });
+
+  it('switched off → shown as off without alarms; on again → on; removed → its token stops working', async () => {
+    const x = await seedOrg(t.db);
+    const c = await hosts.createPcCode(x.ctx.member);
+    const r = await hosts.registerHost(t.db, pc(c.code));
+    const id = (await hosts.pcCodeStatus(x.ctx.member, c.id)).machine?.id as string;
+    const beat = (at: Date) =>
+      hosts.recordHeartbeats(t.db, [
+        { hostId: r.hostId, cpuPct: 3, diskUsedGb: 9, at, vms: [{ externalRef: 'this-pc', status: 'running' }] },
+      ]);
+    await beat(new Date(Date.now() - 600_000));
+    await hosts.markStaleHostsOffline(t.db, 120_000);
+    expect((await machines.getMachine(x.ctx.member, id)).status).toBe('stopped');
+    expect((await auditRows(t.db, x.orgId, 'host.offline')).length).toBe(0);
+    await expectCode(machines.grantDesktop(x.ctx.member, id), 'CONFLICT');
+    await beat(new Date());
+    expect((await machines.getMachine(x.ctx.member, id)).status).toBe('running');
+    await machines.remove(x.ctx.admin, id, 'MINHAN-PC-07');
+    expect(await hosts.authenticateHost(t.db, r.token)).toBeNull();
+  });
+});
+
+describe('what a server reports about its computers', () => {
+  it('a report older than the last job result does not undo it; a newer one counts', async () => {
+    const x = await seedOrg(t.db, { machines: true });
+    const id = x.machineIds.member as string;
+    const [m] = (
+      await t.db.$client.query(
+        'select host_id as "hostId", external_ref as ref, org_id as "orgId" from machines where id = $1',
+        [id],
+      )
+    ).rows;
+    await t.db.$client.query(
+      "insert into jobs (id, org_id, host_id, machine_id, type, status) values ('job_order_test', $1, $2, $3, 'start', 'succeeded')",
+      [m.orgId, m.hostId, id],
     );
-    expect(
-      (await machines.addPhysical(x.ctx.admin, { name: 'PC 3', hostname: 'PC3', os: 'W', cpu: '', ramMb: 1 })).kind,
-    ).toBe('physical');
-    expect((await auditRows(t.db, x.orgId, 'machine.add_physical')).length).toBe(2);
+    const report = (at: Date) =>
+      hosts.recordHeartbeats(t.db, [
+        { hostId: m.hostId, cpuPct: 1, diskUsedGb: 1, at, vms: [{ externalRef: m.ref, status: 'stopped' }] },
+      ]);
+    await report(new Date(Date.now() - 3000)); // batched before, written after
+    expect((await machines.getMachine(x.ctx.admin, id)).status).toBe('running');
+    await report(new Date(Date.now() + 1000));
+    expect((await machines.getMachine(x.ctx.admin, id)).status).toBe('stopped');
   });
 });
 
 describe('desktop access and consent', () => {
-  it('owner uses own machine; token is a valid guacamole-lite token reflecting policies', async () => {
+  it('owner uses own machine; token reflects the policies and names no address', async () => {
     const g = await machines.grantDesktop(o.ctx.member, o.machineIds.member as string);
     expect(g.mode).toBe('use');
     expect(g.wsUrl).toMatch(/\/v1\/desktop$/);
@@ -563,10 +650,15 @@ describe('desktop access and consent', () => {
     await expectCode(machines.grantDesktop(o.ctx.support, mid, { viewRequestId: vr.id }), 'CONSENT_REQUIRED');
     expect((await machines.listPendingViewRequestsForMe(o.ctx.member)).map((r) => r.id)).toContain(vr.id);
     expect(await machines.listPendingViewRequestsForMe(o.ctx.support)).toEqual([]);
+    expect(await machines.listPendingViewRequestsForMe(o.ctx.support, { active: true })).toEqual([]);
     await expectCode(machines.decideView(o.ctx.support, vr.id, 'accept'), 'FORBIDDEN');
     await expectCode(machines.decideView(o.ctx.member2, vr.id, 'accept'), 'NOT_FOUND');
     const acc = await machines.decideView(o.ctx.member, vr.id, 'accept');
     expect(acc.status).toBe('accepted');
+    expect((await machines.listPendingViewRequestsForMe(o.ctx.member)).map((r) => r.id)).not.toContain(vr.id);
+    expect(
+      (await machines.listPendingViewRequestsForMe(o.ctx.member, { active: true })).find((r) => r.id === vr.id)?.status,
+    ).toBe('accepted'); // the open screen keeps showing who is watching
     await expectCode(machines.decideView(o.ctx.member, vr.id, 'deny'), 'CONFLICT', 'request_accepted');
     const g = await machines.grantDesktop(o.ctx.support, mid, { viewRequestId: vr.id });
     expect(g.mode).toBe('control');
@@ -575,6 +667,9 @@ describe('desktop access and consent', () => {
     // End → no longer usable.
     await expectCode(machines.endView(o.ctx.member2, vr.id), 'NOT_FOUND');
     await machines.endView(o.ctx.member, vr.id);
+    expect(
+      (await machines.listPendingViewRequestsForMe(o.ctx.member, { active: true })).map((r) => r.id),
+    ).not.toContain(vr.id);
     await expectCode(machines.grantDesktop(o.ctx.support, mid, { viewRequestId: vr.id }), 'CONSENT_REQUIRED');
     const actions = (await auditRows(t.db, o.orgId)).map((a) => a.action);
     expect(actions).toEqual(expect.arrayContaining(['view.request', 'view.accept', 'view.end']));

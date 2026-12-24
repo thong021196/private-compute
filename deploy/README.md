@@ -45,7 +45,7 @@ What starts:
 
 In production put a TLS reverse proxy in front of `web` and `gateway`, then set `APP_URL=https://app.example.com`,
 `GATEWAY_URL=https://gw.example.com`, `GATEWAY_PUBLIC_WS=wss://gw.example.com` and `GATEWAY_TRUST_PROXY=1`.
-The gateway needs WebSocket upgrades on `/v1/agent` and `/v1/desktop`. Example (Caddy):
+The gateway needs WebSocket upgrades on `/v1/agent`, `/v1/agent/relay` and `/v1/desktop`. Example (Caddy):
 
 ```caddyfile
 app.example.com {
@@ -68,7 +68,9 @@ All variables are listed with defaults in `.env.example`. The most relevant:
 | `DATABASE_URL`                  | —                    | PostgreSQL connection string                                                                                                                                                                               |
 | `DESKTOP_TOKEN_KEY`             | —                    | 64 hex chars (AES-256); must be identical for web and gateway. Without it the desktop tunnel is disabled in production                                                                                     |
 | `DATA_ENC_KEY`                  | —                    | 64 hex chars; encrypts secrets at rest (TOTP seeds, SSO client secrets, S3 keys). Required in production, identical for web, gateway and migrate. Rotate with `DATA_ENC_KEY_ID` + `DATA_ENC_PREVIOUS_KEYS` |
-| `GUACD_HOST` / `GUACD_PORT`     | `127.0.0.1` / `4822` | guacd address                                                                                                                                                                                              |
+| `GUACD_HOST` / `GUACD_PORT`     | `127.0.0.1` / `4822` | guacd address; several separated by commas share the screens                                                                                                                                                                                              |
+| `DESKTOP_RELAY_HOST` | automatic | address guacd uses to connect back to the gateway for a screen; set it only when there is NAT between them |
+| `PC_WINDOWS_SETUP` | in the image | path of `PrivateCompute-Setup.exe`, served at `/downloads/windows` |
 | `GATEWAY_PORT`                  | `4000`               | listen port                                                                                                                                                                                                |
 | `GATEWAY_HEARTBEAT_SEC`         | `5`                  | heartbeat interval sent to host agents                                                                                                                                                                     |
 | `GATEWAY_FLUSH_MS`              | `2000`               | heartbeats are written in one batched UPDATE at this interval                                                                                                                                              |
@@ -161,6 +163,20 @@ Register-ScheduledTask -TaskName pc-cred -Action $action -User SYSTEM -RunLevel 
 ```
 
 (The temporary file must be readable by SYSTEM; delete it and the task afterwards.)
+
+### Office PCs (Windows Pro, Enterprise)
+
+An employee or admin chooses **Add an office PC** and downloads `PrivateCompute-Setup.exe`. Its file name carries the
+gateway address and the one-time code, so there is nothing to type. It installs the `pc-host` service, turns on Remote
+Desktop (with NLA) and opens no firewall port. For mass deployment:
+`PrivateCompute-Setup.exe /S /SERVER=https://gw.example.com /CODE=PCR-…` (one code per PC). Windows Home is not supported.
+
+The gateway image builds this installer. To sign it, use your company's code-signing certificate:
+
+```sh
+docker build -f deploy/Dockerfile.gateway --secret id=win_pfx,src=cert.pfx --secret id=win_pass,src=password.txt \
+  -t private-compute/gateway .
+```
 
 ### Trying it without a hypervisor
 

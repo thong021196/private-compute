@@ -72,7 +72,9 @@ export async function registerHost(opts: {
     [400, 401, 404].includes(res.status)
   ) {
     throw new Error(
-      'The registration code is invalid, expired or already used. Create a new code in Servers › Connect server.',
+      opts.driver.platform === 'pc'
+        ? 'The connection code is invalid, expired or already used. Get a new one in Private Compute › Add an office PC.'
+        : 'The registration code is invalid, expired or already used. Create a new code in Servers › Connect server.',
     );
   }
   if (res.status === 429) throw new Error('Too many attempts. Wait a minute and try again.');

@@ -14,6 +14,8 @@ import {
   type BackupListResult,
   type BackupResult,
   type Capacity,
+  DESKTOP_PORTS,
+  type DesktopService,
   type InventoryItem,
   MAX_FILE_CONTENT,
   PROVISION_STEPS,
@@ -180,6 +182,19 @@ export class HyperVDriver implements Driver {
       const ip = ips.find((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a) && !a.startsWith('169.254.'));
       return { externalRef: v.name, status: v.state === 'Running' ? 'running' : 'stopped', ...(ip ? { ip } : {}) };
     });
+  }
+
+  async desktopTarget(ref: string, service: DesktopService) {
+    const n = this.vmName(ref);
+    const out = await this.run(
+      `$vm = Get-VM -Name ${n}; [pscustomobject]@{ state = $vm.State.ToString(); ips = @($vm.NetworkAdapters | ForEach-Object { $_.IPAddresses }) } | ConvertTo-Json -Compress`,
+    );
+    const vm = JSON.parse(out) as { state: string; ips: string[] | string | null };
+    if (vm.state !== 'Running') throw new DriverError('NOT_RUNNING', 'The computer is not running.');
+    const ips = Array.isArray(vm.ips) ? vm.ips : vm.ips ? [vm.ips] : [];
+    const ip = ips.find((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a) && !a.startsWith('169.254.'));
+    if (!ip) throw new DriverError('TIMEOUT', 'The computer has no network address yet. It may still be starting.');
+    return { host: ip, port: DESKTOP_PORTS[service] };
   }
 
   // ---------- lifecycle ----------

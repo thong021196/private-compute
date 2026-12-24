@@ -47,7 +47,7 @@ first frame must be hello) · heartbeat coalescer (one `hosts.recordHeartbeats` 
 - 2 s poll with ONE query for all connected hosts; per-host serialised; undeliverable jobs failed explicitly) · ordered
   `updateJobFromHost` per host · action request map (30 s timeout, failed on disconnect) · MCP Streamable HTTP
   `/v1/mcp/:agentId` (official SDK, stateless JSON; Bearer per request; normalise path → `authorizeAction` → host; paused/stopped
-  blocked again in the gateway; per-agent rate limit; GET/DELETE → 405) · `/v1/desktop` guacamole-lite with pre-validation
+  blocked again in the gateway; per-agent rate limit; GET/DELETE → 405) · `/v1/desktop` with pre-validation (first version; replaced by the outbound relay, see architecture.md)
   (decrypt, connection type, `exp`, max lifetime, single use) · `/install/linux`, `/install/win`, `/downloads/pc-host.mjs(.sha256)` ·
   `/health`, `/metrics` (Prometheus) · pino JSON logs with redaction · WebSocket ping/pong liveness · backpressure close (4429) ·
   graceful shutdown (503, close hosts 1001, final flush) · `dist/migrate.js` for containers · maintenance every 10 min

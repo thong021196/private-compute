@@ -30,6 +30,8 @@ A = {
   'machine_rename': (('Renamed a computer', 'Đổi tên máy'), ('{actor} renamed {target}', '{actor} đổi tên {target}')),
   'machine_delete': (('Deleted a computer', 'Xoá máy'), ('{actor} deleted {target}', '{actor} xoá {target}')),
   'machine_access': (('Changed who can use a computer', 'Đổi người được dùng máy'), ('{actor} changed who can use {target}', '{actor} đổi người được dùng {target}')),
+  'machine_pc_code': (('Created a PC connection code', 'Tạo mã kết nối máy'), ('{actor} created a code to connect an office PC', '{actor} tạo mã để kết nối máy tính công ty')),
+  'machine_assign': (('Changed who uses a PC', 'Đổi người dùng máy'), ('{actor} changed who uses {target}', '{actor} đổi người dùng máy {target}')),
   'machine_add_physical': (('Added an office PC', 'Thêm máy thật'), ('{actor} added {target}', '{actor} thêm {target}')),
   'template_create': (('Created a template', 'Tạo mẫu máy'), ('{actor} created template {target}', '{actor} tạo mẫu {target}')),
   'desktop_open': (('Opened a computer', 'Mở máy'), ('{actor} opened {target}', '{actor} mở {target}')),

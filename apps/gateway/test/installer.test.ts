@@ -83,7 +83,7 @@ describe.skipIf(!canRun)('Linux installer (install-host-agent.sh)', () => {
     core = new FakeCore();
     core.codes.set('PCR-AAAA-BBBB-CCCC', 'org_1');
     ({ gw, url } = await startGateway(core, {
-      downloads: { publicUrl: null, installDir: path.join(repo, 'deploy'), bundlePath: bundle },
+      downloads: { publicUrl: null, installDir: path.join(repo, 'deploy'), windowsSetupPath: null, bundlePath: bundle },
     }));
   }, 60_000);
 

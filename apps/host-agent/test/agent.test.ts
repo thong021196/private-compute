@@ -231,6 +231,36 @@ describe('HostAgent ⇄ gateway', () => {
     expect(hb).toMatchObject({ inventory: [{ status: 'running' }] });
   });
 
+  it('a report read while a job was changing the server is not sent; the next one has the truth', async () => {
+    const driver = new MockDriver({ dataDir: dir, stepMs: 1 });
+    const a = makeAgent({ driver });
+    a.start();
+    await once(a, 'connected');
+    const real = driver.inventory.bind(driver);
+    let release = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    driver.inventory = async () => {
+      driver.inventory = real;
+      await gate; // a slow hypervisor: what it answers is already old
+      return [{ externalRef: 'vm-old', status: 'stopped' }];
+    };
+    (a as unknown as { stateDirty: boolean }).stateDirty = true;
+    const beat = a.heartbeat();
+    gw.send(gw.last, { type: 'run_job', job: { id: 'job_e', type: 'create_vm', machineId: 'mch_e', payload: {} } });
+    await gw.waitFor((m) => m.type === 'job_update' && m.jobId === 'job_e' && m.status === 'succeeded');
+    await new Promise((r) => setTimeout(r, 10));
+    release();
+    await beat;
+    const refs = () =>
+      gw.received.flatMap((m) => (m.type === 'heartbeat' ? (m.inventory ?? []).map((v) => v.externalRef) : []));
+    expect(refs()).not.toContain('vm-old');
+    await a.heartbeat();
+    await gw.waitFor((m) => m.type === 'heartbeat' && (m.inventory?.[0]?.status ?? '') === 'running');
+    expect(refs()).not.toContain('vm-old');
+  });
+
   it('re-sends progress of long jobs as a keepalive', async () => {
     const a = makeAgent({ driver: new MockDriver({ dataDir: dir, stepMs: 150 }), jobKeepaliveMs: 40 });
     a.start();
@@ -379,7 +409,7 @@ describe('restore over the wire (features, backup_list, error codes)', () => {
     a.start();
     await once(a, 'connected');
     const hello = await gw.waitFor((m) => m.type === 'hello');
-    expect(hello).toMatchObject({ features: ['restore', 'backup_browse', 'error_codes'] });
+    expect(hello).toMatchObject({ features: ['restore', 'backup_browse', 'error_codes', 'desktop_relay'] });
   });
 
   it('answers the backup_list system tool, runs restore jobs and reports errorCode', async () => {

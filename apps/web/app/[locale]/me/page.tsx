@@ -1,9 +1,9 @@
 import { type AgentDto, type MachineDto, type MemberDto, machines } from '@pc/core';
 import type { Metadata } from 'next';
 import { Icon } from '@/components/Icon';
+import { AddPcLauncher } from '@/components/machines/AddPc';
 import { MyRestoreFileButton } from '@/components/machines/RestoreClient';
 import {
-  AddPhysicalLauncher,
   AttachAiLauncher,
   ConsentPrompts,
   LiveToggle,
@@ -17,6 +17,7 @@ import { Header } from '@/components/shell/Header';
 import Link from '@/components/ui/Link';
 import { Status } from '@/components/ui/Status';
 import { loadMyMachines, loadUserShell, loadVisibleAgents } from '@/lib/data';
+import { publicUrls } from '@/lib/env';
 import { resolveLocale, serverFmt, serverT } from '@/lib/i18n';
 import { statusTone } from '@/lib/machine-ui';
 import { mfaKey } from '@/lib/member-ui';
@@ -80,7 +81,7 @@ export default async function MePage({ params }: { params: Promise<{ locale: str
             <h1 className="h1">{t('me.hello', { name: first })}</h1>
             <p className="sub">{t('me.count', { count: mine.length })}</p>
           </div>
-          {pol.session.selfAddPhysical ? <AddPhysicalLauncher /> : null}
+          {pol.session.selfAddPhysical ? <AddPcLauncher gatewayUrl={publicUrls().gatewayUrl} /> : null}
         </div>
 
         <ConsentPrompts requests={pending} machineNames={machineNames} />
@@ -214,7 +215,11 @@ export default async function MePage({ params }: { params: Promise<{ locale: str
                         {m.kind === 'shared'
                           ? t('machines.access.noteShared')
                           : m.kind === 'physical'
-                            ? t('me.physLock')
+                            ? !m.linked
+                              ? t('me.pcMissing')
+                              : m.status === 'running'
+                                ? t('me.physLock')
+                                : t('me.pcOff')
                             : t('me.mineFoot')}
                       </span>
                     </div>

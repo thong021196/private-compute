@@ -11,6 +11,7 @@ import {
   type BackupListResult,
   type BackupResult,
   type Capacity,
+  type DesktopService,
   type InventoryItem,
   normalizeAgentPath,
   PROVISION_STEPS,
@@ -33,6 +34,8 @@ export interface MockDriverOptions {
   persist?: boolean;
   /** Fail createVm at this step (testing). */
   failAtStep?: string | null;
+  /** "host:port" of a real RDP server shown as every VM's desktop (demos, end-to-end tests). */
+  desktop?: string;
 }
 
 interface MockVm {
@@ -98,6 +101,7 @@ export class MockDriver implements Driver {
   readonly platform = 'mock' as const;
   readonly dataDir: string;
   private readonly stepMs: number;
+  private readonly desktop: string | undefined;
   private readonly cap: Omit<Capacity, 'diskUsedGb'>;
   private readonly persist: boolean;
   private failAtStep: string | null;
@@ -110,6 +114,7 @@ export class MockDriver implements Driver {
     this.stepMs = opts.stepMs ?? 400;
     this.cap = { cpuCores: 32, ramMb: 131072, diskGb: 4000, ...opts.capacity };
     this.persist = opts.persist ?? true;
+    this.desktop = opts.desktop;
     this.failAtStep = opts.failAtStep ?? null;
   }
 
@@ -175,6 +180,17 @@ export class MockDriver implements Driver {
   async inventory(): Promise<InventoryItem[]> {
     await this.load();
     return [...this.vms.values()].map((vm) => ({ externalRef: vm.ref, status: vm.status, ip: vm.ip }));
+  }
+
+  /** The mock has no guest OS: with `desktop` ("host:port") every running VM shows that real desktop. */
+  async desktopTarget(ref: string, _service: DesktopService) {
+    await this.load();
+    const vm = this.vms.get(ref);
+    if (!vm) throw new DriverError('NOT_FOUND', 'machine not found');
+    if (vm.status !== 'running') throw new DriverError('NOT_RUNNING', 'The computer is not running.');
+    const m = /^(.+):(\d+)$/.exec(this.desktop ?? '');
+    if (!m) throw new DriverError('UNSUPPORTED', 'The mock hypervisor has no desktop (start it with --mock-desktop).');
+    return { host: m[1] as string, port: Number(m[2]) };
   }
 
   private async step(key: string, progress: number, onProgress: ProgressFn) {

@@ -50,6 +50,13 @@
       "when": 1797683715831,
       "tag": "0006_ctx_cache_notify",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798034515960,
+      "tag": "0007_desktop_relay",
+      "breakpoints": true
     }
   ]
 }

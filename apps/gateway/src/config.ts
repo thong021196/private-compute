@@ -20,9 +20,16 @@ export interface GatewayConfig {
   handshakeTimeoutMs: number;
   pingIntervalMs: number;
   maxJobsPerClaim: number;
-  /** AES-256 key for guacamole-lite desktop tokens (null → desktop tunnel disabled). */
+  /** AES-256 key for desktop tokens (null → desktop tunnel disabled). */
   desktopTokenKey: Buffer | null;
-  guacd: { host: string; port: number };
+  /** One or more guacd servers; every new screen goes to the one carrying the fewest. */
+  guacd: { host: string; port: number }[];
+  /** Address guacd uses to reach this gateway (null → worked out from the guacd connection). */
+  relayHost: string | null;
+  /** Folder on the guacd machine for file transfer (one private subfolder per session). */
+  guacdDriveDir: string;
+  /** How often open desktops are checked against the database, besides the instant notices. */
+  desktopRecheckMs: number;
   trustProxy: boolean;
   logLevel: string;
   /** Max MCP requests per agent per minute. */
@@ -68,7 +75,17 @@ export function loadConfig(
     pingIntervalMs: num(env.GATEWAY_PING_MS, 30_000, 100),
     maxJobsPerClaim: num(env.GATEWAY_MAX_JOBS_PER_CLAIM, 10, 1),
     desktopTokenKey: parseDesktopKey(env.DESKTOP_TOKEN_KEY),
-    guacd: { host: env.GUACD_HOST ?? '127.0.0.1', port: num(env.GUACD_PORT, 4822, 1) },
+    guacd: (env.GUACD_HOST || '127.0.0.1')
+      .split(',')
+      .map((h) => h.trim())
+      .filter(Boolean)
+      .map((h) => {
+        const m = /^([^:]+):(\d+)$/.exec(h);
+        return { host: m?.[1] ?? h, port: m ? Number(m[2]) : num(env.GUACD_PORT, 4822, 1) };
+      }),
+    relayHost: env.DESKTOP_RELAY_HOST || null,
+    guacdDriveDir: env.GUACD_DRIVE_DIR ?? '/tmp',
+    desktopRecheckMs: num(env.GATEWAY_DESKTOP_RECHECK_MS, 60_000, 100),
     trustProxy: env.GATEWAY_TRUST_PROXY === '1' || env.GATEWAY_TRUST_PROXY === 'true',
     logLevel: env.LOG_LEVEL ?? (env.NODE_ENV === 'test' ? 'silent' : 'info'),
     mcpRateLimitPerMin: num(env.GATEWAY_MCP_RATE_PER_MIN, 600, 1),

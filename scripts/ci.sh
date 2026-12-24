@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Full verification pipeline. Usage: bash scripts/ci.sh [--e2e] [--scale]
+# Full verification pipeline. Usage: bash scripts/ci.sh [--e2e] [--desktop] [--scale]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-E2E=0; SCALE=0
-for a in "$@"; do case "$a" in --e2e) E2E=1 ;; --scale) SCALE=1 ;; esac; done
+E2E=0; SCALE=0; DESKTOP=0
+for a in "$@"; do case "$a" in --e2e) E2E=1 ;; --desktop) DESKTOP=1 ;; --scale) SCALE=1 ;; esac; done
 
 step() { printf '\n\033[1m▶ %s\033[0m\n' "$*"; }
 
@@ -27,6 +27,11 @@ if [ "$E2E" = 1 ]; then
   npm run e2e -w @pc/e2e
 fi
 
+if [ "$DESKTOP" = 1 ]; then
+  step "Real screens (isolated customer site, real guacd and RDP; root)"
+  bash tests/e2e/desktop.sh
+fi
+
 if [ "$SCALE" = 1 ]; then
   step "Scale dataset (3,000 orgs / 10,000 users)"
   createdb -h 127.0.0.1 -p 54329 -U pc pc_load 2>/dev/null || true
@@ -42,5 +47,7 @@ if [ "$SCALE" = 1 ]; then
   stop_web
   step "Gateway WebSocket scale (4,200 hosts)"
   npm run scale -w @pc/gateway
+  step "1,000 open screens through one gateway"
+  npm run scale:screens -w @pc/gateway
 fi
 step "All checks passed"

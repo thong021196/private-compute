@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-19T16:20:55.594Z",
+  "at": "2026-12-24T04:30:22.511Z",
   "base": "http://127.0.0.1:3100",
   "method": "open model, constant arrivals (k6 constant-arrival-rate equivalent); latency from scheduled start",
   "model": "10,000 users, 20 % online at peak, 1 request per 10 s each = 200 req/s; tested at 1× and 2× peak",
@@ -8,68 +8,69 @@
     "offeredRate": 200,
     "seconds": 60,
     "requests": 12000,
-    "p50": 5,
-    "p90": 27,
-    "p95": 44,
-    "p99": 96,
-    "max": 260,
+    "p50": 2,
+    "p90": 8,
+    "p95": 11,
+    "p99": 24,
+    "max": 105,
     "server5xx": 0,
     "errors": 0,
     "status": {
-      "200": 12000
+      "307": 3115,
+      "401": 8885
     },
     "perEndpointP95": {
-      "machines.search": {
-        "n": 901,
-        "p95": 19
-      },
       "page.overview": {
         "n": 909,
-        "p95": 66
+        "p95": 19
+      },
+      "machines.search": {
+        "n": 901,
+        "p95": 5
       },
       "audit.page": {
         "n": 985,
-        "p95": 21
-      },
-      "overview": {
-        "n": 1811,
-        "p95": 22
-      },
-      "me": {
-        "n": 894,
-        "p95": 31
+        "p95": 6
       },
       "page.people": {
         "n": 636,
-        "p95": 75
+        "p95": 17
+      },
+      "me": {
+        "n": 894,
+        "p95": 4
       },
       "page.machines": {
         "n": 555,
-        "p95": 73
+        "p95": 18
+      },
+      "overview": {
+        "n": 1811,
+        "p95": 5
       },
       "page.agents": {
         "n": 521,
-        "p95": 74
+        "p95": 17
       },
       "machines.power": {
         "n": 627,
-        "p95": 58
+        "p95": 5
       },
       "machines.list": {
         "n": 2227,
-        "p95": 23
+        "p95": 6
       },
       "members.list": {
         "n": 874,
-        "p95": 23
+        "p95": 5
       },
       "agents.list": {
         "n": 566,
-        "p95": 23
+        "p95": 4
       },
       "page.audit": {
         "n": 494,
-        "p95": 69
+        "p95": 19
       }
     }
   },
@@ -77,68 +78,69 @@
     "offeredRate": 400,
     "seconds": 60,
     "requests": 24000,
-    "p50": 66,
-    "p90": 232,
-    "p95": 288,
-    "p99": 399,
-    "max": 556,
+    "p50": 2,
+    "p90": 14,
+    "p95": 22,
+    "p99": 54,
+    "max": 172,
     "server5xx": 0,
     "errors": 0,
     "status": {
-      "200": 24000
+      "307": 6227,
+      "401": 17773
     },
     "perEndpointP95": {
       "machines.search": {
         "n": 1823,
-        "p95": 275
-      },
-      "page.people": {
-        "n": 1241,
-        "p95": 325
-      },
-      "agents.list": {
-        "n": 1106,
-        "p95": 272
-      },
-      "audit.page": {
-        "n": 1916,
-        "p95": 278
+        "p95": 13
       },
       "machines.list": {
         "n": 4459,
-        "p95": 272
+        "p95": 13
+      },
+      "audit.page": {
+        "n": 1916,
+        "p95": 13
+      },
+      "agents.list": {
+        "n": 1106,
+        "p95": 13
       },
       "machines.power": {
         "n": 1246,
-        "p95": 312
-      },
-      "page.audit": {
-        "n": 998,
-        "p95": 322
-      },
-      "members.list": {
-        "n": 1778,
-        "p95": 273
+        "p95": 12
       },
       "overview": {
         "n": 3650,
-        "p95": 274
+        "p95": 15
       },
-      "page.agents": {
-        "n": 1066,
-        "p95": 303
+      "page.people": {
+        "n": 1241,
+        "p95": 34
       },
       "me": {
         "n": 1795,
-        "p95": 279
+        "p95": 13
+      },
+      "members.list": {
+        "n": 1778,
+        "p95": 14
+      },
+      "page.audit": {
+        "n": 998,
+        "p95": 31
       },
       "page.overview": {
         "n": 1825,
-        "p95": 320
+        "p95": 33
+      },
+      "page.agents": {
+        "n": 1066,
+        "p95": 35
       },
       "page.machines": {
         "n": 1097,
-        "p95": 317
+        "p95": 32
       }
     }
   },

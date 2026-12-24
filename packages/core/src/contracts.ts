@@ -23,6 +23,8 @@ export interface Ctx {
   now?: () => Date; // injectable clock for tests
   /** Additive (set by ctxFromSession): network policy status for this request (session.from / officeCidrs). */
   network?: { from: OrgPolicies['session']['from']; allowed: boolean };
+  /** Additive (set by ctxFromSession): sha256 id of the web session, so an open desktop ends with it. */
+  sessionId?: string;
   /** Additive (set by ctxFromSession): the session id must be rotated (privilege changed). See auth.rotateSessionIfDue. */
   sessionRotationDue?: boolean;
 }
@@ -171,6 +173,8 @@ export interface MachineDto {
   backupMode: 'cloud' | 'local' | 'none' | 'na';
   lastBackupAt: string | null;
   createdAt: string;
+  /** Physical PCs: false until the Private Compute app is installed on the computer (nothing can open it before). */
+  linked: boolean;
 }
 
 export interface TemplateDto {
@@ -289,7 +293,7 @@ export interface UsageDto {
 }
 
 export interface DesktopGrant {
-  token: string; // encrypted guacamole-lite token
+  token: string; // encrypted, single use, 60 s
   wsUrl: string; // gateway desktop tunnel URL
   expiresAt: string;
   mode: 'use' | 'view' | 'control';
@@ -479,13 +483,23 @@ export interface SessionDto {
 
 export interface HostService {
   createRegistrationCode(ctx: Ctx): Promise<{ code: string; expiresAt: string }>; // e.g. PCR-7F3K-92QD-LM8X, 24h, single use
+  /**
+   * One-time code for the Windows installer on an office PC. Employees create it for themselves (policy
+   * session.selfAddPhysical); admins for anyone, or for nobody yet (`ownerUserId: null`, assigned later).
+   */
+  createPcCode(
+    ctx: Ctx,
+    input?: { ownerUserId?: string | null },
+  ): Promise<{ id: string; code: string; expiresAt: string }>;
+  /** Did the PC of this code (made by the same person) connect yet? */
+  pcCodeStatus(ctx: Ctx, id: string): Promise<{ machine: MachineDto | null; expired: boolean }>;
   /** Called by gateway when a host agent registers with a code. Returns the long-lived host token (shown once). */
   registerHost(
     db: Db,
     input: {
       code: string;
       name: string;
-      platform: 'hyperv' | 'proxmox' | 'mock';
+      platform: 'hyperv' | 'proxmox' | 'mock' | 'pc';
       os: string;
       cpuCores: number;
       ramMb: number;
@@ -554,11 +568,8 @@ export interface MachineService {
       hostId: string;
     },
   ): Promise<{ batchId: string; machineIds: string[]; jobIds: string[] }>;
-  /** Physical PC self-registration by an employee (policy session.selfAddPhysical). */
-  addPhysical(
-    ctx: Ctx,
-    input: { name: string; hostname: string; os: string; cpu: string; ramMb: number; location?: string },
-  ): Promise<MachineDto>;
+  /** Physical PCs only: who uses this computer (admin). Open sessions on it end. */
+  assignOwner(ctx: Ctx, machineId: string, userId: string | null): Promise<MachineDto>;
   power(ctx: Ctx, machineIds: string[], action: 'start' | 'stop' | 'restart'): Promise<{ jobIds: string[] }>;
   resize(ctx: Ctx, machineId: string, size: 'small' | 'medium' | 'medium_plus' | 'large'): Promise<{ jobId: string }>;
   rename(ctx: Ctx, machineId: string, name: string): Promise<MachineDto>;
@@ -583,7 +594,8 @@ export interface MachineService {
   ): Promise<ViewRequestDto>;
   decideView(ctx: Ctx, requestId: string, decision: 'accept' | 'deny'): Promise<ViewRequestDto>; // only the machine owner
   endView(ctx: Ctx, requestId: string): Promise<void>;
-  listPendingViewRequestsForMe(ctx: Ctx): Promise<ViewRequestDto[]>;
+  /** Requests waiting for my consent; with `active`, also the ones I accepted that are still running. */
+  listPendingViewRequestsForMe(ctx: Ctx, opts?: { active?: boolean }): Promise<ViewRequestDto[]>;
   /** Additive: one view request (requester, machine owner or staff). */
   getViewRequest(ctx: Ctx, requestId: string): Promise<ViewRequestDto>;
   listJobs(

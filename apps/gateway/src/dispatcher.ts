@@ -22,7 +22,14 @@ export class JobDispatcher {
   constructor(
     private readonly core: CoreAdapter,
     private readonly hub: Hub,
-    private readonly opts: { pollIntervalMs: number; maxJobsPerClaim: number; log: Log; metrics: Metrics },
+    private readonly opts: {
+      pollIntervalMs: number;
+      maxJobsPerClaim: number;
+      log: Log;
+      metrics: Metrics;
+      /** Rights to open screens changed (channel pc_desktop). */
+      onDesktopNotice?: (payload: string) => void;
+    },
   ) {}
 
   async start(): Promise<void> {
@@ -48,6 +55,7 @@ export class JobDispatcher {
           this.opts.log.warn(errInfo(err), 'LISTEN pc_jobs connection lost, retrying');
           this.scheduleRelisten();
         },
+        (payload) => this.opts.onDesktopNotice?.(payload),
       );
       this.listening = true;
     } catch (e) {

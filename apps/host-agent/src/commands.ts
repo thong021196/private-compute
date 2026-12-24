@@ -26,7 +26,7 @@ export interface CliIo {
 export const HELP = `pc-host ${AGENT_VERSION} — Private Compute host agent
 
 Usage:
-  pc-host register --server <url> --code <PCR-XXXX-XXXX-XXXX> --platform proxmox|hyperv|mock [--name <name>] [--config <path>]
+  pc-host register --server <url> --code <PCR-XXXX-XXXX-XXXX> --platform proxmox|hyperv|pc|mock [--name <name>] [--config <path>]
   pc-host run      [--config <path>]
   pc-host status   [--config <path>] [--json]
   pc-host version
@@ -44,7 +44,9 @@ Hyper-V options (register):
   --vm-path <dir>  --vhd-path <dir>  --switch <name>  --backup-path <dir>  --template <parent.vhdx>
 
 Mock options (register):
-  --data-dir <dir>  --mock-step-ms <ms>
+  --data-dir <dir>  --mock-step-ms <ms>  --mock-desktop <host:port of a real RDP server>
+
+Office PC (register --platform pc): shares only this computer. The Windows installer does this for you.
 `;
 
 const options = {
@@ -71,6 +73,8 @@ const options = {
   template: { type: 'string' },
   'data-dir': { type: 'string' },
   'mock-step-ms': { type: 'string' },
+  'mock-desktop': { type: 'string' },
+  'rdp-port': { type: 'string' },
 } as const;
 
 type Values = ReturnType<typeof parseArgs<{ options: typeof options; allowPositionals: true }>>['values'];
@@ -81,9 +85,11 @@ async function driverConfigFrom(platform: Platform, v: Values, env: NodeJS.Proce
       mock: {
         ...(v['data-dir'] ? { dataDir: v['data-dir'] } : {}),
         ...(v['mock-step-ms'] ? { stepMs: Number(v['mock-step-ms']) } : {}),
+        ...(v['mock-desktop'] ? { desktop: v['mock-desktop'] } : {}),
       },
     };
   }
+  if (platform === 'pc') return { pc: v['rdp-port'] ? { rdpPort: Number(v['rdp-port']) } : {} };
   if (platform === 'proxmox') {
     const baseUrl = v['pve-url'] ?? env.PVE_URL;
     const node = v['pve-node'] ?? env.PVE_NODE;

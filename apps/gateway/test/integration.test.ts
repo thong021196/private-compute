@@ -518,7 +518,7 @@ describe('desktop tunnel (/v1/desktop)', () => {
     });
     await new Promise<void>((r) => guacd.listen(0, '127.0.0.1', r));
     const guacdPort = (guacd.address() as net.AddressInfo).port;
-    await boot({ desktopTokenKey: key, guacd: { host: '127.0.0.1', port: guacdPort } });
+    await boot({ desktopTokenKey: key, guacd: [{ host: '127.0.0.1', port: guacdPort }] });
     const wsUrl = `${url.replace('http', 'ws')}/v1/desktop`;
     const tryOpen = (token: string) =>
       new Promise<number | 'open'>((resolve) => {
@@ -533,6 +533,9 @@ describe('desktop tunnel (/v1/desktop)', () => {
     const payload = (exp: number) => ({
       connection: { type: 'rdp', settings: { hostname: '10.0.0.5', port: '3389' } },
       machineId: 'mch_1',
+      machineRef: 'vm-1',
+      hostId: 'hst_1',
+      orgId: 'org_1',
       userId: 'usr_1',
       mode: 'use',
       expiresAt: exp,
@@ -542,7 +545,6 @@ describe('desktop tunnel (/v1/desktop)', () => {
     expect(received).toEqual([]); // nothing reached guacd
     const good = encryptDesktopToken(payload(Date.now() + 60_000), key);
     expect(await tryOpen(good)).toBe('open');
-    await until(() => received.some((r) => r.includes('6.select,3.rdp')), 3000);
     expect(await tryOpen(good)).toBe(401); // single use
     expect(gw.metrics.value('pc_gateway_desktop_rejected_total', { reason: 'replayed' })).toBe(1);
     guacd.close();

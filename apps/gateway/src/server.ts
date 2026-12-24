@@ -4,7 +4,7 @@
  */
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { CLOSE_CODES } from '@pc/protocol';
+import { CLOSE_CODES, RELAY_PATH } from '@pc/protocol';
 import Fastify, { type FastifyInstance, type FastifyServerOptions, LogController } from 'fastify';
 import { WebSocketServer } from 'ws';
 import { z } from 'zod';
@@ -22,6 +22,7 @@ import { errInfo, type Log, redactUrl } from './log';
 import { Maintenance, OutboxDelivery } from './maintenance';
 import { registerMcpRoutes } from './mcp';
 import { Metrics } from './metrics';
+import { RelayManager } from './relay';
 import { OfflineSweeper } from './sweeper';
 
 export interface Gateway {
@@ -43,7 +44,7 @@ export interface Gateway {
 const registerBody = z.object({
   code: z.string().min(4).max(64),
   name: z.string().trim().min(1).max(100),
-  platform: z.enum(['hyperv', 'proxmox', 'mock']),
+  platform: z.enum(['hyperv', 'proxmox', 'mock', 'pc']),
   os: z.string().max(200).default(''),
   cpuCores: z.number().int().min(1).max(4096),
   ramMb: z
@@ -123,7 +124,24 @@ export async function createGateway(deps: {
     log,
     metrics,
   });
+  /** Rights changed in the database: end the screens (and drop the servers) that lost them. */
+  const onDesktopNotice = (payload: string) => {
+    const ended = desktop?.revoke(payload) ?? 0;
+    if (ended) log.info({ notice: payload.split(':')[0], ended }, 'desktops closed: access ended');
+    if (payload.startsWith('host:')) hub.get(payload.slice(5))?.ws.close(CLOSE_CODES.UNAUTHORIZED, 'removed');
+  };
+  /** Safety net for notices missed while LISTEN was down. */
+  const recheckDesktops = async () => {
+    const open = desktop?.list() ?? [];
+    if (open.length) desktop?.end(await core.lostDesktops(open));
+  };
+  const recheckTimer = setInterval(
+    () => void recheckDesktops().catch((e) => log.warn(errInfo(e), 'desktop recheck failed')),
+    config.desktopRecheckMs,
+  );
+  recheckTimer.unref();
   const dispatcher = new JobDispatcher(core, hub, {
+    onDesktopNotice,
     pollIntervalMs: config.pollIntervalMs,
     maxJobsPerClaim: config.maxJobsPerClaim,
     log,
@@ -143,12 +161,26 @@ export async function createGateway(deps: {
     log,
     metrics,
   });
+  const relays = new RelayManager({ hub, log, metrics, advertiseHost: config.relayHost });
   const desktop = config.desktopTokenKey
-    ? createDesktopTunnel({ key: config.desktopTokenKey, guacd: config.guacd, log, metrics })
+    ? createDesktopTunnel({
+        key: config.desktopTokenKey,
+        guacd: config.guacd,
+        relays,
+        driveDir: config.guacdDriveDir,
+        log,
+        metrics,
+      })
     : null;
   const wss = new WebSocketServer({
     noServer: true,
     maxPayload: 10 * 1024 * 1024,
+    perMessageDeflate: false,
+    clientTracking: false,
+  });
+  const relayWss = new WebSocketServer({
+    noServer: true,
+    maxPayload: 16 * 1024 * 1024,
     perMessageDeflate: false,
     clientTracking: false,
   });
@@ -164,6 +196,7 @@ export async function createGateway(deps: {
   metrics.gauge('pc_gateway_pending_heartbeats', 'Heartbeats waiting for the next flush', () => coalescer.size);
   metrics.gauge('pc_gateway_pending_actions', 'Agent actions waiting for a host answer', () => hub.pendingCount);
   metrics.gauge('pc_gateway_desktop_sessions_active', 'Open desktop tunnel sessions', () => desktop?.active ?? 0);
+  metrics.gauge('pc_gateway_desktop_relays_active', 'Screens carried from servers right now', () => relays.active);
   metrics.gauge('pc_gateway_job_listener_up', '1 when LISTEN pc_jobs is active', () => (dispatcher.listening ? 1 : 0));
   metrics.gauge('process_resident_memory_bytes', 'Resident memory size in bytes', () => process.memoryUsage.rss());
   metrics.gauge('process_heap_used_bytes', 'V8 heap used in bytes', () => process.memoryUsage().heapUsed);
@@ -266,7 +299,7 @@ export async function createGateway(deps: {
     const pathname = (req.url ?? '/').split('?')[0];
     const ip = clientIp(req, config.trustProxy);
     if (closing) return refuse(socket, 503, 'Service Unavailable');
-    if (pathname === '/v1/agent') {
+    if (pathname === '/v1/agent' || pathname === RELAY_PATH) {
       const limitKey = ip ?? 'unknown';
       if (authFailures.blocked(limitKey)) {
         metrics.inc('pc_gateway_host_auth_failures_total', 'Host upgrades rejected', { reason: 'rate_limited' });
@@ -287,6 +320,10 @@ export async function createGateway(deps: {
             return refuse(socket, 401, 'Unauthorized');
           }
           if (closing || socket.destroyed) return refuse(socket, 503, 'Service Unavailable');
+          if (pathname === RELAY_PATH) {
+            if (!relays.accept(relayWss, auth.hostId, req, socket, head)) refuse(socket, 404, 'Not Found');
+            return;
+          }
           wss.handleUpgrade(req, socket, head, (ws) => {
             handleHostSocket(ws, auth, ip, {
               core,
@@ -346,6 +383,7 @@ export async function createGateway(deps: {
       closing = true;
       log.info({ hosts: hub.size }, 'gateway shutting down');
       app.server.off('upgrade', onUpgrade);
+      clearInterval(recheckTimer);
       await dispatcher.stop();
       await sweeper.stop();
       await maintenance.stop();
@@ -360,6 +398,7 @@ export async function createGateway(deps: {
         new Promise((r) => setTimeout(r, 2000).unref()),
       ]);
       desktop?.close();
+      relayWss.close();
       wss.close();
       await app.close();
     },

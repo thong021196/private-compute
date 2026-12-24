@@ -33,10 +33,10 @@ colour only for status, one primary action per screen and object pages with prop
  Browser / installable app ──HTTPS──▶  web (Next.js 16: UI + REST /api/v1)  ──┐
                                                                            ├──▶ PostgreSQL 16
  AI agent ──MCP (Streamable HTTP)──▶  gateway (Fastify 5)  ──────────────────┘
- Desktop tunnel ──WebSocket──▶        gateway ──▶ guacd ──RDP/VNC──▶ machine
+ Screen in the browser ──WebSocket──▶ gateway ⇄ guacd
                                         ▲
- pc-host agent on each server ──WebSocket (outbound only)──┘
-     drivers: Hyper-V (PowerShell) · Proxmox VE (REST API) · mock
+ pc-host on each server or office PC ──WebSocket (outbound only: control and screens)──┘
+     drivers: Hyper-V (PowerShell) · Proxmox VE (REST API) · this PC (Windows installer) · mock
 ```
 
 | Workspace | Role |
@@ -100,7 +100,8 @@ relying-party ID; authenticator apps and SSO still work there.
 ```sh
 bash scripts/ci.sh                   # typecheck, lint, unit + integration tests, build
 bash scripts/ci.sh --e2e             # + every page and flow in real Chrome, EN and VI, desktop and phone width
-bash scripts/ci.sh --scale           # + 3,000 orgs / 10,000 users load test and 4,200-host gateway test
+bash scripts/ci.sh --desktop         # + real screens: isolated "customer site", real guacd and RDP, real Chrome (Linux, root)
+bash scripts/ci.sh --scale           # + 3,000 orgs / 10,000 users, 4,200 hosts and 1,000 open screens
 ```
 
 - What is tested, and what runs against emulators instead of real hardware: [docs/testing.md](docs/testing.md)
@@ -108,8 +109,12 @@ bash scripts/ci.sh --scale           # + 3,000 orgs / 10,000 users load test and
 
 ## Known limits
 
-- Hyper-V, Proxmox VE and guacd are tested against protocol-faithful emulators and fixtures, not real hypervisors
+- Hyper-V and Proxmox VE are tested against protocol-faithful emulators and fixtures, not real hypervisors
   (see [docs/testing.md](docs/testing.md)). Run the host agent on a real server before going live.
+- Screens are tested with real guacd and a real RDP server on Linux. The Windows installer is tested under Wine, not
+  yet on real Windows. Windows Home cannot be used: it has no Remote Desktop host.
+- `PrivateCompute-Setup.exe` is unsigned until you build it with your code-signing certificate, so Windows warns.
+- Host agents do not update themselves: run the installer again.
 - SSO is OpenID Connect (Google, Microsoft Entra ID, any OIDC provider). SAML and a "require SSO" switch are not built.
 - Prices are placeholders (`[PRICE]`). Spend-cap estimates need the price variables in `.env`.
 - Several gateways need host affinity (each host agent stays on one gateway). MCP sessions are stateless.

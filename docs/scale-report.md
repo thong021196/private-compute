@@ -49,6 +49,9 @@ queueing delay (no coordinated omission). Each phase lasts 60 s, after a 15 s wa
 
 Every one of the 72,000 requests returned 200.
 
+Rerun on 24 December 2026 (constant arrivals, after the screen relay): p95 **11 ms** and p99 24 ms at peak, p95 22 ms and
+p99 54 ms at 2×, 36,000 requests, no errors. The table above keeps the slower day.
+
 **Run-to-run spread.** The same test was run 7 times during the day, on the same server code:
 
 - Peak (200 req/s): p95 was always between 17 and 44 ms, and p99 between 32 and 96 ms.
@@ -111,6 +114,25 @@ a heartbeat every 5 s for 60 s. All 3,000 orgs are represented.
 
 A 180-second soak with the same load stayed flat: RSS 185 MB at most, maximum lag 2.2 s, and 0 disconnects
 (`gateway-soak.json`).
+
+## Results — open screens (`npm run scale:screens -w @pc/gateway`)
+
+1,000 people work on their computers at once through one gateway process: each screen gets four picture updates of
+4 KB a second and one key press a second. The gateway and the agents are the production builds; guacd and the computers
+are stand-ins that produce the traffic without decoding RDP. Everything shares the 2 vCPUs of the test machine.
+
+| Measure | Target | Result (two runs) |
+| --- | --- | --- |
+| Screens opened / dropped | 1,000 / 0 | **1,000 / 0** |
+| Key press to the computer's answer in the browser, p95 | ≤ 100 ms | **39 ms / 61 ms** |
+| Gateway CPU | — | 39 % / 43 % of one core |
+| Gateway memory | ≤ 1,024 MB | **202 MB / 192 MB** |
+| Traffic to browsers | — | 160 Mbit/s |
+
+**guacd is what limits real screens.** It decodes RDP, and it was not part of this test. With a real 1280 × 800 desktop
+one screen took up to 27 MB of its memory; plan 30–60 MB, more for larger windows, and measure CPU with your own work.
+Put several guacd servers in `GUACD_HOST` (comma-separated): new screens go to the one with the fewest, and a broken one
+is passed over.
 
 ## Results — core services at scale
 
@@ -197,6 +219,10 @@ Cả 72.000 yêu cầu đều trả về 200. Qua 7 lần chạy trong ngày, m�
 đôi, 5 trong 7 lần dưới 300 ms, 2 lần vượt (336 ms và 901 ms), không lần nào có lỗi. Ở mức này máy đã chạy gần hết
 CPU, nên đây là mức báo cáo, không phải ngưỡng bắt buộc. Bài đo kiểu cũ bằng autocannon (200 kết nối gửi dồn cùng
 lúc) cho p97.5 = 424 ms và p99 = 469 ms, không lỗi. Kết quả này được ghi lại để đối chiếu.
+
+**Kết quả màn hình:** 1.000 màn hình mở cùng lúc qua một gateway, không rớt màn hình nào, từ lúc gõ phím tới lúc
+thấy kết quả p95 39–61 ms, gateway dùng khoảng 0,4 nhân CPU và 202 MB. Bài đo này chưa gồm phần guacd giải mã hình: mỗi
+màn hình thật cần khoảng 30–60 MB bộ nhớ ở guacd, cần nhiều hơn thì khai báo nhiều guacd trong `GUACD_HOST`.
 
 **Kết quả gateway:** 4.200 máy chủ kết nối cùng lúc, nhịp tim 5 giây một lần. Không rớt kết nối nào. Độ trễ từ nhịp
 tim tới cơ sở dữ liệu tối đa 2,6 giây (ngưỡng 10 giây). Bộ nhớ tối đa 214 MB (ngưỡng 512 MB).

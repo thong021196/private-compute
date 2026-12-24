@@ -265,6 +265,10 @@ export class FakeCore implements CoreAdapter {
     return { hostId: m.hostId, externalRef: m.externalRef, status: m.status };
   }
 
+  lost: string[] = [];
+  async lostDesktops() {
+    return this.lost;
+  }
   async listenJobs(onNotify: (hostId: string | null) => void) {
     if (this.listenFails) throw new Error('LISTEN failed');
     this.notify = onNotify;

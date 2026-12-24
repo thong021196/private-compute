@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { desktopTokenKey } from './env';
 
 /**
- * guacamole-lite token format: base64( JSON{ iv: base64, value: base64(AES-256-CBC(JSON payload)) } ).
+ * Token format: base64( JSON{ iv: base64, value: base64(AES-256-CBC(JSON payload)) } ).
  * guacamole-lite decrypts with 'ascii' output, so non-ASCII characters are \u-escaped before encryption.
  */
 export const DESKTOP_CIPHER = 'aes-256-cbc';
@@ -32,6 +32,14 @@ export interface DesktopTokenPayload {
   orgId: string;
   mode: 'use' | 'view' | 'control';
   viewRequestId: string | null;
+  /** Machine reference on its server; the server's agent connects to it (never an address chosen here). */
+  machineRef: string;
+  /** Web session (sha256 id) that opened the desktop: signing out closes it. */
+  sid: string | null;
+  /** Epoch ms after which an accepted view/control session must end; null = no limit. */
+  until: number | null;
+  /** True: this person watches the owner's live session and must never sign in on their own (consent views). */
+  joinOnly: boolean;
   /** Expiry, epoch milliseconds. The gateway must reject tokens after this instant. */
   exp: number;
   jti: string;

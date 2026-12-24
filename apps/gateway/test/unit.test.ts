@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto';
-import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
 import { loadConfig, parseDesktopKey } from '../src/config';
 import type { Beat } from '../src/core-adapter';
@@ -306,14 +305,21 @@ describe('Metrics', () => {
 
 describe('config & logging helpers', () => {
   it('parses env with defaults and validates the desktop key', () => {
-    const c = loadConfig({ GATEWAY_PORT: '4100', DESKTOP_TOKEN_KEY: 'ab'.repeat(32), GUACD_HOST: 'guacd' });
+    const c = loadConfig({
+      GATEWAY_PORT: '4100',
+      DESKTOP_TOKEN_KEY: 'ab'.repeat(32),
+      GUACD_HOST: 'guacd, guacd-2:4900',
+    });
     expect(c).toMatchObject({
       port: 4100,
       heartbeatSec: 5,
       flushIntervalMs: 2000,
       sweepIntervalMs: 30_000,
       offlineAfterMs: 120_000,
-      guacd: { host: 'guacd', port: 4822 },
+      guacd: [
+        { host: 'guacd', port: 4822 },
+        { host: 'guacd-2', port: 4900 },
+      ],
     });
     expect(c.desktopTokenKey?.length).toBe(32);
     expect(() => parseDesktopKey('abc')).toThrow(/64 hex/);
@@ -332,6 +338,9 @@ describe('desktop tokens', () => {
   const payload = (over: Record<string, unknown> = {}) => ({
     connection: { type: 'rdp', settings: { hostname: '10.0.0.5', port: '3389', 'disable-copy': true } },
     machineId: 'mch_1',
+    machineRef: 'vm-1',
+    hostId: 'hst_1',
+    orgId: 'org_1',
     userId: 'usr_1',
     mode: 'use',
     expiresAt: new Date(Date.now() + 60_000).toISOString(),
@@ -339,20 +348,11 @@ describe('desktop tokens', () => {
     ...over,
   });
 
-  it('round-trips and is readable by guacamole-lite (ASCII-escaped JSON)', () => {
+  it('round-trips as ASCII-escaped JSON', () => {
     const token = encryptDesktopToken(payload(), key);
     expect(decryptDesktopToken(token, key)).toMatchObject({
       machineId: 'mch_1',
       watermark: 'Trần Lan · lan@minhan.vn',
-    });
-    const require = createRequire(import.meta.url);
-    const Crypt = require('guacamole-lite/lib/Crypt.js') as new (
-      c: string,
-      k: Buffer,
-    ) => { decrypt(t: string): unknown };
-    expect(new Crypt('AES-256-CBC', key).decrypt(token)).toMatchObject({
-      watermark: 'Trần Lan · lan@minhan.vn',
-      connection: { type: 'rdp' },
     });
     expect(asciiJson({ a: 'é' })).toBe('{"a":"\\u00e9"}');
   });
@@ -387,6 +387,10 @@ describe('desktop tokens', () => {
     expect(validateDesktopToken(encryptDesktopToken(payload(), randomBytes(32)), key)).toEqual({
       ok: false,
       reason: 'invalid token',
+    });
+    expect(validateDesktopToken(encryptDesktopToken(payload({ hostId: null }), key), key)).toEqual({
+      ok: false,
+      reason: 'incomplete token',
     });
     expect(validateDesktopToken('not-base64-json', key)).toEqual({ ok: false, reason: 'invalid token' });
     expect(validateDesktopToken(null, key)).toEqual({ ok: false, reason: 'missing token' });

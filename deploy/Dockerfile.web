@@ -42,7 +42,7 @@ COPY --from=prod-deps /app/package.json ./package.json
 # resolved through node_modules/@pc/* symlinks at run time.
 COPY --from=build /app/packages ./packages
 COPY --from=prod-deps /app/apps/web/node_modules ./apps/web/node_modules
-COPY --from=build /app/apps/web/package.json /app/apps/web/next.config.ts /app/apps/web/server.mjs ./apps/web/
+COPY --from=build /app/apps/web/package.json /app/apps/web/next.config.ts /app/apps/web/server.mjs /app/apps/web/security-headers.mjs ./apps/web/
 COPY --from=build /app/apps/web/public ./apps/web/public
 COPY --from=build --chown=pc:pc /app/apps/web/.next ./apps/web/.next
 USER pc:pc

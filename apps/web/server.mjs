@@ -27,6 +27,7 @@ import { createServer } from 'node:http';
 import { availableParallelism } from 'node:os';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { securityHeaders } from './security-headers.mjs';
 
 const dir = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 3000);
@@ -73,7 +74,12 @@ if (cluster.isPrimary) {
 } else {
   const { default: next } = await import('next');
   const app = next({ dev: false, dir, hostname, port });
-  const handle = app.getRequestHandler();
+  const next_ = app.getRequestHandler();
+  const headers = securityHeaders();
+  const handle = (req, res) => {
+    for (const h of headers) res.setHeader(h.key, h.value);
+    return next_(req, res);
+  };
   await app.prepare();
   const limit = Math.max(0, Number(process.env.WEB_CONCURRENCY_LIMIT ?? 6));
   const queueMax = Math.max(1, Number(process.env.WEB_QUEUE_MAX ?? 2000));

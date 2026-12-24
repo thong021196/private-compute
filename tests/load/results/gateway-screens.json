@@ -1,0 +1,28 @@
+{
+  "at": "2026-12-24T04:48:46.679Z",
+  "cpus": 2,
+  "screens": 1000,
+  "agents": 10,
+  "opened": 1000,
+  "dropped": 0,
+  "errors": {},
+  "openAllMs": 19108,
+  "openP95Ms": 897,
+  "keySamples": 45015,
+  "keyP50Ms": 8.8,
+  "keyP95Ms": 60.6,
+  "keyP99Ms": 95.5,
+  "toBrowsersMbitPerSec": 159,
+  "gatewayCpuPct": 43,
+  "gatewayRssMb": {
+    "idle": 143,
+    "max": 192
+  },
+  "targets": {
+    "dropped": 0,
+    "keyP95Ms": 100,
+    "rssMaxMb": 1024
+  },
+  "relaysLeftAfterClose": 0,
+  "pass": true
+}

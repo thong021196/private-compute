@@ -30,6 +30,21 @@ COPY apps/gateway apps/gateway
 COPY apps/host-agent apps/host-agent
 RUN npm run build -w @pc/host-agent && npm run build -w @pc/gateway
 
+# ---------- PrivateCompute-Setup.exe for ordinary Windows PCs ----------
+# Signing: --secret id=win_pfx,src=cert.pfx --secret id=win_pass,src=password.txt (unsigned without them: SmartScreen
+# warns about an unknown publisher).
+FROM build AS windows
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends nsis gcc-mingw-w64-x86-64 osslsigncode ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+COPY packaging/windows packaging/windows
+RUN --mount=type=secret,id=win_pfx --mount=type=secret,id=win_pass \
+    if [ -f /run/secrets/win_pfx ]; then \
+      export WINDOWS_SIGN_PFX=/run/secrets/win_pfx WINDOWS_SIGN_PASSWORD_FILE=/run/secrets/win_pass \
+             WINDOWS_SIGN_TIMESTAMP=http://timestamp.digicert.com; \
+    fi; \
+    bash packaging/windows/build.sh /out/PrivateCompute-Setup.exe
+
 # ---------- production dependencies only ----------
 FROM manifests AS prod-deps
 RUN --mount=type=cache,target=/root/.npm \
@@ -51,8 +66,9 @@ COPY --from=build /app/apps/gateway/package.json ./package.json
 COPY --from=build /app/apps/gateway/dist ./dist
 # The bundled core resolves migrations relative to dist/ → ../drizzle
 COPY --from=build /app/packages/core/drizzle ./drizzle
-# Served at /downloads/pc-host.mjs and /install/{linux,win}
+# Served at /downloads/pc-host.mjs, /downloads/windows and /install/{linux,win}
 COPY --from=build /app/apps/host-agent/dist/cli.js /app/downloads/pc-host.mjs
+COPY --from=windows /out/PrivateCompute-Setup.exe /app/downloads/PrivateCompute-Setup.exe
 COPY deploy/install-host-agent.sh deploy/install-host-agent.ps1 /app/downloads/
 USER pc:pc
 EXPOSE 4000

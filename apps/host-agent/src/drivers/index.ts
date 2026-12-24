@@ -1,19 +1,21 @@
 import { HyperVDriver, type HyperVOptions } from './hyperv';
 import { MockDriver, type MockDriverOptions } from './mock';
+import { PcDriver, type PcOptions } from './pc';
 import { ProxmoxDriver, type ProxmoxOptions } from './proxmox';
 import type { Driver, Platform } from './types';
 
 export * from './types';
-export type { HyperVOptions, MockDriverOptions, ProxmoxOptions };
-export { HyperVDriver, MockDriver, ProxmoxDriver };
+export type { HyperVOptions, MockDriverOptions, PcOptions, ProxmoxOptions };
+export { HyperVDriver, MockDriver, PcDriver, ProxmoxDriver };
 
 export interface DriverConfig {
   mock?: MockDriverOptions;
   proxmox?: ProxmoxOptions;
   hyperv?: Omit<HyperVOptions, 'executor'>;
+  pc?: PcOptions;
 }
 
-export const PLATFORMS: readonly Platform[] = ['mock', 'proxmox', 'hyperv'];
+export const PLATFORMS: readonly Platform[] = ['mock', 'proxmox', 'hyperv', 'pc'];
 
 export function createDriver(platform: Platform, cfg: DriverConfig = {}): Driver {
   switch (platform) {
@@ -25,6 +27,8 @@ export function createDriver(platform: Platform, cfg: DriverConfig = {}): Driver
       return new ProxmoxDriver(cfg.proxmox);
     case 'hyperv':
       return new HyperVDriver(cfg.hyperv);
+    case 'pc':
+      return new PcDriver(cfg.pc);
     default:
       throw new Error(`unknown platform ${String(platform)}`);
   }

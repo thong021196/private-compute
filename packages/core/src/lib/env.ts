@@ -29,7 +29,7 @@ export const env = {
 let warnedDevKey = false;
 
 /**
- * 32-byte AES-256 key for guacamole-lite desktop tokens (DESKTOP_TOKEN_KEY, 64 hex chars).
+ * 32-byte AES-256 key for desktop tokens (DESKTOP_TOKEN_KEY, 64 hex chars).
  * Outside production a deterministic development key is derived so web + gateway agree without setup.
  */
 export function desktopTokenKey(): Buffer {

@@ -14,7 +14,8 @@ import * as desktop from '@/app/api/v1/machines/[id]/desktop/route';
 import * as resize from '@/app/api/v1/machines/[id]/resize/route';
 import * as machine from '@/app/api/v1/machines/[id]/route';
 import * as viewReqs from '@/app/api/v1/machines/[id]/view-requests/route';
-import * as physical from '@/app/api/v1/machines/physical/route';
+import * as pcCode from '@/app/api/v1/machines/physical/codes/[id]/route';
+import * as pcCodes from '@/app/api/v1/machines/physical/codes/route';
 import * as power from '@/app/api/v1/machines/power/route';
 import * as provision from '@/app/api/v1/machines/provision/route';
 import * as machinesRoute from '@/app/api/v1/machines/route';
@@ -223,12 +224,11 @@ describe('/machines', () => {
   });
 
   it('physical PCs (201), templates ({ items }, 201)', async () => {
-    const p = await call(physical, 'POST', '/api/v1/machines/physical', {
-      cookie: sid.member,
-      body: { name: 'PC văn phòng', hostname: 'PC-07', os: 'Windows 11', cpu: '8 cores', ramMb: 16384 },
-    });
+    const p = await call(pcCodes, 'POST', '/api/v1/machines/physical/codes', { cookie: sid.member, body: {} });
     expect(p.status).toBe(201);
-    expect(p.json).toMatchObject({ kind: 'physical', owner: { userId: o.member.userId } });
+    expect(p.json.code).toMatch(/^PCR-/);
+    const st = await call(pcCode, 'GET', '/x', { cookie: sid.member, params: { id: p.json.id } });
+    expect(st.json).toEqual({ machine: null, expired: false });
     const l = await call(templates, 'GET', '/api/v1/templates', { cookie: sid.member });
     expect(l.json.items.length).toBeGreaterThanOrEqual(5);
     const c = await call(templates, 'POST', '/api/v1/templates', {

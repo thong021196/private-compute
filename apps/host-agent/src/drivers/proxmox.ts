@@ -12,6 +12,8 @@ import {
   type BackupListResult,
   type BackupResult,
   type Capacity,
+  DESKTOP_PORTS,
+  type DesktopService,
   type InventoryItem,
   MAX_FILE_CONTENT,
   PROVISION_STEPS,
@@ -275,6 +277,15 @@ export class ProxmoxDriver implements Driver {
         const ip = this.ips.get(ref);
         return { externalRef: ref, status: v.status === 'running' ? 'running' : 'stopped', ...(ip ? { ip } : {}) };
       });
+  }
+
+  async desktopTarget(ref: string, service: DesktopService) {
+    const st = await this.vmStatus(ref);
+    if (st.status !== 'running') throw new DriverError('NOT_RUNNING', 'The computer is not running.');
+    const ip = await this.guestIp(ref); // live: the address can change while the agent runs
+    if (!ip) throw new DriverError('TIMEOUT', 'The computer has no network address yet. It may still be starting.');
+    this.ips.set(ref, ip);
+    return { host: ip, port: DESKTOP_PORTS[service] };
   }
 
   // ---------- lifecycle ----------

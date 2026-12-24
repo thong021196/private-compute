@@ -43,7 +43,7 @@ Các dịch vụ được khởi động:
 
 Khi chạy thật, đặt một reverse proxy có TLS trước `web` và `gateway`, rồi đặt `APP_URL=https://app.example.com`,
 `GATEWAY_URL=https://gw.example.com`, `GATEWAY_PUBLIC_WS=wss://gw.example.com` và `GATEWAY_TRUST_PROXY=1`.
-Gateway cần nâng cấp WebSocket trên `/v1/agent` và `/v1/desktop`. Ví dụ với Caddy:
+Gateway cần nâng cấp WebSocket trên `/v1/agent`, `/v1/agent/relay` và `/v1/desktop`. Ví dụ với Caddy:
 
 ```caddyfile
 app.example.com {
@@ -66,7 +66,9 @@ Toàn bộ biến môi trường và giá trị mặc định có trong `.env.ex
 | `DATABASE_URL`                  | —                    | chuỗi kết nối PostgreSQL                                                                                                                                                                                       |
 | `DESKTOP_TOKEN_KEY`             | —                    | 64 ký tự hex (AES-256); web và gateway phải dùng cùng một khoá. Thiếu khoá thì đường hầm màn hình bị tắt khi chạy thật                                                                                         |
 | `DATA_ENC_KEY`                  | —                    | 64 ký tự hex; mã hoá các bí mật lưu trữ (mã TOTP, client secret SSO, khoá S3). Bắt buộc khi chạy thật, web, gateway và migrate phải dùng cùng khoá. Đổi khoá bằng `DATA_ENC_KEY_ID` + `DATA_ENC_PREVIOUS_KEYS` |
-| `GUACD_HOST` / `GUACD_PORT`     | `127.0.0.1` / `4822` | địa chỉ guacd                                                                                                                                                                                                  |
+| `GUACD_HOST` / `GUACD_PORT`     | `127.0.0.1` / `4822` | địa chỉ guacd; nhiều địa chỉ cách nhau bằng dấu phẩy sẽ chia đều màn hình                                                                                                                                                                                                  |
+| `DESKTOP_RELAY_HOST` | tự nhận | địa chỉ mà guacd gọi lại gateway để lấy màn hình; chỉ đặt khi giữa hai bên có NAT |
+| `PC_WINDOWS_SETUP` | trong image | đường dẫn `PrivateCompute-Setup.exe` phục vụ ở `/downloads/windows` |
 | `GATEWAY_PORT`                  | `4000`               | cổng lắng nghe                                                                                                                                                                                                 |
 | `GATEWAY_HEARTBEAT_SEC`         | `5`                  | chu kỳ heartbeat gửi cho host agent                                                                                                                                                                            |
 | `GATEWAY_FLUSH_MS`              | `2000`               | heartbeat được ghi bằng một lệnh UPDATE gộp sau mỗi khoảng này                                                                                                                                                 |
@@ -157,6 +159,20 @@ Register-ScheduledTask -TaskName pc-cred -Action $action -User SYSTEM -RunLevel 
 ```
 
 (Tệp tạm phải đọc được bởi SYSTEM; xoá tệp tạm và tác vụ sau khi xong.)
+
+### PC văn phòng (Windows Pro, Enterprise)
+
+Nhân viên hoặc quản trị bấm **Thêm PC văn phòng** và tải `PrivateCompute-Setup.exe`. Tên tệp đã chứa địa chỉ gateway và
+mã dùng một lần nên không phải nhập gì. Bộ cài đặt dịch vụ `pc-host`, bật Remote Desktop (có NLA) và không mở cổng
+tường lửa nào. Cài hàng loạt: `PrivateCompute-Setup.exe /S /SERVER=https://gw.example.com /CODE=PCR-…` (mỗi máy một mã).
+Windows Home không hỗ trợ.
+
+Image gateway tự build bộ cài này. Để ký số, cần chứng thư ký mã của công ty:
+
+```sh
+docker build -f deploy/Dockerfile.gateway --secret id=win_pfx,src=cert.pfx --secret id=win_pass,src=password.txt \
+  -t private-compute/gateway .
+```
 
 ### Dùng thử không cần máy ảo hoá
 

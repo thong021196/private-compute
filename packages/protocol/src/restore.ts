@@ -49,6 +49,8 @@ export const AGENT_FEATURES = {
   backupBrowse: 'backup_browse',
   /** Sends `errorCode` with failures. */
   errorCodes: 'error_codes',
+  /** Answers `desktop_connect`: carries a computer's screen to the gateway over an outbound connection. */
+  desktopRelay: 'desktop_relay',
 } as const;
 export type AgentFeature = (typeof AGENT_FEATURES)[keyof typeof AGENT_FEATURES];
 
@@ -96,8 +98,23 @@ export interface BackupListResult {
   entries: BackupEntry[];
 }
 
+/**
+ * Arguments of `desktop_connect` (gateway → host): connect to the remote desktop service of `machineRef` and carry it
+ * over a new outbound WebSocket to RELAY_PATH. The agent decides the address (from its hypervisor, or this PC); the
+ * gateway can only name the machine and the service.
+ */
+export const desktopConnectArgsSchema = z.object({
+  relayId: z.string().regex(/^[A-Za-z0-9_-]{20,64}$/),
+  service: z.enum(['rdp', 'ssh']),
+});
+export type DesktopConnectArgs = z.infer<typeof desktopConnectArgsSchema>;
+export type DesktopService = DesktopConnectArgs['service'];
+export const DESKTOP_PORTS: Record<DesktopService, number> = { rdp: 3389, ssh: 22 };
+/** Relay WebSocket on the gateway: `?id=<relayId>`, authenticated with the host token, binary frames only. */
+export const RELAY_PATH = '/v1/agent/relay';
+
 /** System tools are reachable only from the gateway's internal API, never from MCP. */
-export const SYSTEM_TOOLS = { backup_list: backupListArgsSchema } as const;
+export const SYSTEM_TOOLS = { backup_list: backupListArgsSchema, desktop_connect: desktopConnectArgsSchema } as const;
 export type SystemToolName = keyof typeof SYSTEM_TOOLS;
 export const isSystemTool = (t: string): t is SystemToolName => Object.hasOwn(SYSTEM_TOOLS, t);
 

@@ -47,7 +47,7 @@ export default async function HostsPage({
           </div>
           {manage ? (
             <Suspense fallback={null}>
-              <ConnectHostLauncher gatewayUrl={urls.gatewayUrl} appUrl={urls.appUrl} />
+              <ConnectHostLauncher gatewayUrl={urls.gatewayUrl} />
             </Suspense>
           ) : null}
         </div>

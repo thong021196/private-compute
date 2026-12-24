@@ -10,13 +10,17 @@ import { notFound, parse } from '../lib/errors';
 import { MAIL, queueEmail } from '../lib/mail';
 import { clampLimit, decodeCursor, keysetBefore, pageWithTotal, toPage } from '../lib/pagination';
 import { limit } from '../lib/rate-limit';
-import { orgOf, requireAdmin, requireStaff } from '../lib/rbac';
+import { isAdmin, orgOf, requireAdmin, requireStaff, userOf } from '../lib/rbac';
 import { arr, one, rows, searchWhere, where } from '../lib/sql';
 import { cleanName } from '../lib/text';
 import { dbTx, inTx } from '../lib/tx';
 import { recordAudit, writeAudit } from './audit';
+import { machineSelect, toMachineDto } from './machines';
+import { loadPolicies } from './orgs';
 
 const REG_CODE_TTL_MS = 24 * 3_600_000;
+/** external_ref of an office PC: its agent manages exactly one computer, the one it runs on. */
+export const PC_REF = 'this-pc';
 export const HOST_TOKEN_PREFIX = 'pch_';
 const idSchema = z.string().min(1).max(64);
 const HOST_OFFLINE_EMAIL_EVERY_SEC = 6 * 3600;
@@ -124,7 +128,7 @@ const toHostDto = (r: HostRow): HostDto & { ip: string | null } => ({
 /** Newest hosts as a JSON array (for one-statement page queries); map rows with hostFromJson. */
 export function newestHostsJson(orgId: string, limit: number) {
   return sql`(select coalesce(json_agg(x order by x."createdAt" desc, x.id desc), '[]') from (
-      select ${hostColumns} ${hostFrom} where h.org_id = ${orgId} order by h.created_at desc, h.id desc limit ${limit}) x)`;
+      select ${hostColumns} ${hostFrom} where h.org_id = ${orgId} and h.kind = 'server' order by h.created_at desc, h.id desc limit ${limit}) x)`;
 }
 export function hostFromJson(
   r: Omit<HostRow, 'lastSeenAt' | 'createdAt'> & { lastSeenAt: string | null; createdAt: string },
@@ -139,7 +143,7 @@ export function hostFromJson(
 const registerSchema = z.object({
   code: z.string().min(1).max(64),
   name: z.string().transform(cleanName).pipe(z.string().min(1).max(80)),
-  platform: z.enum(['hyperv', 'proxmox', 'mock']),
+  platform: z.enum(['hyperv', 'proxmox', 'mock', 'pc']),
   os: z.string().trim().max(120).default(''),
   cpuCores: z.number().int().min(0).max(4096),
   ramMb: z
@@ -172,6 +176,60 @@ export const hosts: HostService = {
     return { code, expiresAt: expiresAt.toISOString() };
   },
 
+  async createPcCode(ctx, input) {
+    const u = userOf(ctx);
+    const orgId = orgOf(ctx);
+    const p = parse(z.object({ ownerUserId: idSchema.nullish() }), input ?? {});
+    const ownerUserId = p.ownerUserId === undefined ? u.userId : p.ownerUserId;
+    if (!isAdmin(u.role)) {
+      if (ownerUserId !== u.userId) throw new AppError('FORBIDDEN', 'You can only add your own computer');
+      if (!(await loadPolicies(ctx.db, orgId)).session.selfAddPhysical)
+        throw new AppError('POLICY', 'Your company does not allow adding your own PC', {
+          policy: 'session.selfAddPhysical',
+        });
+    }
+    await limit(ctx.db, `pc_code:${orgId}:${u.userId}`, 60, 3600);
+    const code = `PCR-${randomFrom(CODE_ALPHABET, 4)}-${randomFrom(CODE_ALPHABET, 4)}-${randomFrom(CODE_ALPHABET, 4)}`;
+    const id = sha256(code);
+    const expiresAt = new Date(Date.now() + REG_CODE_TTL_MS);
+    await inTx(ctx, async (c) => {
+      if (ownerUserId && ownerUserId !== u.userId) {
+        const m = await one(
+          c.db,
+          sql`select 1 from memberships where org_id = ${orgId} and user_id = ${ownerUserId} and status = 'active'`,
+        );
+        if (!m) throw notFound('Member');
+      }
+      await c.db.execute(
+        sql`insert into registration_codes (code_hash, org_id, created_by, kind, owner_user_id, expires_at)
+            values (${id}, ${orgId}, ${u.userId}, 'pc', ${ownerUserId}, ${expiresAt})`,
+      );
+      await recordAudit(c, {
+        action: 'machine.pc_code',
+        targetType: 'org',
+        targetId: orgId,
+        meta: { expiresAt: expiresAt.toISOString(), hint: code.slice(-4), ownerUserId },
+      });
+    });
+    return { id, code, expiresAt: expiresAt.toISOString() };
+  },
+
+  async pcCodeStatus(ctx, id) {
+    const u = userOf(ctx);
+    const r = await one<{ machineId: string | null; expired: boolean }>(
+      ctx.db,
+      sql`select machine_id as "machineId", (used_at is null and expires_at <= now()) as expired from registration_codes
+          where code_hash = ${parse(idSchema, id)} and org_id = ${orgOf(ctx)} and created_by = ${u.userId} and kind = 'pc'`,
+    );
+    if (!r) throw notFound('Code');
+    if (!r.machineId) return { machine: null, expired: r.expired };
+    const m = await one<Parameters<typeof toMachineDto>[0]>(
+      ctx.db,
+      sql`${machineSelect} where m.id = ${r.machineId} and m.org_id = ${orgOf(ctx)}`,
+    );
+    return { machine: m ? toMachineDto(m) : null, expired: false };
+  },
+
   async registerHost(db, input) {
     const p = parse(registerSchema, input);
     if (p.ip) await limit(db, `host_register:${p.ip}`, 20, 900);
@@ -181,12 +239,13 @@ export const hosts: HostService = {
         reason: 'invalid_registration_code',
       });
     return dbTx(db, async (tx) => {
-      const rc = await one<{ orgId: string }>(
+      const kind = p.platform === 'pc' ? 'pc' : 'server';
+      const rc = await one<{ orgId: string; ownerUserId: string | null }>(
         tx,
         sql`update registration_codes rc set used_at = now()
             from orgs o
-            where rc.code_hash = ${sha256(code)} and rc.used_at is null and rc.expires_at > now() and o.id = rc.org_id and o.deleted_at is null
-            returning rc.org_id as "orgId"`,
+            where rc.code_hash = ${sha256(code)} and rc.kind = ${kind} and rc.used_at is null and rc.expires_at > now() and o.id = rc.org_id and o.deleted_at is null
+            returning rc.org_id as "orgId", rc.owner_user_id as "ownerUserId"`,
       );
       if (!rc)
         throw new AppError('UNAUTHENTICATED', 'Registration code is invalid or expired', {
@@ -195,10 +254,49 @@ export const hosts: HostService = {
       const hostId = newId('hst');
       const token = `${HOST_TOKEN_PREFIX}${randomToken(32)}`;
       await tx.execute(
-        sql`insert into hosts (id, org_id, name, platform, status, os, cpu_cores, ram_mb, disk_gb, agent_version, ip, token_hash)
-            values (${hostId}, ${rc.orgId}, ${p.name}, ${p.platform}::platform, 'registering', ${p.os}, ${p.cpuCores}, ${p.ramMb}, ${p.diskGb},
+        sql`insert into hosts (id, org_id, name, kind, platform, status, os, cpu_cores, ram_mb, disk_gb, agent_version, ip, token_hash)
+            values (${hostId}, ${rc.orgId}, ${p.name}, ${kind}, ${p.platform}::platform, 'registering', ${p.os}, ${p.cpuCores}, ${p.ramMb}, ${p.diskGb},
                     ${p.agentVersion}, ${p.ip ?? null}, ${sha256(token)})`,
       );
+      if (kind === 'pc') {
+        // The person may have left between creating the code and running the installer: then nobody owns it yet.
+        const owner = rc.ownerUserId
+          ? await one<{ id: string }>(
+              tx,
+              sql`select user_id as id from memberships where org_id = ${rc.orgId} and user_id = ${rc.ownerUserId} and status = 'active'`,
+            )
+          : undefined;
+        const machineId = newId('mch');
+        await tx.execute(
+          sql`insert into machines (id, org_id, name, kind, host_id, owner_user_id, os, vcpu, ram_mb, disk_gb, status, backup_mode, external_ref)
+              values (${machineId}, ${rc.orgId}, ${p.name.slice(0, 40)}, 'physical', ${hostId}, ${owner?.id ?? null}, ${p.os.slice(0, 80)},
+                      ${p.cpuCores}, ${p.ramMb}, ${p.diskGb}, 'running', 'na', ${PC_REF})`,
+        );
+        await tx.execute(
+          sql`update registration_codes set machine_id = ${machineId} where code_hash = ${sha256(code)}`,
+        );
+        await writeAudit(tx, [
+          {
+            orgId: rc.orgId,
+            actorType: 'host',
+            actorId: hostId,
+            actorLabel: p.name,
+            action: 'machine.add_physical',
+            targetType: 'machine',
+            targetId: machineId,
+            targetLabel: p.name.slice(0, 40),
+            ip: p.ip ?? null,
+            meta: {
+              os: p.os,
+              cpuCores: p.cpuCores,
+              ramMb: p.ramMb,
+              agentVersion: p.agentVersion,
+              ownerUserId: owner?.id ?? null,
+            },
+          },
+        ]);
+        return { hostId, orgId: rc.orgId, token };
+      }
       await writeAudit(tx, [
         {
           orgId: rc.orgId,
@@ -259,8 +357,8 @@ export const hosts: HostService = {
                   from unnest(${arr(ids)}::text[], ${arr(cpu)}::int[], ${arr(disk)}::int[], ${arr(at)}::timestamptz[]) as x(id, cpu, disk, at)
                   join hosts h2 on h2.id = x.id) b
             where h.id = b.id
-            returning h.id, h.org_id, h.name, b.old_status)
-          select id, org_id as "orgId", name from u where old_status = 'offline'`,
+            returning h.id, h.org_id, h.name, h.kind, b.old_status)
+          select id, org_id as "orgId", name from u where old_status = 'offline' and kind = 'server'`,
     );
     if (back.length) {
       await writeAudit(
@@ -280,13 +378,20 @@ export const hosts: HostService = {
     const vms = list.flatMap((b) =>
       (b.vms ?? [])
         .filter((v) => v && typeof v.externalRef === 'string')
-        .map((v) => ({ h: b.hostId, r: v.externalRef, s: v.status === 'running' ? 'running' : 'stopped' })),
+        .map((v) => ({
+          h: b.hostId,
+          r: v.externalRef,
+          s: v.status === 'running' ? 'running' : 'stopped',
+          at: new Date(b.at).toISOString(),
+        })),
     );
     if (vms.length) {
       await db.execute(
         sql`update machines m set status = v.status::machine_status
-            from unnest(${arr(vms.map((v) => v.h))}::text[], ${arr(vms.map((v) => v.r))}::text[], ${arr(vms.map((v) => v.s))}::text[]) as v(host_id, ref, status)
-            where m.host_id = v.host_id and m.external_ref = v.ref and m.status in ('running', 'stopped') and m.status::text <> v.status`,
+            from unnest(${arr(vms.map((v) => v.h))}::text[], ${arr(vms.map((v) => v.r))}::text[], ${arr(vms.map((v) => v.s))}::text[], ${arr(vms.map((v) => v.at))}::timestamptz[]) as v(host_id, ref, status, at)
+            where m.host_id = v.host_id and m.external_ref = v.ref and m.status in ('running', 'stopped') and m.status::text <> v.status
+              -- Beats are written in batches: a job result that arrived after this report is newer than it.
+              and not exists (select 1 from jobs j where j.machine_id = m.id and j.updated_at > v.at)`,
       );
     }
   },
@@ -298,6 +403,7 @@ export const hosts: HostService = {
       const cur = await one<{
         orgId: string;
         name: string;
+        kind: string;
         cpuCores: number;
         ramMb: number;
         diskGb: number;
@@ -307,7 +413,7 @@ export const hosts: HostService = {
         allocatedMb: number;
       }>(
         tx,
-        sql`select org_id as "orgId", name, cpu_cores as "cpuCores", ram_mb as "ramMb", disk_gb as "diskGb",
+        sql`select org_id as "orgId", name, kind, cpu_cores as "cpuCores", ram_mb as "ramMb", disk_gb as "diskGb",
                    disk_used_gb as "diskUsedGb", os, agent_version as "agentVersion",
                    (select coalesce(sum(m.ram_mb), 0)::int from machines m where m.host_id = h.id and m.status <> 'deleting') as "allocatedMb"
             from hosts h where id = ${id} for update`,
@@ -332,7 +438,11 @@ export const hosts: HostService = {
                              disk_used_gb = ${p.diskUsedGb}, os = ${next.os}, agent_version = ${next.agentVersion}
             where id = ${id}`,
       );
-      if (changed.length) {
+      if (cur.kind === 'pc') {
+        await tx.execute(
+          sql`update machines set os = ${next.os.slice(0, 80)}, vcpu = ${next.cpuCores}, ram_mb = ${next.ramMb}, disk_gb = ${next.diskGb} where host_id = ${id}`,
+        );
+      } else if (changed.length) {
         const overcommitted = next.ramMb < cur.allocatedMb;
         await writeAudit(tx, [
           {
@@ -356,12 +466,19 @@ export const hosts: HostService = {
   async markStaleHostsOffline(db, olderThanMs) {
     const secs = Math.max(1, Number(olderThanMs) / 1000);
     return dbTx(db, async (tx) => {
-      const r = await rows<{ hostId: string; orgId: string; name: string; lastSeenAt: Date | null }>(
+      const all = await rows<{ hostId: string; orgId: string; name: string; lastSeenAt: Date | null; kind: string }>(
         tx,
         sql`update hosts set status = 'offline'
             where status = 'online' and last_seen_at < now() - make_interval(secs => ${secs})
-            returning id as "hostId", org_id as "orgId", name, last_seen_at as "lastSeenAt"`,
+            returning id as "hostId", org_id as "orgId", name, last_seen_at as "lastSeenAt", kind`,
       );
+      // An office PC that goes quiet was switched off or put to sleep: show it as off. No alarm, no email.
+      const pcs = all.filter((h) => h.kind === 'pc').map((h) => h.hostId);
+      if (pcs.length)
+        await tx.execute(
+          sql`update machines set status = 'stopped' where host_id = any(${arr(pcs)}::text[]) and status = 'running'`,
+        );
+      const r = all.filter((h) => h.kind !== 'pc');
       await queueHostOfflineEmails(tx, r);
       await writeAudit(
         tx,
@@ -377,7 +494,7 @@ export const hosts: HostService = {
           result: 'warn' as const,
         })),
       );
-      return r.map(({ hostId, orgId }) => ({ hostId, orgId }));
+      return all.map(({ hostId, orgId }) => ({ hostId, orgId }));
     });
   },
 
@@ -394,7 +511,7 @@ export const hosts: HostService = {
     );
     const lim = clampLimit(p.limit);
     const cursor = decodeCursor(p.cursor);
-    const filters = where(sql`h.org_id = ${orgId}`, searchWhere(sql`h.search`, p.q));
+    const filters = where(sql`h.org_id = ${orgId} and h.kind = 'server'`, searchWhere(sql`h.search`, p.q));
     const { rows: fetched, total } = await pageWithTotal<HostRow>(
       ctx.db,
       (totalColumn) =>
@@ -411,7 +528,7 @@ export const hosts: HostService = {
     requireStaff(ctx);
     const r = await one<HostRow>(
       ctx.db,
-      sql`${hostSelect} where h.id = ${parse(idSchema, hostId)} and h.org_id = ${orgOf(ctx)}`,
+      sql`${hostSelect} where h.id = ${parse(idSchema, hostId)} and h.org_id = ${orgOf(ctx)} and h.kind = 'server'`,
     );
     if (!r) throw notFound('Host');
     return toHostDto(r);
@@ -430,7 +547,7 @@ export const hosts: HostService = {
     return inTx(ctx, async (c) => {
       const h = await one<{ id: string; name: string; location: string }>(
         c.db,
-        sql`select id, name, location from hosts where id = ${parse(idSchema, hostId)} and org_id = ${orgId} for update`,
+        sql`select id, name, location from hosts where id = ${parse(idSchema, hostId)} and org_id = ${orgId} and kind = 'server' for update`,
       );
       if (!h) throw notFound('Host');
       await c.db.execute(
@@ -454,7 +571,7 @@ export const hosts: HostService = {
     await inTx(ctx, async (c) => {
       const h = await one<{ id: string; name: string }>(
         c.db,
-        sql`select id, name from hosts where id = ${parse(idSchema, hostId)} and org_id = ${orgId} for update`,
+        sql`select id, name from hosts where id = ${parse(idSchema, hostId)} and org_id = ${orgId} and kind = 'server' for update`,
       );
       if (!h) throw notFound('Host');
       const n = await one<{ n: number }>(c.db, sql`select count(*)::int as n from machines where host_id = ${h.id}`);

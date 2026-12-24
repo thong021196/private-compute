@@ -491,7 +491,7 @@ export const restores: RestoreService = {
           left join lateral (
             select sum(ram_mb) filter (where status <> 'deleting') as ram, sum(disk_gb) filter (where status = 'creating') as pending_disk
             from machines where host_id = h.id) u on true
-          where h.org_id = ${orgId}
+          where h.org_id = ${orgId} and h.kind = 'server'
           order by (h.id = ${m.hostId}) desc, (h.status = 'online') desc, h.name`,
     );
     return hs.map((h) => {

@@ -33,10 +33,10 @@ và chỉ với bàn phím.
  Trình duyệt / ứng dụng ──HTTPS──▶  web (Next.js 16: giao diện + REST /api/v1)  ──┐
                                                                               ├──▶ PostgreSQL 16
  AI agent ──MCP (Streamable HTTP)──▶  gateway (Fastify 5)  ─────────────────────┘
- Kênh màn hình ──WebSocket──▶          gateway ──▶ guacd ──RDP/VNC──▶ máy
+ Màn hình trong trình duyệt ──WebSocket──▶ gateway ⇄ guacd
                                          ▲
- pc-host trên từng máy chủ ──WebSocket (chỉ kết nối ra ngoài)──┘
-     driver: Hyper-V (PowerShell) · Proxmox VE (REST API) · mock
+ pc-host trên máy chủ hoặc PC văn phòng ──WebSocket (chỉ gọi ra: điều khiển và màn hình)──┘
+     driver: Hyper-V (PowerShell) · Proxmox VE (REST API) · chính PC này (bộ cài Windows) · mock
 ```
 
 | Thư mục | Vai trò |
@@ -100,7 +100,8 @@ WebAuthn; ứng dụng xác thực và SSO vẫn dùng được trong trường 
 ```sh
 bash scripts/ci.sh                   # kiểm tra kiểu, lint, kiểm thử đơn vị + tích hợp, build
 bash scripts/ci.sh --e2e             # + mọi trang và luồng trên Chrome thật, tiếng Việt và tiếng Anh, màn hình máy tính và điện thoại
-bash scripts/ci.sh --scale           # + thử tải 3.000 doanh nghiệp / 10.000 người dùng và gateway 4.200 máy chủ
+bash scripts/ci.sh --desktop         # + màn hình thật: "công ty khách" bị cô lập mạng, guacd và RDP thật, Chrome thật (Linux, root)
+bash scripts/ci.sh --scale           # + thử tải 3.000 doanh nghiệp / 10.000 người dùng, 4.200 máy chủ và 1.000 màn hình đang mở
 ```
 
 - Những gì được kiểm thử, và phần nào chạy với trình giả lập thay cho phần cứng thật: [docs/testing.md](docs/testing.md)
@@ -108,8 +109,12 @@ bash scripts/ci.sh --scale           # + thử tải 3.000 doanh nghiệp / 10.0
 
 ## Giới hạn đã biết
 
-- Hyper-V, Proxmox VE và guacd được kiểm thử với trình giả lập đúng giao thức và dữ liệu mẫu, chưa chạy trên máy ảo
+- Hyper-V và Proxmox VE được kiểm thử với trình giả lập đúng giao thức và dữ liệu mẫu, chưa chạy trên máy ảo
   hóa thật (xem [docs/testing.md](docs/testing.md)). Cần chạy host agent trên một máy chủ thật trước khi đưa vào dùng.
+- Màn hình được kiểm thử với guacd thật và máy chủ RDP thật trên Linux. Bộ cài Windows được kiểm thử bằng Wine, chưa
+  chạy trên Windows thật. Không dùng được Windows Home vì bản này không cho kết nối màn hình từ xa.
+- `PrivateCompute-Setup.exe` chưa có chữ ký số cho tới khi bạn build bằng chứng thư ký mã của mình, nên Windows sẽ cảnh báo.
+- Host agent không tự cập nhật: chạy lại bộ cài.
 - SSO dùng OpenID Connect (Google, Microsoft Entra ID, mọi nhà cung cấp OIDC). Chưa có SAML và công tắc "bắt buộc SSO".
 - Giá là chỗ trống (`[GIÁ]`). Ước tính hạn mức chi tiêu cần các biến giá trong `.env`.
 - Chạy nhiều gateway cần giữ mỗi host agent ở một gateway. Phiên MCP không giữ trạng thái.

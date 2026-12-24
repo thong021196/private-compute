@@ -81,7 +81,7 @@ services:
       GATEWAY_PORT: "4000"
       GATEWAY_TRUST_PROXY: ${GATEWAY_TRUST_PROXY:-0}
       GATEWAY_DB_POOL: ${GATEWAY_DB_POOL:-20}
-      GUACD_HOST: guacd
+      GUACD_HOST: ${GUACD_HOSTS:-guacd} # several: guacd,guacd-2.internal
       GUACD_PORT: "4822"
       LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
@@ -119,8 +119,25 @@ services:
 
   guacd:
     # Remote desktop proxy (RDP/VNC/SSH). Internal only: reached by the gateway at guacd:4822.
+    # It never dials customers: screens arrive through the gateway, over connections their agents opened.
     image: guacamole/guacd:1.5.5
     restart: unless-stopped
+    # Files sent into a session live in memory only and are removed after a day.
+    command:
+      - /bin/sh
+      - -c
+      - >-
+        (while sleep 900; do
+        find /tmp/pc-drive-* -type f -mmin +1440 -delete;
+        find /tmp/pc-drive-* -type d -mmin +10080 -exec rmdir {} + ;
+        done >/dev/null 2>&1) &
+        exec /opt/guacamole/sbin/guacd -b 0.0.0.0 -L info -f
+    read_only: true
+    tmpfs:
+      - /tmp:size=${GUACD_FILES_SIZE:-1g},mode=1777
+    environment:
+      HOME: /tmp # FreeRDP needs a writable home
+    <<: *hardening
 
   minio:
     # S3-compatible object storage for off-site backups (object lock = immutable copies).

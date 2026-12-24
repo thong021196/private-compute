@@ -381,9 +381,6 @@ export default async function HostDetail({
                     <div className="t1">{t('hosts.s.auto')}</div>
                     <div className="t2">{t('hosts.s.autoD')}</div>
                   </div>
-                  <Status tone="green" className="small">
-                    {t('common.on')}
-                  </Status>
                 </div>
                 <div className="set">
                   <div>

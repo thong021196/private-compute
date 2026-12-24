@@ -4,6 +4,8 @@
  *   GET /install/win                → deploy/install-host-agent.ps1 (default server filled in)
  *   GET /downloads/pc-host.mjs      → single-file host agent bundle (apps/host-agent/dist/cli.js)
  *   GET /downloads/pc-host.mjs.sha256
+ *   GET /downloads/windows?code=PCR-… → installer for office PCs (packaging/windows). The file is always the same
+ *       signed bytes; the gateway address and the one-time code travel in its name, which the installer reads.
  */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -18,6 +20,15 @@ export interface DownloadOptions {
   installDir: string | null;
   /** Path of the pc-host bundle. */
   bundlePath: string | null;
+  /** PrivateCompute-Setup.exe for office PCs (built by packaging/windows/build.sh). */
+  windowsSetupPath: string | null;
+}
+
+/** Download name that fills in the installer: `…_<host[~port]>_<code>.exe`, `http~~` marking a plain-http lab. */
+export function windowsSetupName(server: string, code: string | null): string {
+  const u = new URL(server);
+  if (!code || (u.pathname !== '/' && u.pathname !== '')) return 'PrivateCompute-Setup.exe';
+  return `PrivateCompute-Setup_${u.protocol === 'http:' ? 'http~~' : ''}${u.host.replace(':', '~')}_${code}.exe`;
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -33,6 +44,11 @@ export function defaultDownloadOptions(env: NodeJS.ProcessEnv = process.env): Do
       env.PC_HOST_AGENT_BUNDLE,
       dir && path.join(dir, 'pc-host.mjs'),
       path.resolve(here, '../../host-agent/dist/cli.js'),
+    ),
+    windowsSetupPath: first(
+      env.PC_WINDOWS_SETUP,
+      dir && path.join(dir, 'PrivateCompute-Setup.exe'),
+      path.resolve(here, '../../../packaging/windows/dist/PrivateCompute-Setup.exe'),
     ),
   };
 }
@@ -66,6 +82,18 @@ export function registerDownloadRoutes(app: FastifyInstance, opts: DownloadOptio
   };
   app.get('/install/linux', script('install-host-agent.sh', 'text/x-shellscript; charset=utf-8'));
   app.get('/install/win', script('install-host-agent.ps1', 'text/plain; charset=utf-8'));
+  app.get<{ Querystring: { code?: string } }>('/downloads/windows', async (req, reply) => {
+    const file = opts.windowsSetupPath;
+    if (!file || !fs.existsSync(file))
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'installer not available', details: null } });
+    const code = /^PCR-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.exec(req.query.code ?? '')?.[0] ?? null;
+    return reply
+      .header('content-disposition', `attachment; filename="${windowsSetupName(origin(req), code)}"`)
+      .header('content-length', fs.statSync(file).size)
+      .header('cache-control', 'no-store')
+      .type('application/vnd.microsoft.portable-executable')
+      .send(fs.createReadStream(file));
+  });
   app.get('/downloads/pc-host.mjs', async (_req, reply) => {
     const hash = bundleHash();
     if (!hash || !opts.bundlePath)

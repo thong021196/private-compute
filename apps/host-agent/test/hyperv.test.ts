@@ -470,3 +470,23 @@ describe('HyperVDriver restore (command builder + fixtures)', () => {
     expect(errorCodeOf(e3)).toBe('AUTH_FAILED');
   });
 });
+
+describe('desktopTarget (where the screen relay connects)', () => {
+  const at = (vm: unknown) => new HyperVDriver({ executor: fakeExec([[/Get-VM/, JSON.stringify(vm)]]).exec });
+  it('uses the live address Windows reports, never a link-local one', async () => {
+    const d = at({ state: 'Running', ips: ['fe80::1', '169.254.3.4', '10.0.5.21'] });
+    expect(await d.desktopTarget('pc-lan', 'rdp')).toEqual({ host: '10.0.5.21', port: 3389 });
+    expect(await at({ state: 'Running', ips: '10.0.5.22' }).desktopTarget('pc-lan', 'ssh')).toEqual({
+      host: '10.0.5.22',
+      port: 22,
+    });
+  });
+  it('says so when the computer is off or still starting', async () => {
+    await expect(at({ state: 'Off', ips: [] }).desktopTarget('pc-lan', 'rdp')).rejects.toMatchObject({
+      code: 'NOT_RUNNING',
+    });
+    await expect(at({ state: 'Running', ips: null }).desktopTarget('pc-lan', 'rdp')).rejects.toMatchObject({
+      code: 'TIMEOUT',
+    });
+  });
+});

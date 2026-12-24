@@ -97,6 +97,8 @@ M = {
     'not_offboarded': ('This account isn’t locked.', 'Tài khoản này chưa bị khoá.'),
     'reactivate_window_expired': ('More than 30 days have passed, so the account can’t be reopened.', 'Đã quá 30 ngày nên không mở lại tài khoản được.'),
     'csrf': ('This request was blocked for safety. Reload the page and try again.', 'Yêu cầu bị chặn để an toàn. Tải lại trang rồi thử lại.'),
+    'agent_missing': ('The Private Compute app isn’t installed on this computer yet.', 'Máy này chưa cài phần mềm Private Compute.'),
+    'not_physical': ('Only office PCs can be given to another person here.', 'Chỉ đổi được người dùng cho máy tính công ty.'),
     'host_offline': ('The server that holds this computer is offline. Try again when it’s back.', 'Máy chủ chứa máy này đang mất kết nối. Thử lại khi máy chủ hoạt động lại.'),
     'host_timeout': ('The server took too long to answer. Try again.', 'Máy chủ trả lời quá lâu. Thử lại.'),
     'gateway_unreachable': ('Private Compute can’t reach your servers right now. Try again in a moment.', 'Private Compute chưa kết nối được tới máy chủ của bạn. Thử lại sau ít phút.'),

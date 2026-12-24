@@ -37,7 +37,7 @@ export default async function MeLayout({
     <I18nProvider
       locale={locale}
       timeZone={org.timezone}
-      messages={clientMessages(locale, ['me', 'agents', 'machines', 'provision', 'session'])}
+      messages={clientMessages(locale, ['me', 'addpc', 'agents', 'machines', 'provision', 'session'])}
     >
       <div className="app">
         <div className="shell">

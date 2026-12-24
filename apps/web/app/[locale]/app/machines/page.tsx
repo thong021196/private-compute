@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { Icon } from '@/components/Icon';
 import { I18nProvider } from '@/components/i18n/I18nProvider';
+import { AddPcLauncher } from '@/components/machines/AddPc';
 import { CreateTemplate } from '@/components/machines/CreateTemplate';
 import { MachineTable } from '@/components/machines/MachineTable';
 import { ProvisionLauncher } from '@/components/machines/ProvisionWizard';
@@ -11,6 +12,7 @@ import Link from '@/components/ui/Link';
 import { LinkTabs } from '@/components/ui/LinkTabs';
 import { Chips, Pager, SearchBox } from '@/components/ui/ListControls';
 import { loadAdminShell } from '@/lib/data';
+import { publicUrls } from '@/lib/env';
 import { clientMessages, resolveLocale, serverFmt, serverT } from '@/lib/i18n';
 import { canManage, listParams, requireStaff, type SearchParams, soft } from '@/lib/server';
 
@@ -53,7 +55,7 @@ export default async function MachinesPage({
     <I18nProvider
       locale={locale}
       timeZone={org.timezone}
-      messages={clientMessages(locale, ['machines', 'provision', 'templates'])}
+      messages={clientMessages(locale, ['machines', 'provision', 'templates', 'addpc'])}
     >
       <Header t={t} crumbs={[{ label: org.name, href: base }, { label: t('nav.machines') }]} />
       <main id="main" className="wrap">
@@ -64,7 +66,7 @@ export default async function MachinesPage({
           </div>
           {manage ? (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {view === 'templates' ? <CreateTemplate /> : null}
+              {view === 'templates' ? <CreateTemplate /> : <AddPcLauncher gatewayUrl={publicUrls().gatewayUrl} admin />}
               <Suspense fallback={null}>
                 <ProvisionLauncher />
               </Suspense>

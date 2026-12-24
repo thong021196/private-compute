@@ -3,6 +3,7 @@ import type {
   BackupResult,
   Capacity,
   CreateVmResult,
+  DesktopService,
   InventoryItem,
   JobErrorCode,
   RestoreFileResult,
@@ -10,7 +11,7 @@ import type {
   ToolName,
 } from '@pc/protocol';
 
-export type Platform = 'mock' | 'proxmox' | 'hyperv';
+export type Platform = 'mock' | 'proxmox' | 'hyperv' | 'pc';
 
 export interface VmSpec {
   machineId: string | null;
@@ -119,6 +120,8 @@ export interface Driver {
   /** Restores a whole machine from a backup: replace its disk in place, or create a new machine (copy). */
   restoreVm(input: RestoreVmInput, onProgress: ProgressFn): Promise<RestoreVmResult>;
   action(ref: string, tool: ToolName, args: Record<string, unknown>): Promise<unknown>;
+  /** Where this machine's remote desktop service listens, as seen from this server. Never taken from the gateway. */
+  desktopTarget(ref: string, service: DesktopService): Promise<{ host: string; port: number }>;
   close?(): Promise<void>;
 }
 

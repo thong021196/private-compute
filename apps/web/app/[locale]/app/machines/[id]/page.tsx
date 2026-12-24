@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Icon } from '@/components/Icon';
 import { I18nProvider } from '@/components/i18n/I18nProvider';
+import { AssignOwner } from '@/components/machines/AddPc';
 import {
   AccessEditor,
   BackupNowButton,
@@ -106,7 +107,7 @@ export default async function MachineDetail({
     <I18nProvider
       locale={locale}
       timeZone={org.timezone}
-      messages={clientMessages(locale, ['machines', 'provision', 'backups'])}
+      messages={clientMessages(locale, ['machines', 'provision', 'backups', 'addpc'])}
     >
       <Header
         t={t}
@@ -651,6 +652,12 @@ export default async function MachineDetail({
           manage ? (
             <div style={{ display: 'grid', gap: 16 }}>
               <RenameMachine machineId={m.id} name={m.name} />
+              {isPhys ? (
+                <AssignOwner
+                  machineId={m.id}
+                  owner={m.owner ? { userId: m.owner.userId, name: m.owner.name, email: '' } : null}
+                />
+              ) : null}
               <ResizeMachine
                 machineId={m.id}
                 current={sizeOf(m.ramMb)}

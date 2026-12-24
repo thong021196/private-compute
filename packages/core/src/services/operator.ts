@@ -13,7 +13,7 @@ function requireOperator(ctx: Ctx): void {
 
 /** The newest host-agent version on the platform (pc_semver over DISTINCT versions only). */
 const latestCte = sql`latest as (
-  select d.v, pc_semver(d.v) as a from (select distinct agent_version as v from hosts where agent_version <> '') d
+  select d.v, pc_semver(d.v) as a from (select distinct agent_version as v from hosts where kind = 'server' and agent_version <> '') d
   order by pc_semver(d.v) desc limit 1)`;
 
 type OrgRow = {
@@ -45,8 +45,8 @@ export const operator: OperatorService = {
       sql`select (select count(*)::int from orgs where deleted_at is null) as orgs,
                  (select count(*)::int from users) as users,
                  (select count(*)::int from ai_agents) as agents,
-                 (select count(*)::int from hosts) as hosts,
-                 (select count(*)::int from hosts where status = 'offline') as "hostsOffline",
+                 (select count(*)::int from hosts where kind = 'server') as hosts,
+                 (select count(*)::int from hosts where kind = 'server' and status = 'offline') as "hostsOffline",
                  (select count(*)::int from machines) as machines`,
     );
     return r ?? { orgs: 0, users: 0, agents: 0, hosts: 0, hostsOffline: 0, machines: 0 };
@@ -68,11 +68,11 @@ export const operator: OperatorService = {
     const filters = where(
       sql`o.deleted_at is null`,
       p.filter === 'issue'
-        ? sql`exists(select 1 from hosts h where h.org_id = o.id and h.status = 'offline')`
+        ? sql`exists(select 1 from hosts h where h.org_id = o.id and h.kind = 'server' and h.status = 'offline')`
         : undefined,
       p.filter === 'old_agent'
         ? sql`exists(select 1 from hosts h, latest
-                where h.org_id = o.id and h.agent_version <> '' and h.agent_version <> latest.v and pc_semver(h.agent_version) < latest.a)`
+                where h.org_id = o.id and h.kind = 'server' and h.agent_version <> '' and h.agent_version <> latest.v and pc_semver(h.agent_version) < latest.a)`
         : undefined,
       p.filter === 'trial' ? sql`o.plan = 'trial'` : undefined,
       searchWhere(sql`o.search`, p.q),
@@ -83,9 +83,9 @@ export const operator: OperatorService = {
         sql`with ${latestCte} select o.id, o.name, o.slug, o.plan, o.created_at as "createdAt", o.created_at::text as _ck,
                    (select count(*)::int from memberships m where m.org_id = o.id and m.status = 'active') as users,
                    (select count(*)::int from ai_agents a where a.org_id = o.id) as agents,
-                   (select count(*)::int from hosts h where h.org_id = o.id) as hosts,
-                   (select count(*)::int from hosts h where h.org_id = o.id and h.status = 'offline') as "hostsOffline",
-                   (select h.agent_version from hosts h where h.org_id = o.id and h.agent_version <> ''
+                   (select count(*)::int from hosts h where h.org_id = o.id and h.kind = 'server') as hosts,
+                   (select count(*)::int from hosts h where h.org_id = o.id and h.kind = 'server' and h.status = 'offline') as "hostsOffline",
+                   (select h.agent_version from hosts h where h.org_id = o.id and h.kind = 'server' and h.agent_version <> ''
                       order by pc_semver(h.agent_version) asc limit 1) as "agentVersion"
             from orgs o
             where ${filters} and ${keysetBefore(sql`o.created_at`, sql`o.id`, cursor) ?? sql`true`}

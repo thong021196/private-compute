@@ -54,7 +54,7 @@ beforeAll(async () => {
     core,
     {
       desktopTokenKey: desktopTokenKey(),
-      guacd: { host: '127.0.0.1', port: (guacd.address() as net.AddressInfo).port },
+      guacd: [{ host: '127.0.0.1', port: (guacd.address() as net.AddressInfo).port }],
       flushIntervalMs: 200,
       pollIntervalMs: 500,
     },
@@ -433,7 +433,6 @@ describe('real core + PostgreSQL', () => {
         ws.once('error', () => undefined);
       });
     expect(await open(grant.token)).toBe('open');
-    await until(() => guacdData.some((d) => d.includes('6.select')), 3000);
     expect(await open(grant.token)).toBe(401);
   });
 });
