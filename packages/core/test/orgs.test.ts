@@ -50,15 +50,7 @@ describe('createOrg', () => {
       blockWeb: true,
       recordDays: 30,
     });
-    expect(org.policies.backup).toMatchObject({
-      offsite: 'pc_cloud',
-      schedule: 'daily_2300',
-      keepDaily: 14,
-      keepWeekly: 8,
-      keepMonthly: 12,
-      immutableDays: 30,
-      autoFailover: true,
-    });
+    expect(org.policies.backup).toEqual({ schedule: 'daily_2300' });
     const tpls = await rows<{ name: string; forAgents: boolean }>(
       t.db,
       sql`select name, for_agents as "forAgents" from templates where org_id = ${org.id} order by name`,
@@ -126,25 +118,9 @@ describe('policies', () => {
     await expectCode(orgs.updatePolicies(o.ctx.owner, { session: { evil: true } as never }), 'VALIDATION');
     await expectCode(orgs.updatePolicies(o.ctx.support, { session: { print: true } }), 'FORBIDDEN');
     await expectCode(orgs.updatePolicies(o.ctx.member, { session: { print: true } }), 'FORBIDDEN');
-    // keyFingerprint is server-managed.
-    const before = (await orgs.getOrg(o.ctx.owner)).policies.backup.keyFingerprint;
-    const after = await orgs.updatePolicies(o.ctx.owner, { backup: { keyFingerprint: 'x', schedule: 'twice_daily' } });
-    expect(after.backup.keyFingerprint).toBe(before);
-    expect(after.backup.schedule).toBe('twice_daily');
-    // S3 target validates.
-    await expectCode(
-      orgs.updatePolicies(o.ctx.owner, {
-        backup: { offsite: 's3', s3: { endpoint: 'nope', bucket: 'b', accessKeyId: 'k', objectLock: true } },
-      }),
-      'VALIDATION',
-    );
-    const s3 = await orgs.updatePolicies(o.ctx.owner, {
-      backup: {
-        offsite: 's3',
-        s3: { endpoint: 'https://s3.example.com', bucket: 'pc-backups', accessKeyId: 'AKIA', objectLock: true },
-      },
-    });
-    expect(s3.backup.s3?.bucket).toBe('pc-backups');
+    await expectCode(orgs.updatePolicies(o.ctx.owner, { backup: { offsite: 's3' } as never }), 'VALIDATION');
+    const after = await orgs.updatePolicies(o.ctx.owner, { backup: { schedule: 'twice_daily' } });
+    expect(after.backup).toEqual({ schedule: 'twice_daily' });
     // No-op patch writes no audit.
     const n = (await auditRows(t.db, o.orgId, 'policy.update')).length;
     await orgs.updatePolicies(o.ctx.owner, { session: { clipboardOut: true } });

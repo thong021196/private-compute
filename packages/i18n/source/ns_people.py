@@ -102,7 +102,6 @@ M = {
       'device': ('{browser} on {os}', '{browser} trên {os}'),
       'unknown': ('Unknown device', 'Thiết bị không rõ'),
       'since': ('Signed in {when}', 'Đăng nhập {when}'),
-      'until': ('until {when}', 'đến {when}'),
       'pending': ('waiting for two-step sign-in', 'đang chờ đăng nhập hai lớp'),
       'signOut': ('Sign out everywhere', 'Đăng xuất mọi nơi'),
       'signOutT': ('Sign {name} out everywhere?', 'Đăng xuất {name} trên mọi thiết bị?'),

@@ -124,6 +124,39 @@ describe('email codes', () => {
     await expectCode(auth.verifyEmailCode(t.db, { email: e, code: third }), 'VALIDATION', 'code_expired');
   });
 
+  it('SIGNUP_ALLOWED: only listed people create accounts and companies; members still sign in', async () => {
+    const member = email();
+    const login = async (e: string, purpose: 'login' | 'signup') => {
+      await auth.requestEmailCode(t.db, { email: e, purpose });
+      return auth.verifyEmailCode(t.db, { email: e, code: await latestEmailCode(t.db, e) });
+    };
+    const { userId } = await login(member, 'signup');
+    process.env.SIGNUP_ALLOWED = ' Boss@Other.vn, @minhan-group.vn ';
+    try {
+      await login('boss@other.vn', 'signup');
+      await login(`new-${member.split('@')[0]}@minhan-group.vn`, 'signup');
+      for (const e of [member, 'stranger@evil-minhan-group.vn', 'x@sub.minhan-group.vn'])
+        await expectCode(auth.requestEmailCode(t.db, { email: e, purpose: 'signup' }), 'FORBIDDEN', 'signup_closed');
+      expect((await login(member, 'login')).userId).toBe(userId);
+      // A stranger on the sign-in page gets the usual answer, but no email and no account.
+      const stranger = email();
+      expect(await auth.requestEmailCode(t.db, { email: stranger, purpose: 'login' })).toEqual({ sent: true });
+      const q = await t.db.$client.query('select 1 from email_codes where email = $1', [stranger]);
+      expect(q.rowCount).toBe(0);
+      await expectCode(
+        orgs.createOrg(t.db, {
+          ownerUserId: userId,
+          name: 'Side company',
+          slug: `side-${userId.slice(-8).toLowerCase()}`,
+        }),
+        'FORBIDDEN',
+        'signup_closed',
+      );
+    } finally {
+      delete process.env.SIGNUP_ALLOWED;
+    }
+  });
+
   it('rejects malformed input', async () => {
     await expectCode(auth.requestEmailCode(t.db, { email: 'not-an-email', purpose: 'login' }), 'VALIDATION');
     await expectCode(auth.verifyEmailCode(t.db, { email: email(), code: '12ab56' }), 'VALIDATION');

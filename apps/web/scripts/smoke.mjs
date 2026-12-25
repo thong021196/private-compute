@@ -93,8 +93,18 @@ async function visit(page, url, name, problems, opts = {}) {
   const missingKey = text.match(
     /(?<![@\w.])(common|nav|machines|hosts|people|agents|backups|audit|settings|me|session|ops|overview|provision|templates|auth|invite|landing|errors|cmd)\.[a-z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)*\b/g,
   );
-  const ok = status === 200 && !bad && !missingKey;
-  if (!ok) problems.push({ url, status, finalUrl, bad, missingKey: missingKey?.slice(0, 5) });
+  // Wide tables scroll inside their own box; the page itself never scrolls sideways.
+  const wide = await page.evaluate(() => {
+    const limit = document.documentElement.clientWidth;
+    if (document.documentElement.scrollWidth <= limit) return null;
+    const scrolls = (e) => e && (getComputedStyle(e).overflowX !== 'visible' || scrolls(e.parentElement));
+    const el = [...document.querySelectorAll('main *')].find(
+      (e) => e.getBoundingClientRect().right > limit + 1 && !scrolls(e.parentElement),
+    );
+    return `${document.documentElement.scrollWidth}px: ${el?.outerHTML.slice(0, 160)}`;
+  });
+  const ok = status === 200 && !bad && !missingKey && !wide;
+  if (!ok) problems.push({ url, status, finalUrl, bad, wide, missingKey: missingKey?.slice(0, 5) });
   console.log(
     `${ok ? 'OK ' : 'ERR'} ${status} ${url}${finalUrl !== url ? ` -> ${finalUrl}` : ''}${missingKey ? ` keys:${missingKey.slice(0, 3)}` : ''}`,
   );

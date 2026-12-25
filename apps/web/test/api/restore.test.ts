@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { JOB_ERROR_CODES as CORE_CODES, machines as machinesSvc, setBackupBrowser, setCloudPrices } from '@pc/core';
+import { JOB_ERROR_CODES as CORE_CODES, setBackupBrowser } from '@pc/core';
 import { createSession, type SeededOrg, seedOrg, type TestDb } from '@pc/core/testing';
 import { getMessages } from '@pc/i18n';
 import { sql } from 'drizzle-orm';
@@ -11,8 +11,6 @@ import * as desktop from '@/app/api/v1/machines/[id]/desktop/route';
 import * as restore from '@/app/api/v1/machines/[id]/restore/route';
 import * as restoreFile from '@/app/api/v1/machines/[id]/restore-file/route';
 import * as targets from '@/app/api/v1/machines/[id]/restore-targets/route';
-import * as cap from '@/app/api/v1/org/billing/cap/route';
-import * as policies from '@/app/api/v1/org/policies/route';
 import { jobErrorMessage, JOB_ERROR_CODES as WEB_CODES } from '@/lib/job-errors';
 import { call, useTestDb } from './helpers';
 
@@ -31,8 +29,8 @@ beforeAll(async () => {
   sid.other = await createSession(t.db, other.admin.userId, { orgId: other.orgId });
   backupId = `bak_${Math.random().toString(36).slice(2, 10)}`;
   await t.db.execute(
-    sql`insert into backups (id, org_id, machine_id, started_at, finished_at, size_bytes, offsite, status, location)
-        values (${backupId}, ${o.orgId}, ${o.machineIds.member as string}, now(), now(), 4096, true, 'ok', 'local://vm-1/2026')`,
+    sql`insert into backups (id, org_id, machine_id, started_at, finished_at, size_bytes, status, location)
+        values (${backupId}, ${o.orgId}, ${o.machineIds.member as string}, now(), now(), 4096, 'ok', 'local://vm-1/2026')`,
   );
   setBackupBrowser(async (req) => ({
     path: req.path,
@@ -44,7 +42,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   setBackupBrowser(null);
-  setCloudPrices(undefined);
+
   await t?.drop();
 });
 
@@ -154,45 +152,6 @@ describe('POST /machines/:id/restore + GET /restore-targets', () => {
       body: { mode: 'copy', backupId, hostId: other.hostIds[0] },
     });
     expect(otherOrg.status).toBe(404);
-  });
-});
-
-describe('/org/billing/cap', () => {
-  it('owner reads and saves the cap; admins are refused; PATCH /org/policies cannot change billing', async () => {
-    setCloudPrices({ backupGb: 1000, failoverHour: 0 });
-    const get = await call(cap, 'GET', 'x', { cookie: sid.owner });
-    expect(get.status).toBe(200);
-    expect(get.json).toMatchObject({ cloudCapVnd: null, onCap: 'notify', spend: { priced: true } });
-    expect((await call(cap, 'GET', 'x', { cookie: sid.admin })).status).toBe(403);
-    const put = await call(cap, 'PUT', 'x', {
-      cookie: sid.owner,
-      body: { cloudCapVnd: 5_000_000, onCap: 'stop_new_backups' },
-    });
-    expect(put.status).toBe(200);
-    expect(put.json).toMatchObject({ cloudCapVnd: 5_000_000, onCap: 'stop_new_backups', blocking: false });
-    expect(typeof put.json.usedPct).toBe('number');
-    expect((await call(cap, 'PUT', 'x', { cookie: sid.admin, body: { cloudCapVnd: 1, onCap: 'notify' } })).status).toBe(
-      403,
-    );
-    expect(
-      (await call(cap, 'PUT', 'x', { cookie: sid.owner, body: { cloudCapVnd: -1, onCap: 'notify' } })).status,
-    ).toBe(400);
-    const csrf = await call(cap, 'PUT', 'x', {
-      cookie: sid.owner,
-      origin: 'https://evil.example',
-      body: { cloudCapVnd: 1, onCap: 'notify' },
-    });
-    expect(csrf.status).toBe(403);
-    const sneaky = await call(policies, 'PATCH', 'x', { cookie: sid.owner, body: { billing: { cloudCapVnd: 1 } } });
-    expect(sneaky.status).toBe(403);
-    expect(sneaky.json.error.details.reason).toBe('billing_owner_only');
-    // Reaching the cap with stop_new_backups refuses new cloud backups with a stable reason.
-    await call(cap, 'PUT', 'x', { cookie: sid.owner, body: { cloudCapVnd: 0, onCap: 'stop_new_backups' } });
-    await expect(machinesSvc.backupNow(o.ctx.admin, [mid()])).rejects.toMatchObject({
-      code: 'POLICY',
-      details: { reason: 'spend_cap_reached' },
-    });
-    await call(cap, 'PUT', 'x', { cookie: sid.owner, body: { cloudCapVnd: null, onCap: 'notify' } });
   });
 });
 

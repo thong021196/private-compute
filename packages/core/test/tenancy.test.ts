@@ -38,7 +38,6 @@ describe('tenant isolation: ids from another org are NOT_FOUND (never FORBIDDEN)
       ['getViewRequest', () => machines.getViewRequest(ctx, bViewRequest)],
       ['listBackups', () => machines.listBackups(ctx, m)],
       ['backupNow', () => machines.backupNow(ctx, [m])],
-      ['enableOffsite', () => machines.enableOffsite(ctx, [m])],
       [
         'provision: foreign template',
         () =>

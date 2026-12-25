@@ -14,6 +14,7 @@ import { useApiError } from '../ui/useApiError';
 import { useLatest } from '../ui/useLatest';
 
 type For = 'me' | 'someone' | 'later';
+type System = 'windows' | 'linux';
 interface Code {
   id: string;
   code: string;
@@ -21,8 +22,8 @@ interface Code {
 }
 
 /**
- * Add an office PC: download the installer (it carries the one-time code), run it on that PC, and the PC appears
- * here by itself. Employees add their own; admins (`admin`) first choose who will use it.
+ * Add one computer: a Windows PC (an installer that carries the one-time code) or an Ubuntu computer or VPS (one
+ * command). It appears here by itself. Employees add their own; admins (`admin`) first choose who will use it.
  */
 export function AddPcLauncher({ gatewayUrl, admin = false }: { gatewayUrl: string; admin?: boolean }) {
   const { t } = useT();
@@ -48,6 +49,7 @@ function AddPcWizard({ gatewayUrl, admin, onClose }: { gatewayUrl: string; admin
   const [step, setStep] = useState(first);
   const [who, setWho] = useState<For>('me');
   const [person, setPerson] = useState<Person[]>([]);
+  const [system, setSystem] = useState<System>('windows');
   const [code, setCode] = useState<Code | null>(null);
   const [expired, setExpired] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -113,6 +115,9 @@ function AddPcWizard({ gatewayUrl, admin, onClose }: { gatewayUrl: string; admin
       setBusy(false);
     }
   };
+  const command = code
+    ? `curl -fsSL ${gatewayUrl}/install/linux | sudo sh -s -- --code ${code.code} --platform pc`
+    : '';
   const total = admin ? 3 : 2;
   const n = admin ? step : step - 1;
 
@@ -181,7 +186,21 @@ function AddPcWizard({ gatewayUrl, admin, onClose }: { gatewayUrl: string; admin
         </>
       ) : step === 2 ? (
         <div style={{ display: 'grid', gap: 16 }}>
-          {[1, 2, 3].map((i) => (
+          <div className="tabs" role="tablist" aria-label={t('addpc.system')}>
+            {(['windows', 'linux'] as System[]).map((k) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={system === k}
+                className={`tab${system === k ? ' on' : ''}`}
+                onClick={() => setSystem(k)}
+              >
+                {t(`addpc.${k}`)}
+              </button>
+            ))}
+          </div>
+          {([1, 2, 3] as const).map((i) => (
             <div key={i} style={{ display: 'flex', gap: 12 }}>
               <span
                 className="badge"
@@ -191,9 +210,16 @@ function AddPcWizard({ gatewayUrl, admin, onClose }: { gatewayUrl: string; admin
                 {i}
               </span>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 500 }}>{t(`addpc.s${i}` as 'addpc.s1')}</div>
-                <div className="small muted">{t(`addpc.s${i}d` as 'addpc.s1d')}</div>
-                {i === 1 && code && !expired ? (
+                <div style={{ fontWeight: 500 }}>{t(`addpc.${system}Steps.s${i}`)}</div>
+                <div className="small muted">{t(`addpc.${system}Steps.s${i}d`)}</div>
+                {i === 1 && code && !expired && system === 'linux' ? (
+                  <div style={{ marginTop: 10, display: 'grid', gap: 8, justifyItems: 'start' }}>
+                    <div className="code" style={{ width: '100%' }}>
+                      {command}
+                    </div>
+                    <CopyButton text={command} label={t('addpc.copyCmd')} />
+                  </div>
+                ) : i === 1 && code && !expired ? (
                   <div style={{ marginTop: 10 }}>
                     <a
                       className="btn btn-primary"
@@ -241,7 +267,7 @@ function AddPcWizard({ gatewayUrl, admin, onClose }: { gatewayUrl: string; admin
           )}
           <div className="note">
             <Icon name="info" />
-            <span>{t('addpc.needs')}</span>
+            <span>{t(`addpc.${system}Steps.needs`)}</span>
           </div>
         </div>
       ) : (

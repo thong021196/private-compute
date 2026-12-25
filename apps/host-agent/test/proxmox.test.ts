@@ -172,7 +172,7 @@ describe('ProxmoxDriver against the fake PVE API', () => {
     expect(pve.vms.get(100)?.status).toBe('running');
     await expect(driver.resize(ref, { vcpu: 8, ramMb: 16384, diskGb: 100 })).rejects.toThrow(/only grow/);
 
-    const b = await driver.backup(ref, { offsite: false });
+    const b = await driver.backup(ref);
     expect(b).toEqual({
       sizeBytes: 5_368_709_120,
       location: expect.stringMatching(/^local:backup\/vzdump-qemu-100-\d+\.vma\.zst$/),

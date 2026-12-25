@@ -21,6 +21,17 @@ export const env = {
   get rpName(): string {
     return process.env.RP_NAME ?? 'Private Compute';
   },
+  /**
+   * Who may create an account and a company (SIGNUP_ALLOWED): addresses and `@domain`s, comma-separated.
+   * Empty = anyone. People a company invited always get in.
+   */
+  maySignUp(email: string): boolean {
+    const allowed = (process.env.SIGNUP_ALLOWED ?? '')
+      .split(',')
+      .map((x) => x.trim().toLowerCase())
+      .filter(Boolean);
+    return allowed.length === 0 || allowed.some((a) => (a.startsWith('@') ? email.endsWith(a) : email === a));
+  },
   get mailFrom(): string {
     return process.env.MAIL_FROM ?? 'Private Compute <no-reply@privatecompute.example>';
   },

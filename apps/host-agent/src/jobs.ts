@@ -96,8 +96,8 @@ export async function executeJob(driver: Driver, job: JobSpec, emit: JobEmit): P
       case 'backup': {
         const p = backupPayloadSchema.parse(job.payload);
         running(JOB_STEPS.backing_up, 10);
-        const res = await driver.backup(p.externalRef, { offsite: p.offsite });
-        ok({ ...res, offsite: p.offsite });
+        const res = await driver.backup(p.externalRef);
+        ok({ ...res });
         return;
       }
       case 'agent_action': {

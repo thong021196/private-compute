@@ -6,27 +6,89 @@ Thư mục này chứa mọi thứ cần để chạy Private Compute trên máy
 
 | Tệp                      | Công dụng                                                                                                    |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| `docker-compose.yml`     | Bộ chạy trên một máy: PostgreSQL 16, migration, gateway, web, guacd, MinIO                                   |
+| `setup.sh`              | Cài toàn bộ hệ lên một VPS Ubuntu 24.04 mới, kèm HTTPS và sao lưu                                          |
+| `backup.sh`             | Sao lưu có mã hoá và khôi phục                                                                              |
+| `docker-compose.yml`     | Bộ chạy trên một máy: PostgreSQL 16, migration, gateway, web, guacd                                   |
 | `Dockerfile.gateway`     | Image gateway (nhiều giai đoạn, không chạy bằng root; đồng thời chạy migration và phục vụ bộ cài host agent) |
 | `Dockerfile.web`         | Image ứng dụng web (giao diện Next.js + REST API, nhiều giai đoạn, không chạy bằng root)                     |
 | `install-host-agent.sh`  | Cài `pc-host` trên máy chủ Linux / Proxmox VE thành dịch vụ systemd đã gia cố bảo mật                        |
 | `install-host-agent.ps1` | Cài `pc-host` trên Windows Server có Hyper-V thành dịch vụ Windows                                           |
 
-## 1. Chạy nền tảng bằng Docker Compose
+## 1. Đưa lên internet
+
+Cần chuẩn bị:
+
+- một VPS **Ubuntu 24.04** mới, từ 4 GB bộ nhớ (nên 8 GB), không chạy website khác;
+- một tên miền, ví dụ `may.example.com`, có bản ghi DNS loại A trỏ về IP của VPS;
+- một tài khoản gửi email (SMTP), để gửi mã đăng nhập và lời mời;
+- cổng 80 và 443 mở. Không cần mở cổng nào khác.
+
+Đăng nhập VPS bằng SSH rồi chạy:
+
+```sh
+apt-get update && apt-get install -y git
+git clone https://github.com/thong021196/private-compute /opt/private-compute/app
+sudo bash /opt/private-compute/app/deploy/setup.sh
+```
+
+Lệnh hỏi tên miền, email của bạn và địa chỉ SMTP, rồi tự cài mọi thứ, xin chứng chỉ HTTPS, khởi động và sao lưu lần đầu.
+Mất khoảng 5 đến 15 phút. Xong thì mở `https://may.example.com` và đăng ký công ty đầu tiên.
+
+| Việc | Cách làm |
+| --- | --- |
+| Nâng cấp | `git -C /opt/private-compute/app pull` rồi chạy lại `setup.sh` |
+| Đổi cấu hình | sửa `/etc/private-compute/env` rồi chạy lại `setup.sh` |
+| Chỉ cho một số người mở công ty | `SIGNUP_ALLOWED=ban@example.com,@congty.vn` trong tệp trên. Để trống: ai cũng đăng ký được. Người được mời luôn vào được |
+| Xem lỗi | `journalctl -u private-compute-web -u private-compute-gateway -n 100` |
+| Mở trang vận hành `/ops` cho bạn | `sudo -u postgres psql pc -c "update users set is_operator = true where email = 'ban@example.com'"` |
+
+### Sao lưu
+
+Mỗi đêm lúc 2 giờ 30 (giờ của VPS), cơ sở dữ liệu và cấu hình được mã hoá rồi lưu lại. Bản trên VPS giữ 7 ngày. Lỗi thì có
+email báo.
+
+**Khoá khôi phục** nằm ở `/root/private-compute-recovery-key.txt`. Chép sang nơi an toàn ngoài VPS rồi xoá trên VPS. Mất
+khoá này thì không mở được bản sao lưu nào.
+
+**Gửi thêm một bản ra ngoài VPS** (nên làm, giữ 30 ngày): tạo một kho S3, ví dụ Backblaze B2, thêm vào
+`/etc/private-compute/env`:
+
+```sh
+BACKUP_REMOTE=offsite:ten-kho/private-compute
+RCLONE_CONFIG_OFFSITE_TYPE=s3
+RCLONE_CONFIG_OFFSITE_PROVIDER=Other
+RCLONE_CONFIG_OFFSITE_ENDPOINT=https://s3.us-west-004.backblazeb2.com
+RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID=...
+RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY=...
+```
+
+Thử ngay: `systemctl start private-compute-backup && journalctl -u private-compute-backup -n 5`.
+
+**Khôi phục**, trên máy cũ hoặc một VPS mới đã chạy `setup.sh` với cùng tên miền:
+
+```sh
+sudo bash /opt/private-compute/app/deploy/backup.sh restore ban-sao-luu.tar.age khoa-khoi-phuc.txt
+```
+
+Phần này chỉ gồm dữ liệu của hệ (tài khoản, công ty, phân quyền, nhật ký), không gồm máy tính của nhân viên.
+
+## 2. Chạy bằng Docker Compose
+
+Dành cho người đã quen Docker. Cách này không kèm HTTPS và sao lưu.
 
 Yêu cầu: Docker Engine 24+ kèm Compose v2, tối thiểu 2 vCPU / 4 GB RAM, cổng 3000 và 4000 (hoặc reverse proxy).
 
 ```sh
 cp .env.example .env                       # ở thư mục gốc của repo
 openssl rand -hex 32                       # → DESKTOP_TOKEN_KEY (chạy lại lần nữa cho DATA_ENC_KEY)
-openssl rand -base64 24                    # → POSTGRES_PASSWORD, MINIO_ROOT_PASSWORD
+openssl rand -hex 24                       # → POSTGRES_PASSWORD
 $EDITOR .env                               # điền các khoá bí mật và địa chỉ công khai
 docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
 docker compose -f deploy/docker-compose.yml ps
 curl -s http://localhost:4000/health       # {"status":"ok",...}
 ```
 
-Sau đó mở `APP_URL` (mặc định http://localhost:3000), tạo tài khoản và tổ chức đầu tiên, rồi kết nối máy chủ (mục 2).
+Sau đó mở `APP_URL` (mặc định http://localhost:3000), tạo tài khoản và tổ chức đầu tiên, rồi kết nối máy chủ (mục 3).
 
 Các dịch vụ được khởi động:
 
@@ -37,7 +99,6 @@ Các dịch vụ được khởi động:
 | `gateway`  | 4000                | WebSocket cho host agent `/v1/agent`, MCP `/v1/mcp/:agentId`, đường hầm màn hình `/v1/desktop`, bộ cài `/install/*`, `/health`, `/metrics` |
 | `web`      | 3000                | giao diện và REST API `/api/v1`                                                                                                            |
 | `guacd`    | nội bộ              | proxy màn hình từ xa mà gateway sử dụng                                                                                                    |
-| `minio`    | 127.0.0.1:9000/9001 | bucket sao lưu ngoài `pc-backups` bật object lock (COMPLIANCE, mặc định 30 ngày)                                                           |
 
 ### TLS và reverse proxy
 
@@ -65,7 +126,7 @@ Toàn bộ biến môi trường và giá trị mặc định có trong `.env.ex
 | ------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DATABASE_URL`                  | —                    | chuỗi kết nối PostgreSQL                                                                                                                                                                                       |
 | `DESKTOP_TOKEN_KEY`             | —                    | 64 ký tự hex (AES-256); web và gateway phải dùng cùng một khoá. Thiếu khoá thì đường hầm màn hình bị tắt khi chạy thật                                                                                         |
-| `DATA_ENC_KEY`                  | —                    | 64 ký tự hex; mã hoá các bí mật lưu trữ (mã TOTP, client secret SSO, khoá S3). Bắt buộc khi chạy thật, web, gateway và migrate phải dùng cùng khoá. Đổi khoá bằng `DATA_ENC_KEY_ID` + `DATA_ENC_PREVIOUS_KEYS` |
+| `DATA_ENC_KEY`                  | —                    | 64 ký tự hex; mã hoá các bí mật lưu trữ (mã TOTP, client secret SSO). Bắt buộc khi chạy thật, web, gateway và migrate phải dùng cùng khoá. Đổi khoá bằng `DATA_ENC_KEY_ID` + `DATA_ENC_PREVIOUS_KEYS` |
 | `GUACD_HOST` / `GUACD_PORT`     | `127.0.0.1` / `4822` | địa chỉ guacd; nhiều địa chỉ cách nhau bằng dấu phẩy sẽ chia đều màn hình                                                                                                                                                                                                  |
 | `DESKTOP_RELAY_HOST` | tự nhận | địa chỉ mà guacd gọi lại gateway để lấy màn hình; chỉ đặt khi giữa hai bên có NAT |
 | `PC_WINDOWS_SETUP` | trong image | đường dẫn `PrivateCompute-Setup.exe` phục vụ ở `/downloads/windows` |
@@ -93,7 +154,7 @@ docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
 `migrate` chạy trước (migration có khoá advisory và chạy lại an toàn). Khi gateway khởi động lại, host agent tự kết nối
 lại với thời gian chờ tăng dần có ngẫu nhiên; tác vụ đang chạy vẫn tiếp tục trên máy chủ và báo kết quả sau khi kết nối lại.
 
-## 2. Kết nối máy chủ (host agent)
+## 3. Kết nối máy chủ (host agent)
 
 Trong trang quản trị, mở **Máy chủ › Kết nối máy chủ**, chọn hệ điều hành và sao chép lệnh. Lệnh có sẵn mã đăng ký dùng
 một lần (`PCR-XXXX-XXXX-XXXX`, hiệu lực 24 giờ). Gateway phục vụ cả bộ cài lẫn chương trình agent, nên máy chủ chỉ cần
@@ -114,7 +175,7 @@ Bộ cài sẽ:
 4. đăng ký máy chủ (cấu hình ở `/etc/pc-host/config.json`, quyền 0600, thuộc người dùng `pc-host`);
 5. cài dịch vụ systemd `pc-host.service` (chạy bằng `pc-host`, `ProtectSystem=strict`, không có capability nào).
 
-Tuỳ chọn: `--server URL`, `--name TÊN`, `--platform proxmox|mock`, `--pve-token-id ID --pve-token-secret SECRET`
+Tuỳ chọn: `--server URL`, `--name TÊN`, `--platform proxmox|pc|mock`, `--pve-token-id ID --pve-token-secret SECRET`
 (dùng token có sẵn), `--pve-node`, `--pve-storage` (mặc định `local-lvm`), `--pve-backup-storage` (mặc định `local`),
 `--pve-template VMID`, `--no-service`, `--uninstall [--purge]`. Chạy lại bộ cài để nâng cấp agent.
 
@@ -160,6 +221,12 @@ Register-ScheduledTask -TaskName pc-cred -Action $action -User SYSTEM -RunLevel 
 
 (Tệp tạm phải đọc được bởi SYSTEM; xoá tệp tạm và tác vụ sau khi xong.)
 
+### Máy hoặc VPS Ubuntu, mỗi người một máy
+
+Bấm **Thêm máy tính công ty**, chọn **Máy hoặc VPS Ubuntu**, chép lệnh rồi chạy bằng root trên máy đó (Ubuntu 24.04, từ 4 GB
+bộ nhớ). Lệnh cài màn hình Xfce, Google Chrome và `pc-host`, tạo tài khoản `pc` rồi in mật khẩu ra **một lần**. Màn hình chỉ
+nghe trên chính máy đó, không mở cổng nào. Thêm `--user TÊN` để đặt tên tài khoản khác. Gỡ phần kết nối: `--uninstall --purge`.
+
 ### PC văn phòng (Windows Pro, Enterprise)
 
 Nhân viên hoặc quản trị bấm **Thêm PC văn phòng** và tải `PrivateCompute-Setup.exe`. Tên tệp đã chứa địa chỉ gateway và
@@ -179,7 +246,7 @@ docker build -f deploy/Dockerfile.gateway --secret id=win_pfx,src=cert.pfx --sec
 `--platform mock` (Linux) hoặc `-Platform mock` (Windows) cài một trình ảo hoá mô phỏng: máy được tạo trong vài giây,
 và thao tác tệp của AI agent chạy trên một thư mục sandbox thật cho từng máy.
 
-## 3. Giám sát
+## 4. Giám sát
 
 - `GET /health` → `{"status":"ok","hosts":N,"jobListener":true}` (trả 503 khi đang tắt).
 - `GET /metrics` (định dạng Prometheus): `pc_gateway_connected_hosts`, `pc_gateway_messages_per_second`,
@@ -190,7 +257,7 @@ và thao tác tệp của AI agent chạy trên một thư mục sandbox thật 
 Kiểm thử tải (`npm run scale -w @pc/gateway`): 4.200 host agent kết nối đồng thời, heartbeat mỗi 5 giây trên 2 vCPU —
 kết quả ở `tests/load/results/gateway-scale.json`.
 
-## 4. Đã kiểm chứng ở đâu
+## 5. Đã kiểm chứng ở đâu
 
 - Gateway, host agent, driver và giao thức: kiểm thử đơn vị + tích hợp (PostgreSQL thật, WebSocket thật, client MCP SDK).
 - Driver Proxmox: chạy với bản giả lập REST API của Proxmox VE trong tiến trình. Driver Hyper-V: kiểm tra lệnh PowerShell

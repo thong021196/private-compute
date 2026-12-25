@@ -18,10 +18,10 @@ bash scripts/ci.sh --scale       # + scale dataset, load tests and gateway WebSo
 | --- | --- | --- |
 | Types (strict TypeScript, every workspace) | `npm run typecheck` | **pass** |
 | Lint and format (Biome, 354 files) | `npx biome check .` | **pass** |
-| Unit and integration tests | `npm test` | **498 tests in 48 files, all pass** |
+| Unit and integration tests | `npm test` | **490 tests in 48 files, all pass** |
 | Production build (web, gateway, host agent) | `npm run build` | **pass** |
 | End-to-end: every page, EN and VI, 1440 px and 390 px | `tests/e2e/run.sh` | **160 / 160 page loads OK** |
-| End-to-end: interactive flows, EN and VI | `tests/e2e/run.sh` | **24 / 24 flows pass in each language** |
+| End-to-end: interactive flows, EN and VI | `tests/e2e/run.sh` | **23 / 23 flows pass in each language** |
 | Lighthouse (mobile preset), landing page EN / VI | Lighthouse 13.9.1 | performance 96 / 95 · accessibility 100 · best practices 100 · SEO 100 |
 | Lighthouse (mobile preset), signed-in admin overview EN / VI | Lighthouse 13.9.1 | performance 96–97 / 96 · accessibility 100 · best practices 100 (SEO 63 by design: `noindex`) |
 | Load: 10,000 users / 3,000 orgs at peak | `tests/load/open.ts` | **pass** (p95 11 ms, p99 24 ms, 0 errors) — see [scale-report.md](scale-report.md) |
@@ -38,10 +38,10 @@ Tests run against real PostgreSQL. `@pc/core/testing` clones a migrated template
 
 | Workspace | Files | Tests | What they cover |
 | --- | --- | --- | --- |
-| `packages/core` | 22 | 246 | Every service. Tenant isolation: ids from another org return NOT_FOUND, never FORBIDDEN. The RBAC matrix (SPEC §5). Audit is append-only, enforced by database triggers. Auth: email codes, TOTP replay protection, passkeys, recovery codes, rate limits, session rotation and lifetime, constant-time comparisons. Consent for screen viewing. AI agent scope checks (paths, URLs, tools). SSO (OIDC with PKCE, state, nonce and issuer/audience checks) and SCIM 2.0. Secret encryption and key rotation. Restores, billing and spend caps. Mail outbox delivery. Query performance guards. Demo seed. |
-| `apps/web` | 9 | 53 | The REST API through the real route handlers: cookie flow sign-up → MFA → org, CSRF origin check, input validation, error mapping, rate limits, passkey routes, and every route group (org and members, machines and hosts, agents, audit and ops, restore and billing) with happy paths plus auth, tenancy and RBAC failures. |
-| `apps/gateway` | 7 | 84 | Unit tests (config, desktop tokens). Integration against a fake core and against the real core with PostgreSQL: host registration and rate limits, heartbeats batched into one write, job dispatch by NOTIFY and fallback poll, provisioning end to end on the mock host, offboarding, restores, capacity changes, graceful shutdown and reconnect, MCP tools allowed inside scope and blocked outside it (traversal, sites, shell, paused or stopped agents, all audited), and desktop tokens refused when invalid, expired or replayed. The screen relay with a scripted guacd: consent, revocation, reasons, lost first size, guacd failures, several guacd servers. The Linux installer end to end. |
-| `apps/host-agent` | 7 | 81 | The `pc-host` CLI, the agent's protocol loop and reconnects, the mock driver (sandbox and path-traversal defence), the Proxmox driver against a fake Proxmox VE API, the Hyper-V driver's generated PowerShell, and restores on all three. |
+| `packages/core` | 22 | 240 | Every service. Tenant isolation: ids from another org return NOT_FOUND, never FORBIDDEN. The RBAC matrix (SPEC §5). Audit is append-only, enforced by database triggers. Auth: email codes, TOTP replay protection, passkeys, recovery codes, rate limits, session rotation and lifetime, constant-time comparisons. Consent for screen viewing. AI agent scope checks (paths, URLs, tools). SSO (OIDC with PKCE, state, nonce and issuer/audience checks) and SCIM 2.0. Secret encryption and key rotation. Restores and the backup schedule. Mail outbox delivery. Query performance guards. Demo seed. |
+| `apps/web` | 9 | 51 | The REST API through the real route handlers: cookie flow sign-up → MFA → org, CSRF origin check, input validation, error mapping, rate limits, passkey routes, and every route group (org and members, machines and hosts, agents, audit and ops, restore) with happy paths plus auth, tenancy and RBAC failures. |
+| `apps/gateway` | 7 | 81 | Unit tests (config, desktop tokens). Integration against a fake core and against the real core with PostgreSQL: host registration and rate limits, heartbeats batched into one write, job dispatch by NOTIFY and fallback poll, provisioning end to end on the mock host, offboarding, restores, capacity changes, graceful shutdown and reconnect, MCP tools allowed inside scope and blocked outside it (traversal, sites, shell, paused or stopped agents, all audited), and desktop tokens refused when invalid, expired or replayed. The screen relay with a scripted guacd: consent, revocation, reasons, lost first size, guacd failures, several guacd servers. The Linux installer end to end. |
+| `apps/host-agent` | 7 | 84 | The `pc-host` CLI, the agent's protocol loop and reconnects, the mock driver (sandbox and path-traversal defence), the Proxmox driver against a fake Proxmox VE API, the Hyper-V driver's generated PowerShell, and restores on all three. |
 | `packages/protocol` | 2 | 20 | Host-agent protocol and MCP tool schemas. |
 | `packages/i18n` | 1 | 14 | Same keys and placeholders in English and Vietnamese, no empty strings, balanced braces, every core error code translated, plural/select formatting, time zones, number and size formatting, Vietnamese search normalisation. |
 
@@ -59,7 +59,7 @@ and in English. Each load must return HTTP 200, show no error page, and show no 
 script errors are also recorded. The pages are the landing page, sign-up, sign-in, every admin page and tab,
 the employee portal, the desktop viewer and the operator console.
 
-**Flows** (`apps/web/scripts/flows.mjs`). These 24 flows run in each language:
+**Flows** (`apps/web/scripts/flows.mjs`). These 23 flows run in each language:
 
 1. ⌘K finds a machine by its name typed without accents.
 2. The connect-server wizard: a real registration code, `pc-host register`, then the wizard advances automatically.
@@ -82,15 +82,16 @@ the employee portal, the desktop viewer and the operator console.
 19. Office networks.
 20. Restoring a single file from a real mock backup.
 21. Restoring a whole machine as a new copy.
-22. The spending cap.
-23. The AI live view.
-24. The installable app (manifest and service worker).
+22. The AI live view.
+23. The installable app (manifest and service worker).
 
 Screenshots of every page and flow step are in `docs/screenshots/`.
 
 The separate SSO script (`apps/web/scripts/sso-e2e.ts`) signs in through an in-process OIDC provider: sign-up with
 SSO, first SSO login with MFA set-up, the error path, and an existing account. It passed 4/4 during development and is
 not part of `run.sh`.
+
+Every page is also checked for sideways scrolling, at 1440 px and 390 px.
 
 ## Real screens (`tests/e2e/desktop.sh`)
 
@@ -99,7 +100,7 @@ centre has real guacd, the production gateway and web app, and **no route to the
 before it starts. The agent inside the site can only dial out. Real Chrome then does what people do:
 
 1. Add the office PC with the wizard and a one-time code. It appears by itself.
-2. Open it, sign in, type a command that really runs on the computer, resize the window.
+2. Open it, sign in, type a command that really runs on the computer; resize the window, reopen it at another size.
 3. Copy and paste (Vietnamese text), following the company policy. Send a file and find it on the computer.
 4. Ask to watch: refused without consent, live picture with it, no typing, out the moment the owner presses End.
 5. The PC goes offline (clear message) and comes back to the same open work.
@@ -107,6 +108,14 @@ before it starts. The agent inside the site can only dial out. Real Chrome then 
 7. A computer with network-level authentication (the Windows default), wrong password first, then the right one.
 8. A computer created on a company server (mock hypervisor, real RDP) opens the same way.
 9. With `WINDOWS_SETUP=1`: the downloaded Windows installer, its service and its uninstaller, under Wine.
+
+## A new server on the internet (`tests/e2e/internet.mjs`)
+
+`deploy/setup.sh` was run on a clean Ubuntu 24.04 (a systemd container), then used only through its HTTPS address: sign up
+with the emailed code, add a second clean Ubuntu with the command on the page, open it, work on it, in EN and VI. Also:
+running setup again as an upgrade, a reboot of both machines, backup to an S3 server, restore after wiping the
+database and the keys, and the email sent when a backup fails. Not covered: a public domain with a real certificate, a
+rented VPS, and the Google Chrome and Node.js downloads (blocked in the test environment; Node.js was provided).
 
 ## Emulators and contract tests (no real hardware here)
 
@@ -131,11 +140,11 @@ provider.
 ## Tóm tắt tiếng Việt
 
 - **Kiểm tra kiểu, lint, build:** đạt toàn bộ.
-- **Kiểm thử đơn vị và tích hợp:** 498 bài trong 48 tệp, tất cả đạt, chạy trên PostgreSQL thật. Các bài bao phủ cách
+- **Kiểm thử đơn vị và tích hợp:** 490 bài trong 48 tệp, tất cả đạt, chạy trên PostgreSQL thật. Các bài bao phủ cách
   ly giữa các doanh nghiệp, phân quyền, nhật ký không sửa được, đăng nhập hai bước, đồng ý xem màn hình, giới hạn
   quyền AI agent, SSO/SCIM, mã hóa bí mật, sao lưu và khôi phục, và toàn bộ REST API.
 - **Kiểm thử đầu-cuối trên Chrome thật:** 160/160 lượt mở trang đạt (40 trang × 2 ngôn ngữ × màn hình máy tính và
-  điện thoại). 24/24 luồng thao tác đạt ở cả tiếng Việt và tiếng Anh, từ đăng ký, kết nối máy chủ, cấp máy, đồng ý
+  điện thoại). 23/23 luồng thao tác đạt ở cả tiếng Việt và tiếng Anh, từ đăng ký, kết nối máy chủ, cấp máy, đồng ý
   xem màn hình, AI agent, khôi phục, đến SSO.
 - **Lighthouse:** trang giới thiệu đạt hiệu năng 95–96, trang tổng quan đạt 96–97. Khả năng truy cập và thực hành
   tốt đều đạt 100.

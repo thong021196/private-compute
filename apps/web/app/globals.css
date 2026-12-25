@@ -640,14 +640,19 @@ select.input {
   display: grid;
   gap: 16px;
 }
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
 .g2 {
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
 }
 .g3 {
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
 }
 .g4 {
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
 }
 .split {
   display: flex;
@@ -659,12 +664,14 @@ select.input {
   flex: 999 1 560px;
   min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 .split > .rail {
   flex: 1 1 300px;
   min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 .stat {
@@ -910,6 +917,7 @@ select.input {
 }
 .set .t1 {
   font-weight: 500;
+  white-space: normal;
 }
 .set .t2 {
   font-size: 13px;
@@ -1095,6 +1103,9 @@ select.input {
   margin: 16px 0;
 }
 @media (max-width: 720px) {
+  .li {
+    flex-wrap: wrap;
+  }
   .wrap {
     padding: 24px 16px 56px;
   }

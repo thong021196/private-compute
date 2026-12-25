@@ -1,6 +1,6 @@
 NS = 'addpc'
 M = {
-  'add': ('Add an office PC', 'Thêm máy tính công ty'),
+  'add': ('Add a computer', 'Thêm máy tính công ty'),
   't1': ('Who uses this computer?', 'Máy này cho ai dùng?'),
   't2': ('Install the app on that computer', 'Cài phần mềm lên máy đó'),
   't3': ('Connected', 'Đã kết nối'),
@@ -11,17 +11,14 @@ M = {
   'later': ('Decide later', 'Chọn sau'),
   'laterD': ('Nobody can open it until you choose a person.', 'Chưa ai mở được cho tới khi bạn chọn người dùng.'),
   'person': ('Person', 'Người dùng'),
-  's1': ('Download the installer on the computer you want to use remotely', 'Tải file cài trên chính máy muốn dùng từ xa'),
-  's1d': ('Open this page on that computer, or copy the file to it with a USB drive.', 'Mở trang này trên máy đó, hoặc chép file sang bằng USB.'),
-  's2': ('Open the file and press Install', 'Mở file rồi bấm Cài đặt'),
-  's2d': ('The connection code is already filled in. If Windows asks for permission, choose Yes.', 'Mã kết nối đã điền sẵn. Nếu Windows hỏi quyền, chọn Yes.'),
-  's3': ('Leave the computer on', 'Để máy bật'),
-  's3d': ('It appears here by itself. No router or firewall settings to change.', 'Máy tự hiện ở đây. Không cần chỉnh modem hay tường lửa.'),
+  'system': ('Kind of computer', 'Loại máy'),
+  'windows': ('Windows PC', 'PC Windows'),
+  'linux': ('Ubuntu computer or VPS', 'Máy hoặc VPS Ubuntu'),
   'download': ('Download for Windows', 'Tải cho Windows'),
   'code': ('Connection code', 'Mã kết nối'),
   'expires': ('works once, until {when}', 'dùng một lần, đến {when}'),
+  'copyCmd': ('Copy command', 'Chép lệnh'),
   'copy': ('Copy code', 'Chép mã'),
-  'needs': ('Needs Windows 10 or 11 Pro, Enterprise or Education. Windows Home can’t be opened remotely. The person’s Windows account must have a password.', 'Cần Windows 10 hoặc 11 bản Pro, Enterprise hoặc Education. Windows Home không mở từ xa được. Tài khoản Windows của người dùng phải có mật khẩu.'),
   'waiting': ('Waiting for the computer…', 'Đang chờ máy kết nối…'),
   'expired': ('This code has expired.', 'Mã này đã hết hạn.'),
   'newCode': ('Get a new code', 'Lấy mã mới'),
@@ -33,4 +30,22 @@ M = {
   'assignD': ('Only this person can open it. Changing the person closes any open session.', 'Chỉ người này mở được máy. Đổi người sẽ đóng phiên đang mở.'),
   'nobody': ('Nobody yet', 'Chưa có ai'),
   'assigned': ('Saved', 'Đã lưu'),
+}
+M['windowsSteps'] = {
+  's1': ('Download the installer on the computer you want to use remotely', 'Tải file cài trên chính máy muốn dùng từ xa'),
+  's1d': ('Open this page on that computer, or copy the file to it with a USB drive.', 'Mở trang này trên máy đó, hoặc chép file sang bằng USB.'),
+  's2': ('Open the file and press Install', 'Mở file rồi bấm Cài đặt'),
+  's2d': ('The connection code is already filled in. If Windows asks for permission, choose Yes.', 'Mã kết nối đã điền sẵn. Nếu Windows hỏi quyền, chọn Yes.'),
+  's3': ('Leave the computer on', 'Để máy bật'),
+  's3d': ('It appears here by itself. No router or firewall settings to change.', 'Máy tự hiện ở đây. Không cần chỉnh modem hay tường lửa.'),
+  'needs': ('Needs Windows 10 or 11 Pro, Enterprise or Education. Windows Home can’t be opened remotely. The person’s Windows account must have a password.', 'Cần Windows 10 hoặc 11 bản Pro, Enterprise hoặc Education. Windows Home không mở từ xa được. Tài khoản Windows của người dùng phải có mật khẩu.'),
+}
+M['linuxSteps'] = {
+  's1': ('Run this command on that computer', 'Chạy lệnh này trên máy đó'),
+  's1d': ('For a VPS, sign in to it over SSH as root first. The command installs the desktop, Google Chrome and the connection; it takes a few minutes.', 'Với VPS, đăng nhập SSH bằng root trước. Lệnh sẽ cài màn hình làm việc, Google Chrome và phần kết nối, mất vài phút.'),
+  's2': ('Note the user name and password it prints', 'Ghi lại tên đăng nhập và mật khẩu hiện ra'),
+  's2d': ('They appear once, at the end. The person signs in to the computer with them.', 'Chỉ hiện một lần, ở cuối. Người dùng đăng nhập vào máy bằng tài khoản này.'),
+  's3': ('Leave the computer on', 'Để máy bật'),
+  's3d': ('It appears here by itself. No port is opened on it.', 'Máy tự hiện ở đây. Không mở cổng nào trên máy.'),
+  'needs': ('Needs Ubuntu 24.04 and at least 4 GB of memory. Better for one person per computer.', 'Cần Ubuntu 24.04, bộ nhớ từ 4 GB. Mỗi người nên dùng một máy riêng.'),
 }

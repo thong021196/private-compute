@@ -55,7 +55,6 @@ export default async function Overview({ params }: { params: Promise<{ locale: s
       ['templateCreated', `${base}/machines?view=templates`],
       ['memberInvited', `${base}/people?invite=1`],
       ['agentAdded', `${base}/agents?new=1`],
-      ['backupOffsite', `${base}/backups`],
       ['ssoConnected', `${base}/settings/security`],
     ] as [keyof OverviewDto['setup'], string][]
   ).map(([key, href]) => ({
@@ -180,14 +179,6 @@ export default async function Overview({ params }: { params: Promise<{ locale: s
                         action = (
                           <Link href={`${base}/hosts/${a.targetId}`} className="btn btn-secondary btn-sm">
                             {t('overview.attn.viewHost')}
-                          </Link>
-                        );
-                      } else if (a.kind === 'backup') {
-                        title = t('overview.attn.backupT', { count: num(d.count, 1) });
-                        desc = t('overview.attn.backupD', { names: str(d.names) });
-                        action = (
-                          <Link href={`${base}/backups`} className="btn btn-secondary btn-sm">
-                            {t('overview.attn.enableBackup')}
                           </Link>
                         );
                       } else if (a.kind === 'invite') {

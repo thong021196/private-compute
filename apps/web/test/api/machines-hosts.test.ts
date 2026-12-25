@@ -1,7 +1,6 @@
 import { type DesktopTokenPayload, decryptDesktopToken, hosts as hostsSvc, machines as machinesSvc } from '@pc/core';
 import { createSession, type SeededOrg, seedOrg, type TestDb } from '@pc/core/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import * as backupsOffsite from '@/app/api/v1/backups/offsite/route';
 import * as backupsRun from '@/app/api/v1/backups/run/route';
 import * as backupsStatus from '@/app/api/v1/backups/status/route';
 import * as host from '@/app/api/v1/hosts/[id]/route';
@@ -308,28 +307,16 @@ describe('consent: view requests and desktop grants', () => {
 });
 
 describe('/backups', () => {
-  it('status (staff), run and offsite (admins), machine backups list', async () => {
+  it('status (staff), run (admins), machine backups list', async () => {
     const st = await call(backupsStatus, 'GET', '/api/v1/backups/status', { cookie: sid.support });
     expect(st.status).toBe(200);
-    expect(st.json).toHaveProperty('rule32110');
+    expect(st.json).toHaveProperty('perMachine');
     expect((await call(backupsStatus, 'GET', '/api/v1/backups/status', { cookie: sid.member })).status).toBe(403);
     const run = await call(backupsRun, 'POST', '/api/v1/backups/run', {
       cookie: sid.admin,
       body: { machineIds: [o.machineIds.owner] },
     });
     expect(run.json.jobIds).toHaveLength(1);
-    expect(
-      (
-        await call(backupsOffsite, 'POST', '/api/v1/backups/offsite', {
-          cookie: sid.admin,
-          body: { machineIds: [o.machineIds.shared] },
-        })
-      ).status,
-    ).toBe(200);
-    expect(
-      (await call(backupsOffsite, 'POST', '/api/v1/backups/offsite', { cookie: sid.admin, body: { machineIds: [] } }))
-        .status,
-    ).toBe(400);
     const list = await call(mBackups, 'GET', '/x', { cookie: sid.owner, params: { id: o.machineIds.owner as string } });
     expect(list.json.items[0]).toMatchObject({ status: 'running' });
     expect(typeof machinesSvc.listBackups).toBe('function');

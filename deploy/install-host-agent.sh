@@ -1,5 +1,5 @@
 #!/bin/sh
-# Private Compute — host agent installer for Linux servers (Proxmox VE; `--platform mock` for demos).
+# Private Compute — installer for Linux: a Proxmox VE server, or one Ubuntu/Debian computer (`--platform pc`).
 #
 #   curl -fsSL https://<gateway>/install/linux | sudo sh -s -- --code PCR-XXXX-XXXX-XXXX
 #
@@ -7,13 +7,16 @@
 #   1. installs a pinned Node.js 22 runtime in /opt/private-compute/node (checksum-verified, from nodejs.org);
 #   2. downloads the single-file agent from the gateway (/downloads/pc-host.mjs, checksum-verified);
 #   3. on Proxmox VE, creates a least-privilege API token for user pc-host@pve (unless you pass one);
+#      with `--platform pc`, sets up the desktop people open in the browser: Xfce, Google Chrome and xrdp, which
+#      listens on this computer only (no port is opened), and an account to sign in with;
 #   4. registers this server with the one-time code (config in /etc/pc-host, mode 0600, user pc-host);
 #   5. installs and starts the systemd service `pc-host` (hardened, runs as the pc-host user).
 #
 # Options:
 #   --server URL            gateway URL (default: the gateway that served this script)
 #   --code CODE             registration code from Servers › Connect server
-#   --platform P            proxmox | mock (default: proxmox when pveversion exists)
+#   --platform P            proxmox | pc | mock (default: proxmox when pveversion exists)
+#   --user NAME             with `--platform pc`: account people sign in with (default: pc; created when missing)
 #   --name NAME             display name (default: hostname)
 #   --pve-token-id ID       existing Proxmox API token id (user@realm!token); --pve-token-secret SECRET
 #   --pve-node NODE         Proxmox node name (default: short hostname)
@@ -27,7 +30,7 @@
 set -eu
 
 PC_SERVER="${PC_SERVER:-__PC_DEFAULT_SERVER__}"
-NODE_VERSION="${PC_NODE_VERSION:-22.12.0}"
+NODE_VERSION="${PC_NODE_VERSION:-22.23.5}"
 PREFIX="${PC_PREFIX:-/opt/private-compute}"
 CONFIG_DIR="${PC_CONFIG_DIR:-/etc/pc-host}"
 STATE_DIR="${PC_STATE_DIR:-/var/lib/pc-host}"
@@ -48,6 +51,8 @@ PVE_NODE=""
 PVE_STORAGE=""
 PVE_BACKUP_STORAGE=""
 PVE_TEMPLATE=""
+DESKTOP_USER=pc
+DESKTOP_PASSWORD=""
 
 say() { printf '%s\n' "$*"; }
 step() { printf '\n==> %s\n' "$*"; }
@@ -63,6 +68,7 @@ while [ $# -gt 0 ]; do
     --code) need "$@"; CODE="$2"; shift 2 ;;
     --platform) need "$@"; PLATFORM="$2"; shift 2 ;;
     --name) need "$@"; NAME="$2"; shift 2 ;;
+    --user) need "$@"; DESKTOP_USER="$2"; shift 2 ;;
     --pve-token-id) need "$@"; PVE_TOKEN_ID="$2"; shift 2 ;;
     --pve-token-secret) need "$@"; PVE_TOKEN_SECRET="$2"; shift 2 ;;
     --pve-node) need "$@"; PVE_NODE="$2"; shift 2 ;;
@@ -73,7 +79,7 @@ while [ $# -gt 0 ]; do
     --uninstall) UNINSTALL=1; shift ;;
     --purge) PURGE=1; shift ;;
     -h | --help)
-      sed -n '2,30p' "$0" 2>/dev/null || true
+      sed -n '2,33p' "$0" 2>/dev/null || true
       exit 0
       ;;
     *) die "unknown option: $1 (see --help)" ;;
@@ -114,10 +120,15 @@ if [ -z "$PLATFORM" ]; then
   if command -v pveversion >/dev/null 2>&1; then
     PLATFORM=proxmox
   else
-    die "this server does not look like Proxmox VE. Windows Hyper-V servers use the PowerShell installer; to try Private Compute without a hypervisor pass --platform mock"
+    die "this server does not look like Proxmox VE. Windows Hyper-V servers use the PowerShell installer; for a single Ubuntu computer or VPS pass --platform pc"
   fi
 fi
-case "$PLATFORM" in proxmox | mock) ;; *) die "--platform must be proxmox or mock on Linux" ;; esac
+case "$PLATFORM" in proxmox | pc | mock) ;; *) die "--platform must be proxmox, pc or mock on Linux" ;; esac
+if [ "$PLATFORM" = "pc" ]; then
+  command -v apt-get >/dev/null 2>&1 || die "--platform pc needs Ubuntu or Debian"
+  printf '%s' "$DESKTOP_USER" | grep -Eq '^[a-z][a-z0-9_-]{0,31}$' || die "invalid --user: $DESKTOP_USER"
+  [ "$DESKTOP_USER" != "root" ] || die "--user must be an ordinary account, not root"
+fi
 
 case "$(uname -m)" in
   x86_64 | amd64) ARCH=x64 ;;
@@ -137,6 +148,44 @@ fetch() {
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT INT TERM
+
+# ------------------------------------------------------------------ desktop (--platform pc)
+if [ "$PLATFORM" = "pc" ]; then
+  step "Installing the desktop (a few minutes)"
+  export DEBIAN_FRONTEND=noninteractive
+  # xrdp listens on every address until it is configured below: keep it from starting before that.
+  if has_systemd && [ ! -f /etc/xrdp/xrdp.ini ]; then systemctl mask xrdp >/dev/null 2>&1; fi
+  apt-get update -qq
+  apt-get install -y -qq --no-install-recommends curl ca-certificates xrdp xorgxrdp dbus-x11 fuse3 \
+    xfce4 xfce4-terminal xfce4-notifyd mousepad adwaita-icon-theme fonts-noto-core fonts-noto-color-emoji >/dev/null ||
+    die "installing the desktop packages failed"
+  if [ "$ARCH" = "x64" ] && ! command -v google-chrome >/dev/null 2>&1; then
+    # The desktop works without it, so a problem here does not stop the installation.
+    chmod 755 "$TMP"
+    if ! (fetch "https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb" "$TMP/chrome.deb" &&
+      apt-get install -y -qq --no-install-recommends "$TMP/chrome.deb" >/dev/null); then
+      say "Google Chrome could not be installed: add a browser yourself later."
+    fi
+  fi
+  sed -i 's#^port=3389$#port=tcp://127.0.0.1:3389#' /etc/xrdp/xrdp.ini
+  grep -q '^port=tcp://127.0.0.1:3389$' /etc/xrdp/xrdp.ini || die "/etc/xrdp/xrdp.ini has its own port setting: set port=tcp://127.0.0.1:3389 there"
+  usermod -aG ssl-cert xrdp # may read the certificate key
+  if ! id "$DESKTOP_USER" >/dev/null 2>&1; then
+    useradd --create-home --shell /bin/bash "$DESKTOP_USER"
+    DESKTOP_PASSWORD="$(LC_ALL=C tr -dc 'a-hjkmnp-zA-HJKMNP-Z2-9' </dev/urandom | head -c 16)"
+    printf '%s:%s\n' "$DESKTOP_USER" "$DESKTOP_PASSWORD" | chpasswd
+  fi
+  home="$(getent passwd "$DESKTOP_USER" | cut -d: -f6)"
+  if [ ! -e "$home/.xsession" ]; then
+    echo 'exec startxfce4' >"$home/.xsession"
+    chown "$DESKTOP_USER:" "$home/.xsession"
+  fi
+  if has_systemd; then
+    systemctl unmask xrdp >/dev/null 2>&1
+    systemctl enable xrdp >/dev/null 2>&1
+    systemctl restart xrdp
+  fi
+fi
 
 # ------------------------------------------------------------------ service user + folders
 step "Preparing folders"
@@ -191,7 +240,6 @@ chmod 0755 "$BIN_DIR/pc-host"
 say "Installed pc-host $("$BIN_DIR/pc-host" version)"
 
 # ------------------------------------------------------------------ Proxmox API token
-PVE_ARGS=""
 if [ "$PLATFORM" = "proxmox" ]; then
   [ -n "$PVE_NODE" ] || PVE_NODE="$(hostname -s)"
   if [ -z "$PVE_TOKEN_SECRET" ]; then
@@ -221,7 +269,7 @@ elif [ -n "$CODE" ]; then
   [ -n "$NAME" ] && set -- "$@" --name "$NAME"
   if [ "$PLATFORM" = "mock" ]; then
     set -- "$@" --data-dir "$STATE_DIR/mock"
-  else
+  elif [ "$PLATFORM" = "proxmox" ]; then
     set -- "$@" --pve-url "https://127.0.0.1:8006" --pve-node "$PVE_NODE" --pve-token-id "$PVE_TOKEN_ID"
     [ -n "$PVE_STORAGE" ] && set -- "$@" --pve-storage "$PVE_STORAGE"
     [ -n "$PVE_BACKUP_STORAGE" ] && set -- "$@" --pve-backup-storage "$PVE_BACKUP_STORAGE"
@@ -284,7 +332,18 @@ fi
 
 step "Done"
 if [ -f "$CONFIG" ]; then
-  say "This server is connected. It appears as Online in Servers within a few seconds."
+  if [ "$PLATFORM" = "pc" ]; then
+    say "This computer is connected. Open it from Private Compute in any browser."
+    if [ -n "$DESKTOP_PASSWORD" ]; then
+      say "Sign in to it with (shown only now):"
+      say "  User name: $DESKTOP_USER"
+      say "  Password:  $DESKTOP_PASSWORD"
+    else
+      say "Sign in to it as $DESKTOP_USER with its present password (new one: sudo passwd $DESKTOP_USER)."
+    fi
+  else
+    say "This server is connected. It appears as Online in Servers within a few seconds."
+  fi
 else
   say "Next: pc-host register --code PCR-XXXX-XXXX-XXXX  then  systemctl start pc-host"
 fi

@@ -35,7 +35,6 @@ export const resizePayloadSchema = z.looseObject({
 
 export const backupPayloadSchema = z.looseObject({
   externalRef: z.string().min(1).max(200),
-  offsite: z.boolean().catch(false),
 });
 
 export interface CreateVmResult {

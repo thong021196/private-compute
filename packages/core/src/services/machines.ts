@@ -27,7 +27,6 @@ import { arr, one, rows, searchWhere, where } from '../lib/sql';
 import { cleanName, defaultMachineName } from '../lib/text';
 import { dbTx, inTx } from '../lib/tx';
 import { actorFields, recordAudit, writeAudit } from './audit';
-import { splitBackupsForCap } from './billing';
 import { loadOrg, loadPolicies } from './orgs';
 import { applyRestoreJobResult } from './restores';
 
@@ -301,7 +300,7 @@ export async function provisionMachines(
           input.specs.map(
             (s, i) =>
               sql`(${machineIds[i]}, ${orgId}, ${s.name}, ${s.kind}::machine_kind, ${input.hostId}, ${tpl.id}, ${s.ownerUserId}, ${s.agentId ?? null},
-                   ${tpl.os}, ${size.vcpu}, ${size.ramMb}, ${size.diskGb}, 'creating', 'cloud')`,
+                   ${tpl.os}, ${size.vcpu}, ${size.ramMb}, ${size.diskGb}, 'creating', 'local')`,
           ),
           sql`, `,
         )}`,
@@ -1306,8 +1305,7 @@ export const machines: MachineService = {
             const location = ok && typeof p.result?.location === 'string' ? p.result.location.slice(0, 1000) : null;
             if (backupId) {
               await tx.execute(
-                sql`update backups set status = ${ok ? 'ok' : 'failed'}, finished_at = now(), size_bytes = ${sizeBytes},
-                      offsite = ${p.result?.offsite === true || j.payload.offsite === true}, location = ${location}
+                sql`update backups set status = ${ok ? 'ok' : 'failed'}, finished_at = now(), size_bytes = ${sizeBytes}, location = ${location}
                     where id = ${backupId}`,
               );
             }
@@ -1430,21 +1428,19 @@ export const machines: MachineService = {
       id: string;
       startedAt: Date;
       sizeBytes: number;
-      offsite: boolean;
       status: string;
       finishedAt: Date | null;
       restorable: boolean;
     }>(
       ctx.db,
-      sql`select id, started_at as "startedAt", size_bytes as "sizeBytes", offsite, status, finished_at as "finishedAt",
-                 (location is not null and status in ('ok', 'verified')) as restorable
+      sql`select id, started_at as "startedAt", size_bytes as "sizeBytes", status, finished_at as "finishedAt",
+                 (location is not null and status = 'ok') as restorable
           from backups where machine_id = ${machineId} and org_id = ${orgOf(ctx)} order by started_at desc limit 50`,
     );
     return r.map((b) => ({
       id: b.id,
       startedAt: b.startedAt.toISOString(),
       sizeBytes: Number(b.sizeBytes),
-      offsite: b.offsite,
       status: b.status,
       finishedAt: b.finishedAt?.toISOString() ?? null,
       restorable: b.restorable,
@@ -1469,25 +1465,10 @@ export const machines: MachineService = {
       if (ids && eligible.length !== ms.length)
         throw new AppError('VALIDATION', 'Some machines cannot be backed up', { reason: 'not_eligible' });
       if (eligible.length === 0) return { jobIds: [] };
-      const policies = await loadPolicies(c.db, orgId);
-      // Spend cap (billing.onCap = stop_new_backups): new backups to the Private Compute cloud wait; local ones run.
-      const capSplit = await splitBackupsForCap(c.db, orgId, policies, eligible, nowOf(c));
-      if (capSplit.blocked.length > 0 && (ids || capSplit.allowed.length === 0)) {
-        throw new AppError('POLICY', 'The monthly cloud spending cap is reached', {
-          reason: 'spend_cap_reached',
-          machines: capSplit.blocked.length,
-        });
-      }
-      const skippedForCap = capSplit.blocked.length;
-      eligible.splice(0, eligible.length, ...capSplit.allowed);
-      const immutableUntil = new Date(Date.now() + policies.backup.immutableDays * 86_400_000);
       const backupIds = eligible.map(() => newId('bak'));
       await c.db.execute(
-        sql`insert into backups (id, org_id, machine_id, offsite, immutable_until, status) values ${sql.join(
-          eligible.map(
-            (m, i) =>
-              sql`(${backupIds[i]}, ${orgId}, ${m.id}, ${m.backupMode === 'cloud'}, ${immutableUntil}, 'running')`,
-          ),
+        sql`insert into backups (id, org_id, machine_id, status) values ${sql.join(
+          eligible.map((m, i) => sql`(${backupIds[i]}, ${orgId}, ${m.id}, 'running')`),
           sql`, `,
         )}`,
       );
@@ -1504,8 +1485,6 @@ export const machines: MachineService = {
             machineId: m.id,
             externalRef: m.externalRef,
             backupId: backupIds[i],
-            offsite: m.backupMode === 'cloud',
-            immutableDays: policies.backup.immutableDays,
           },
           createdBy: u.userId,
         })),
@@ -1519,99 +1498,42 @@ export const machines: MachineService = {
           batchId,
           count: eligible.length,
           machineIds: eligible.slice(0, 50).map((m) => m.id),
-          ...(skippedForCap ? { skippedForCap } : {}),
         },
       });
-      return skippedForCap ? { jobIds, skippedForCap } : { jobIds };
+      return { jobIds };
     });
   },
 
   async backupStatus(ctx) {
     requireStaff(ctx);
     const orgId = orgOf(ctx);
-    const [per, agg, policies] = await Promise.all([
-      rows<{
-        id: string;
-        name: string;
-        backupMode: string;
-        lastAt: Date | null;
-        sizeBytes: string | null;
-        offsite: boolean | null;
-        status: string | null;
-        okCount: number;
-      }>(
-        ctx.db,
-        sql`select m.id, m.name, m.backup_mode as "backupMode", coalesce(b.finished_at, b.started_at) as "lastAt", b.size_bytes::text as "sizeBytes",
-                   b.offsite, b.status,
-                   (select count(*)::int from backups x where x.machine_id = m.id and x.status in ('ok', 'verified')) as "okCount"
-            from machines m
-            left join lateral (select * from backups b where b.machine_id = m.id order by b.started_at desc limit 1) b on true
-            where m.org_id = ${orgId} and m.kind <> 'physical' and m.status <> 'deleting'
-            order by m.name`,
-      ),
-      one<{ lastRunAt: Date | null; verifiedAt: Date | null; offsiteBytes: string | null }>(
-        ctx.db,
-        sql`select (select max(finished_at) from backups where org_id = ${orgId} and status in ('ok', 'verified')) as "lastRunAt",
-                   (select max(coalesce(finished_at, started_at)) from backups where org_id = ${orgId} and status = 'verified'
-                      and started_at > now() - interval '30 days') as "verifiedAt",
-                   (select coalesce(sum(s.size_bytes), 0)::text from (
-                      select distinct on (machine_id) size_bytes from backups
-                      where org_id = ${orgId} and offsite and status in ('ok', 'verified') order by machine_id, started_at desc) s) as "offsiteBytes"`,
-      ),
-      loadPolicies(ctx.db, orgId),
-    ]);
-    const missing = per.filter((m) => m.backupMode !== 'cloud').map((m) => ({ id: m.id, name: m.name }));
-    const offsiteTarget = policies.backup.offsite === 'pc_cloud' || !!policies.backup.s3;
+    const per = await rows<{
+      id: string;
+      name: string;
+      lastAt: Date | null;
+      sizeBytes: string | null;
+      status: string | null;
+      lastOkAt: Date | null;
+    }>(
+      ctx.db,
+      sql`select m.id, m.name, coalesce(b.finished_at, b.started_at) as "lastAt", b.size_bytes::text as "sizeBytes", b.status,
+                 (select max(x.finished_at) from backups x where x.machine_id = m.id and x.status = 'ok') as "lastOkAt"
+          from machines m
+          left join lateral (select * from backups b where b.machine_id = m.id order by b.started_at desc limit 1) b on true
+          where m.org_id = ${orgId} and m.kind <> 'physical' and m.status <> 'deleting'
+          order by m.name`,
+    );
+    const lastRun = Math.max(0, ...per.map((m) => m.lastOkAt?.getTime() ?? 0));
     return {
-      rule32110: {
-        copies: per.length > 0 && per.every((m) => m.okCount > 0),
-        media: offsiteTarget,
-        offsite: { ok: per.length > 0 && missing.length === 0, missing },
-        immutable: policies.backup.offsite === 'pc_cloud' || policies.backup.s3?.objectLock === true,
-        restoreTest: { ok: !!agg?.verifiedAt, at: agg?.verifiedAt?.toISOString() ?? null },
-      },
-      lastRunAt: agg?.lastRunAt?.toISOString() ?? null,
-      offsiteGb: Math.round((Number(agg?.offsiteBytes ?? 0) / 1e9) * 10) / 10,
+      lastRunAt: lastRun ? new Date(lastRun).toISOString() : null,
       perMachine: per.map((m) => ({
         id: m.id,
         name: m.name,
         lastAt: m.lastAt?.toISOString() ?? null,
         sizeBytes: Number(m.sizeBytes ?? 0),
-        offsite: m.backupMode === 'cloud',
         status: m.status ?? 'none',
       })),
     };
-  },
-
-  async enableOffsite(ctx, machineIds) {
-    requireAdmin(ctx);
-    const orgId = orgOf(ctx);
-    const ids = [...new Set(parse(z.array(idSchema).min(1).max(500), machineIds))];
-    await inTx(ctx, async (c) => {
-      const ms = await rows<{ id: string; name: string; kind: string; backupMode: string }>(
-        c.db,
-        sql`select id, name, kind, backup_mode as "backupMode" from machines where org_id = ${orgId} and id = any(${arr(ids)}::text[]) for update`,
-      );
-      if (ms.length !== ids.length) throw notFound('Machine');
-      if (ms.some((m) => m.kind === 'physical'))
-        throw new AppError('VALIDATION', 'Physical PCs are not backed up as a whole', { reason: 'physical' });
-      await c.db.execute(
-        sql`update machines set backup_mode = 'cloud' where org_id = ${orgId} and id = any(${arr(ids)}::text[])`,
-      );
-      const base = actorFields(c);
-      await writeAudit(
-        c.db,
-        ms.map((m) => ({
-          ...base,
-          ip: c.ip ?? null,
-          action: 'backup.offsite_enable',
-          targetType: 'machine',
-          targetId: m.id,
-          targetLabel: m.name,
-          meta: { from: m.backupMode },
-        })),
-      );
-    });
   },
 };
 

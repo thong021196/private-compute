@@ -79,9 +79,9 @@ describe('MockDriver', () => {
     expect((await d.inventory())[0]?.status).toBe('running');
     await d.resize(ref, { vcpu: 4, ramMb: 12288, diskGb: 120 });
     await expect(d.resize(ref, { vcpu: 4, ramMb: 12288, diskGb: 60 })).rejects.toThrow(/only grow/);
-    const b = await d.backup(ref, { offsite: true });
+    const b = await d.backup(ref);
     expect(b.sizeBytes).toBeGreaterThan(0);
-    expect(b.location).toMatch(/^offsite:\/\//);
+    expect(b.location).toMatch(/^local:\/\//);
     await d.delete(ref);
     expect(await d.inventory()).toEqual([]);
     await expect(d.start(ref)).rejects.toBeInstanceOf(DriverError);

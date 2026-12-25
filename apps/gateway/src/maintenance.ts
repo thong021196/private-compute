@@ -87,15 +87,6 @@ export class Maintenance {
             log.error(errInfo(e), 'runBackupSchedule failed');
           }
         }
-        if (this.core.checkSpendCaps) {
-          try {
-            const r = await this.core.checkSpendCaps();
-            if (r.alerts) log.info(r, 'spend cap alerts queued');
-          } catch (e) {
-            result.errors++;
-            log.error(errInfo(e), 'checkSpendCaps failed');
-          }
-        }
       });
       result.ran = ran;
       metrics.inc('pc_gateway_maintenance_runs_total', 'Maintenance passes', {

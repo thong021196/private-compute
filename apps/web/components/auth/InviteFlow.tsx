@@ -177,7 +177,7 @@ export function InviteFlow({ token, preview }: { token: string; preview: InviteP
                   setBusy(true);
                   setErr(null);
                   try {
-                    await post('/auth/email-code', { email: email.trim(), purpose: 'signup' });
+                    await post('/auth/email-code', { email: email.trim(), purpose: 'login' });
                     setPhase('code');
                   } catch (er) {
                     setErr(errMsg(er));

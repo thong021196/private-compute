@@ -299,7 +299,7 @@ export async function createMachine(
     sql`insert into machines (id, org_id, name, kind, host_id, template_id, owner_user_id, os, vcpu, ram_mb, disk_gb, status, backup_mode, external_ref)
         values (${id}, ${orgId}, ${m.name}, ${m.kind}::machine_kind, ${hostId}, ${m.templateId ?? null},
                 ${m.ownerUserId ?? null}, ${m.os ?? 'Windows 11 Pro'}, ${m.vcpu ?? 2}, ${m.ramMb ?? 4096}, ${m.diskGb ?? 80},
-                ${m.status ?? 'running'}::machine_status, ${m.backupMode ?? (m.kind === 'physical' ? 'na' : 'cloud')}::backup_mode,
+                ${m.status ?? 'running'}::machine_status, ${m.backupMode ?? (m.kind === 'physical' ? 'na' : 'local')}::backup_mode,
                 ${m.kind === 'physical' ? 'this-pc' : `vm-${rnd()}`})`,
   );
   return id;

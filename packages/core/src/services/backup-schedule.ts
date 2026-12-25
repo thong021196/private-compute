@@ -2,8 +2,7 @@
  * Nightly backup schedule (policy `backup.schedule`): daily at 23:00, or twice a day at 11:00 and 23:00, in each
  * organisation's timezone. The gateway's maintenance loop calls `runScheduledBackups` every few minutes; a slot is
  * started at most once per organisation (`backup_runs` primary key), within 6 hours of its time (a gateway that was
- * down longer does not start a stale run). Only machines on online servers are included, and the spend cap
- * (billing.onCap = stop_new_backups) holds back backups that would go to the Private Compute cloud.
+ * down longer does not start a stale run). Only machines on online servers are included.
  */
 import { sql } from 'drizzle-orm';
 import type { Db } from '../db';
@@ -12,7 +11,6 @@ import { readPolicies } from '../lib/policies';
 import { rows } from '../lib/sql';
 import { dbTx } from '../lib/tx';
 import { writeAudit } from './audit';
-import { splitBackupsForCap } from './billing';
 import { createJobs } from './machines';
 
 export const SCHEDULE_HOURS: Record<'daily_2300' | 'twice_daily', number[]> = {
@@ -77,7 +75,6 @@ export interface ScheduleReport {
   orgs: number;
   started: number;
   jobs: number;
-  skippedForCap: number;
 }
 
 /** Starts due scheduled backups for every organisation. Safe to call concurrently (one winner per slot). */
@@ -86,7 +83,7 @@ export async function runScheduledBackups(db: Db, now = new Date()): Promise<Sch
     db,
     sql`select id, name, timezone, settings from orgs where deleted_at is null`,
   );
-  const report: ScheduleReport = { orgs: orgRows.length, started: 0, jobs: 0, skippedForCap: 0 };
+  const report: ScheduleReport = { orgs: orgRows.length, started: 0, jobs: 0 };
   for (const o of orgRows) {
     const policies = readPolicies(o.settings, o.id);
     const { slot, minutesAgo } = dueSlot(now, o.timezone, policies.backup.schedule);
@@ -98,32 +95,24 @@ export async function runScheduledBackups(db: Db, now = new Date()): Promise<Sch
       );
       if (won.length === 0) return;
       report.started++;
-      const ms = await rows<{
+      const eligible = await rows<{
         id: string;
         name: string;
         hostId: string;
         externalRef: string | null;
-        backupMode: string;
       }>(
         tx,
-        sql`select m.id, m.name, m.host_id as "hostId", m.external_ref as "externalRef", m.backup_mode as "backupMode"
+        sql`select m.id, m.name, m.host_id as "hostId", m.external_ref as "externalRef"
             from machines m join hosts h on h.id = m.host_id
             where m.org_id = ${o.id} and m.kind <> 'physical' and m.status in ('running', 'stopped')
-              and m.backup_mode in ('cloud', 'local') and h.status = 'online'
+              and m.backup_mode = 'local' and h.status = 'online'
             order by m.created_at`,
       );
-      const split = await splitBackupsForCap(tx, o.id, policies, ms, now);
-      const eligible = split.allowed;
-      report.skippedForCap += split.blocked.length;
       if (eligible.length > 0) {
-        const immutableUntil = new Date(now.getTime() + policies.backup.immutableDays * 86_400_000);
         const backupIds = eligible.map(() => newId('bak'));
         await tx.execute(
-          sql`insert into backups (id, org_id, machine_id, offsite, immutable_until, status) values ${sql.join(
-            eligible.map(
-              (m, i) =>
-                sql`(${backupIds[i]}, ${o.id}, ${m.id}, ${m.backupMode === 'cloud'}, ${immutableUntil}, 'running')`,
-            ),
+          sql`insert into backups (id, org_id, machine_id, status) values ${sql.join(
+            eligible.map((m, i) => sql`(${backupIds[i]}, ${o.id}, ${m.id}, 'running')`),
             sql`, `,
           )}`,
         );
@@ -140,8 +129,6 @@ export async function runScheduledBackups(db: Db, now = new Date()): Promise<Sch
               machineId: m.id,
               externalRef: m.externalRef,
               backupId: backupIds[i],
-              offsite: m.backupMode === 'cloud',
-              immutableDays: policies.backup.immutableDays,
               scheduled: slot,
             },
             createdBy: null,
@@ -150,10 +137,10 @@ export async function runScheduledBackups(db: Db, now = new Date()): Promise<Sch
         report.jobs += jobIds.length;
       }
       await tx.execute(
-        sql`update backup_runs set machines = ${eligible.length}, skipped_for_cap = ${split.blocked.length}
+        sql`update backup_runs set machines = ${eligible.length}
             where org_id = ${o.id} and slot = ${slot}`,
       );
-      if (eligible.length > 0 || split.blocked.length > 0) {
+      if (eligible.length > 0) {
         await writeAudit(tx, [
           {
             orgId: o.id,
@@ -164,12 +151,11 @@ export async function runScheduledBackups(db: Db, now = new Date()): Promise<Sch
             targetType: 'org',
             targetId: o.id,
             targetLabel: o.name,
-            result: split.blocked.length > 0 ? 'warn' : 'ok',
+            result: 'ok',
             meta: {
               scheduled: true,
               slot,
               count: eligible.length,
-              ...(split.blocked.length ? { skippedForCap: split.blocked.length, reason: 'spend_cap_reached' } : {}),
             },
           },
         ]);

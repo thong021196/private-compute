@@ -27,8 +27,8 @@ const calls: BackupBrowseRequest[] = [];
 async function addBackup(machineId: string, orgId: string, opts: { status?: string; location?: string | null } = {}) {
   const id = `bak_${Math.random().toString(36).slice(2, 12)}`;
   await t.db.execute(
-    sql`insert into backups (id, org_id, machine_id, started_at, finished_at, size_bytes, offsite, status, location)
-        values (${id}, ${orgId}, ${machineId}, now() - interval '1 day', now() - interval '23 hours', 1000, true,
+    sql`insert into backups (id, org_id, machine_id, started_at, finished_at, size_bytes, status, location)
+        values (${id}, ${orgId}, ${machineId}, now() - interval '1 day', now() - interval '23 hours', 1000,
                 ${opts.status ?? 'ok'}, ${opts.location === undefined ? `mock://ref/${id}` : opts.location})`,
   );
   return id;
@@ -412,7 +412,7 @@ describe('job error codes', () => {
       status: 'succeeded',
       progress: 100,
       step: 'done',
-      result: { sizeBytes: 5000, location: 'local:backup/vzdump-qemu-101.vma.zst', offsite: false },
+      result: { sizeBytes: 5000, location: 'local:backup/vzdump-qemu-101.vma.zst' },
     });
     const list = await machines.listBackups(o.ctx.admin, o.machineIds.shared as string);
     expect(list[0]).toMatchObject({ status: 'ok', restorable: true, sizeBytes: 5000 });

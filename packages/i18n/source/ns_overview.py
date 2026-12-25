@@ -34,11 +34,6 @@ M = {
         'title': ('add an AI agent', 'thêm AI agent'),
         'desc': ('Give an AI its own computer, identity and limits.', 'Cho AI một máy, danh tính và giới hạn riêng.'),
       },
-      'backupOffsite': {
-        'label': ('turn on cloud backup', 'bật sao lưu cloud'),
-        'title': ('turn on off-site backup', 'bật sao lưu ngoài văn phòng'),
-        'desc': ('Keep a copy outside the office in case of fire or theft.', 'Giữ một bản ngoài văn phòng phòng khi cháy nổ, mất cắp.'),
-      },
       'ssoConnected': {
         'label': ('single sign-on', 'đăng nhập một lần'),
         'title': ('single sign-on (SSO)', 'đăng nhập một lần (SSO)'),
@@ -61,9 +56,6 @@ M = {
     'diskT': ('{name} disk is {pct}% full', 'Ổ đĩa {name} đã dùng {pct}%'),
     'diskD': ('{free} left. Clean up old snapshots or add a disk.', 'Còn {free}. Dọn bớt bản chụp cũ hoặc gắn thêm ổ.'),
     'viewHost': ('View server', 'Xem máy chủ'),
-    'backupT': ('{count, plural, one {# computer has no off-site copy} other {# computers have no off-site copy}}', '{count, plural, other {# máy chưa có bản sao ngoài văn phòng}}'),
-    'backupD': ('{names}. If something happens to the office, these can’t be restored.', '{names}. Nếu văn phòng gặp sự cố, các máy này không khôi phục được.'),
-    'enableBackup': ('Turn on backup', 'Bật sao lưu'),
     'inviteT': ('{who} hasn’t accepted the invitation', '{who} chưa nhận lời mời'),
     'inviteD': ('Sent {days, plural, =0 {today} one {# day ago} other {# days ago}}. Expires in {left, plural, one {# day} other {# days}}.', 'Gửi {days, plural, =0 {hôm nay} other {# ngày trước}}. Lời mời hết hạn sau {left, plural, other {# ngày}} nữa.'),
     'resend': ('Resend', 'Gửi lại'),

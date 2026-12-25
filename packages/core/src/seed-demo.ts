@@ -170,7 +170,7 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
     // ---- org, memberships, templates, groups ----
     await tx.execute(
       sql`insert into orgs (id, name, slug, plan, locale, timezone, settings, created_at)
-          values (${orgId}, 'Công ty Minh An', ${DEMO_ORG_SLUG}, 'standard', 'vi', 'Asia/Ho_Chi_Minh', ${JSON.stringify(defaultPolicies(orgId))}::jsonb, ${vn(-47, '08:30', now)})`,
+          values (${orgId}, 'Công ty Minh An', ${DEMO_ORG_SLUG}, 'standard', 'vi', 'Asia/Ho_Chi_Minh', ${JSON.stringify(defaultPolicies())}::jsonb, ${vn(-47, '08:30', now)})`,
     );
     for (const p of PEOPLE) {
       const seen = p.seen ? vn(p.seen[0], p.seen[1], now) : null;
@@ -261,7 +261,7 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
       ram: number;
       disk: number;
       status: 'running' | 'stopped';
-      backup: 'cloud' | 'local' | 'na';
+      backup: 'local' | 'na';
       os: string;
       created: number;
       access?: Key[];
@@ -279,7 +279,7 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
         ram: 8192,
         disk: 120,
         status: 'stopped',
-        backup: 'cloud',
+        backup: 'local',
         os: W,
         created: -47,
       },
@@ -294,7 +294,7 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
         ram: 12288,
         disk: 120,
         status: 'running',
-        backup: 'cloud',
+        backup: 'local',
         os: W,
         created: -47,
       },
@@ -309,7 +309,7 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
         ram: 8192,
         disk: 120,
         status: 'running',
-        backup: 'cloud',
+        backup: 'local',
         os: W,
         created: -46,
       },
@@ -324,7 +324,7 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
         ram: 4096,
         disk: 80,
         status: 'stopped',
-        backup: 'cloud',
+        backup: 'local',
         os: W,
         created: -45,
       },
@@ -339,7 +339,7 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
         ram: 4096,
         disk: 80,
         status: 'running',
-        backup: 'cloud',
+        backup: 'local',
         os: W,
         created: -45,
       },
@@ -354,7 +354,7 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
         ram: 4096,
         disk: 80,
         status: 'running',
-        backup: 'cloud',
+        backup: 'local',
         os: W,
         created: -44,
       },
@@ -369,7 +369,7 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
         ram: 4096,
         disk: 80,
         status: 'running',
-        backup: 'cloud',
+        backup: 'local',
         os: W,
         created: -44,
         access: ['thu', 'nam', 'ha'],
@@ -385,7 +385,7 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
         ram: 4096,
         disk: 80,
         status: 'running',
-        backup: 'cloud',
+        backup: 'local',
         os: W,
         created: -30,
       },
@@ -430,7 +430,7 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
         ram: 8192,
         disk: 120,
         status: 'running',
-        backup: 'cloud',
+        backup: 'local',
         os: W,
         created: -44,
         access: ['lan', 'ha'],
@@ -446,7 +446,7 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
         ram: 4096,
         disk: 80,
         status: 'running',
-        backup: 'cloud',
+        backup: 'local',
         os: W,
         created: -44,
       },
@@ -594,7 +594,7 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
       if (!a.onEmp && a.machine) await tx.execute(sql`update machines set agent_id = ${id} where id = ${a.machine}`);
     }
 
-    // ---- backups: last 3 nights + a verified restore test ----
+    // ---- backups: last 3 nights ----
     for (const m of ms) {
       if (m.kind === 'physical') continue;
       for (const [d, t, gb] of [
@@ -604,17 +604,12 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
       ] as const) {
         const started = vn(d, t, now);
         await tx.execute(
-          sql`insert into backups (id, org_id, machine_id, started_at, finished_at, size_bytes, offsite, immutable_until, status)
+          sql`insert into backups (id, org_id, machine_id, started_at, finished_at, size_bytes, status)
               values (${newId('bak')}, ${orgId}, ${mid[m.key]}, ${started}, ${new Date(started.getTime() + 9 * 60_000)}, ${Math.round(gb * 1e9 * (m.ram / 8192))},
-                      ${m.backup === 'cloud'}, ${new Date(started.getTime() + 30 * 86_400_000)}, 'ok')`,
+                      'ok')`,
         );
       }
     }
-    await tx.execute(
-      sql`insert into backups (id, org_id, machine_id, started_at, finished_at, size_bytes, offsite, immutable_until, status)
-          values (${newId('bak')}, ${orgId}, ${mid.lan}, ${vn(-5, '03:00', now)}, ${vn(-5, '03:20', now)}, 0, true, null, 'verified')`,
-    );
-
     // ---- invite (Hoàng Mai, sent 3 days ago, expires in 4) ----
     await tx.execute(
       sql`insert into invites (id, org_id, email, role, group_id, provision_machine, token_hash, invited_by, expires_at, created_at)

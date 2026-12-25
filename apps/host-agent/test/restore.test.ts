@@ -65,7 +65,7 @@ describe('MockDriver: backups are real snapshots that files and machines restore
   });
 
   it('lists drives and folders inside a backup', async () => {
-    const b = await d.backup(ref, { offsite: false });
+    const b = await d.backup(ref);
     expect(b.location).toMatch(/^local:\/\/mock-/);
     const top = await d.listBackupFiles(ref, { location: b.location, path: '/' });
     expect(top.entries.map((e) => [e.name, e.path])).toEqual([
@@ -89,7 +89,7 @@ describe('MockDriver: backups are real snapshots that files and machines restore
   });
 
   it('restores a file and a folder into "Restored …" folders next to them, never overwriting', async () => {
-    const b = await d.backup(ref, { offsite: true });
+    const b = await d.backup(ref);
     await d.action(ref, 'write_file', { path: 'C:\\Users\\agent\\Documents\\Báo cáo.txt', content: 'đã sửa hỏng' });
     const steps: string[] = [];
     const r1 = await d.restoreFile(
@@ -135,7 +135,7 @@ describe('MockDriver: backups are real snapshots that files and machines restore
   });
 
   it('restores the whole machine in place (disk replaced, running again) and as a new copy', async () => {
-    const b = await d.backup(ref, { offsite: false });
+    const b = await d.backup(ref);
     await d.action(ref, 'write_file', { path: 'C:\\Users\\agent\\Documents\\Báo cáo.txt', content: 'ransomware' });
     await d.action(ref, 'write_file', { path: 'C:\\Users\\agent\\Desktop\\README-ENCRYPTED.txt', content: 'pay' });
     const steps: string[] = [];
@@ -194,7 +194,7 @@ describe('MockDriver: backups are real snapshots that files and machines restore
   });
 
   it('executeJob runs restore_file / restore_vm and reports errorCode on failure', async () => {
-    const b = await d.backup(ref, { offsite: false });
+    const b = await d.backup(ref);
     const run = async (type: 'restore_file' | 'restore_vm', payload: Record<string, unknown>) => {
       const updates: { status: string; step: string; result?: Record<string, unknown>; errorCode?: string }[] = [];
       await executeJob(d, { id: `job_${type}`, type, machineId: 'mch_lan', payload }, (u) => updates.push(u));
@@ -268,7 +268,7 @@ describe('ProxmoxDriver restore (fake PVE)', () => {
     const vm = pve.addVm({ vmid: 120, name: 'pc-mch-lan', status: 'running', agentReadyAt: 0 });
     vm.fs.set('/home/lan/Documents/report.txt', 'bản gốc');
     vm.fs.set('/home/lan/Documents/contracts/c1.txt', 'hợp đồng 1');
-    const b = await driver.backup('120', { offsite: false });
+    const b = await driver.backup('120');
     return { vm, location: b.location };
   }
 

@@ -69,7 +69,7 @@ async function vmWithBackup(hostId: string) {
     3000,
   );
   expect(w.ok).toBe(true);
-  const b = await runJob(hostId, 'backup', { externalRef: ref, offsite: true });
+  const b = await runJob(hostId, 'backup', { externalRef: ref });
   return { ref, location: String(b.result?.location) };
 }
 
@@ -227,24 +227,20 @@ describe('POST /v1/internal/backup-files', () => {
 });
 
 describe('maintenance hooks', () => {
-  it('runs the backup schedule and the spend-cap check when core provides them', async () => {
+  it('runs the backup schedule when core provides it', async () => {
     const calls: string[] = [];
     const c = Object.assign(new FakeCore(), {
       runBackupSchedule: async () => {
         calls.push('schedule');
-        return { started: 1, jobs: 3, skippedForCap: 2 };
-      },
-      checkSpendCaps: async () => {
-        calls.push('caps');
-        return { orgs: 2, alerts: 1 };
+        return { started: 1, jobs: 3 };
       },
     });
     const log = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} } as never;
     const m = new Maintenance(c, { intervalMs: 60_000, log, metrics: new Metrics() });
     const r = await m.run();
     expect(r).toMatchObject({ ran: true, errors: 0, scheduledBackups: 3 });
-    expect(calls).toEqual(['schedule', 'caps']);
-    // Older cores without the hooks keep working.
+    expect(calls).toEqual(['schedule']);
+    // Older cores without the hook keep working.
     const r2 = await new Maintenance(new FakeCore(), { intervalMs: 60_000, log, metrics: new Metrics() }).run();
     expect(r2).toMatchObject({ ran: true, errors: 0 });
     expect(r2.scheduledBackups).toBeUndefined();

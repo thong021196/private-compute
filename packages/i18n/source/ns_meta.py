@@ -17,7 +17,6 @@ M = {
   'me': ('My computers', 'Máy tính của tôi'),
   'session': ('Desktop', 'Màn hình máy tính'),
   'ops': ('Platform health', 'Sức khoẻ hệ thống'),
-  'notFound': ('Page not found', 'Không tìm thấy trang'),
   'error': ('Something went wrong', 'Đã có lỗi'),
   'offline': ('Offline', 'Mất mạng'),
   'appDescription': ('Open your company computers and watch your AI agents, in their own window.', 'Mở máy tính công ty và xem AI agent làm việc, trong cửa sổ riêng.'),

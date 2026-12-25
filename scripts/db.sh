@@ -8,7 +8,7 @@ PORT="${PGPORT:-54329}"
 RUN_AS=""
 if [ "$(id -u)" = "0" ]; then RUN_AS="runuser -u postgres --"; fi
 
-# Performance settings for the 2-vCPU / 8 GB box that also runs Node (see docs/progress/perf.md). Kept in an
+# Performance settings for the 2-vCPU / 8 GB box that also runs Node (see docs/scale-report.md). Kept in an
 # include file so existing data directories pick them up on the next `db.sh start` (reload; shared_buffers
 # needs a restart).
 write_tuning() {

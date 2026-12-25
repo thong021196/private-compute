@@ -1,10 +1,11 @@
-# Private Compute — single-server deployment.
+# Private Compute in containers, for people who already run Docker. A new server is easier with deploy/setup.sh, which
+# also sets up HTTPS and backups.
 #
 #   cp .env.example .env            # at the repository root; set POSTGRES_PASSWORD, DESKTOP_TOKEN_KEY, DATA_ENC_KEY,
-#                                   # MINIO_ROOT_PASSWORD, URLs and (optional) SMTP_URL
+#                                   # URLs and SMTP_URL
 #   docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
 #
-# Services: postgres (16), migrate (one-shot), gateway (:4000), web (:3000), guacd (internal), minio (+ bucket init).
+# Services: postgres (16), migrate (one-shot), gateway (:4000), web (:3000), guacd (internal).
 # Put a TLS reverse proxy (Caddy, nginx, Traefik) in front of web and gateway in production and set
 # APP_URL / GATEWAY_URL / GATEWAY_PUBLIC_WS to the public https:// / wss:// addresses.
 name: private-compute
@@ -23,13 +24,12 @@ x-app-env: &app-env
   DATA_ENC_PREVIOUS_KEYS: ${DATA_ENC_PREVIOUS_KEYS:-}
   MAIL_FROM: ${MAIL_FROM:-Private Compute <no-reply@privatecompute.example>}
   SMTP_URL: ${SMTP_URL:-}
+  SIGNUP_ALLOWED: ${SIGNUP_ALLOWED:-}
+  ADMIN_EMAIL: ${ADMIN_EMAIL:-}
   SMTP_ALLOW_PLAINTEXT: ${SMTP_ALLOW_PLAINTEXT:-0}
   SSO_ALLOW_PRIVATE_NETWORKS: ${SSO_ALLOW_PRIVATE_NETWORKS:-0}
   # Web → gateway internal API (backup browsing for restores) over the compose network.
   GATEWAY_INTERNAL_URL: ${GATEWAY_INTERNAL_URL:-http://gateway:4000}
-  # Cloud spending cap estimate: unit prices (VND) are placeholders until set; empty = cap never blocks.
-  PRICE_CLOUD_BACKUP_VND_PER_GB: ${PRICE_CLOUD_BACKUP_VND_PER_GB:-}
-  PRICE_CLOUD_FAILOVER_VND_PER_HOUR: ${PRICE_CLOUD_FAILOVER_VND_PER_HOUR:-}
 
 x-hardening: &hardening
   security_opt:
@@ -139,43 +139,5 @@ services:
       HOME: /tmp # FreeRDP needs a writable home
     <<: *hardening
 
-  minio:
-    # S3-compatible object storage for off-site backups (object lock = immutable copies).
-    image: minio/minio:latest
-    restart: unless-stopped
-    command: ["server", "/data", "--console-address", ":9001"]
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-pc-admin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
-    volumes:
-      - minio:/data
-    ports:
-      - "127.0.0.1:9000:9000"
-      - "127.0.0.1:9001:9001"
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 5s
-      timeout: 3s
-      retries: 30
-
-  minio-init:
-    image: minio/mc:latest
-    depends_on:
-      minio:
-        condition: service_healthy
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-pc-admin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
-      BACKUP_BUCKET: ${BACKUP_BUCKET:-pc-backups}
-      BACKUP_IMMUTABLE_DAYS: ${BACKUP_IMMUTABLE_DAYS:-30}
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - >-
-        mc alias set pc http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" &&
-        mc mb --ignore-existing --with-lock "pc/$$BACKUP_BUCKET" &&
-        mc retention set --default COMPLIANCE "$${BACKUP_IMMUTABLE_DAYS}d" "pc/$$BACKUP_BUCKET"
-    restart: "no"
-
 volumes:
   pgdata:
-  minio:

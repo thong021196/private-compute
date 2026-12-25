@@ -14,7 +14,7 @@ Machines and data stay on the company's hardware, and a full audit log records w
 
 | For | What they get |
 | --- | --- |
-| **Owners and admins** (`/app`) | Connect a server with one command. Create machines for one person, a group, a shared desk or an AI agent, with live capacity checks and job progress. Invite people and offboard them (machines, AI agents and sessions handled in one wizard, with Undo). Manage templates, backups and restores (a single file or a whole machine), policies, SSO/SCIM, billing and spend caps. Search everything with ⌘K. |
+| **Owners and admins** (`/app`) | Connect a server with one command. Create machines for one person, a group, a shared desk or an AI agent, with live capacity checks and job progress. Invite people and offboard them (machines, AI agents and sessions handled in one wizard, with Undo). Manage templates, backups and restores (a single file or a whole machine), policies, SSO/SCIM, billing. Search everything with ⌘K. |
 | **Support staff** | See machine status, restart machines, and view an employee's screen **only after that employee accepts**. |
 | **Employees** (`/me`) | Open their own computers in the browser or as an installable app. Add their office PC. Attach an AI agent to their own machine to work 24/7, then watch, pause, take over or stop it. |
 | **AI agents** (MCP) | Work on their own machine through an MCP endpoint, limited to the scopes a human granted. Every tool call is checked and logged. |
@@ -36,7 +36,7 @@ colour only for status, one primary action per screen and object pages with prop
  Screen in the browser ──WebSocket──▶ gateway ⇄ guacd
                                         ▲
  pc-host on each server or office PC ──WebSocket (outbound only: control and screens)──┘
-     drivers: Hyper-V (PowerShell) · Proxmox VE (REST API) · this PC (Windows installer) · mock
+     drivers: Hyper-V (PowerShell) · Proxmox VE (REST API) · this PC (Windows installer, or Ubuntu) · mock
 ```
 
 | Workspace | Role |
@@ -88,7 +88,7 @@ npm run dev -w @pc/host-agent -- run --config /tmp/pc-host.json
 
 ## Deploy
 
-See [deploy/README.md](deploy/README.md): Docker Compose (PostgreSQL, migrations, web, gateway, guacd, MinIO), TLS
+See [deploy/README.md](deploy/README.md): one command for a new server (HTTPS, backups), Docker Compose, TLS
 reverse proxy, environment variables (`.env.example`), and the host-agent installers for Linux/Proxmox
 (`install-host-agent.sh`) and Windows Server/Hyper-V (`install-host-agent.ps1`).
 
@@ -116,7 +116,8 @@ bash scripts/ci.sh --scale           # + 3,000 orgs / 10,000 users, 4,200 hosts 
 - `PrivateCompute-Setup.exe` is unsigned until you build it with your code-signing certificate, so Windows warns.
 - Host agents do not update themselves: run the installer again.
 - SSO is OpenID Connect (Google, Microsoft Entra ID, any OIDC provider). SAML and a "require SSO" switch are not built.
-- Prices are placeholders (`[PRICE]`). Spend-cap estimates need the price variables in `.env`.
+- Prices are placeholders (`[PRICE]`).
+- Virtual computers are backed up on their own server. PCs and VPSs that people add themselves are not backed up.
 - Several gateways need host affinity (each host agent stays on one gateway). MCP sessions are stateless.
 - Single-file restore on Proxmox needs a Proxmox Backup Server storage.
 

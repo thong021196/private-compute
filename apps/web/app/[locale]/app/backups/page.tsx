@@ -1,6 +1,6 @@
 import { machines } from '@pc/core';
 import type { Metadata } from 'next';
-import { AutoFailover, Destinations, EnableOffsite, Schedule } from '@/components/backups/BackupsClient';
+import { ScheduleCard } from '@/components/backups/BackupsClient';
 import { Icon } from '@/components/Icon';
 import { I18nProvider } from '@/components/i18n/I18nProvider';
 import { BackupNowButton } from '@/components/machines/MachineClient';
@@ -24,39 +24,6 @@ export default async function BackupsPage({ params }: { params: Promise<{ locale
   const fmt = serverFmt(locale, org.timezone);
   const base = `/${locale}/app`;
   const manage = canManage(role);
-  const p = org.policies.backup;
-  const r = st.rule32110;
-  const passed = [r.copies, r.media, r.offsite.ok, r.immutable, r.restoreTest.ok].filter(Boolean).length;
-  const missing = r.offsite.missing;
-  const rows: [boolean, string, string, React.ReactNode][] = [
-    [r.copies, '3', t('backups.rule.copies'), null],
-    [r.media, '2', t('backups.rule.media'), null],
-    [
-      r.offsite.ok,
-      '1',
-      r.offsite.ok
-        ? t('backups.rule.offsiteOk', { count: st.perMachine.length })
-        : t('backups.rule.offsiteMissing', {
-            names: missing
-              .slice(0, 3)
-              .map((m) => m.name)
-              .join(', '),
-            count: missing.length,
-          }),
-      !r.offsite.ok && manage && missing.length ? (
-        <EnableOffsite key="offsite" machineIds={missing.map((m) => m.id)} />
-      ) : null,
-    ],
-    [r.immutable, '1', t('backups.rule.immutable', { days: p.immutableDays }), null],
-    [
-      r.restoreTest.ok,
-      '0',
-      r.restoreTest.at
-        ? t('backups.rule.restoreAt', { when: fmt.date(r.restoreTest.at) })
-        : t('backups.rule.restoreNone'),
-      null,
-    ],
-  ];
   return (
     <I18nProvider locale={locale} timeZone={org.timezone} messages={clientMessages(locale, ['backups'])}>
       <Header t={t} crumbs={[{ label: org.name, href: base }, { label: t('nav.backups') }]} />
@@ -69,104 +36,20 @@ export default async function BackupsPage({ params }: { params: Promise<{ locale
           {manage ? <BackupNowButton size="md" /> : null}
         </div>
 
-        <section className="card" aria-labelledby="rule-h" style={{ marginBottom: 16 }}>
-          <div className="card-h">
-            <div>
-              <h2 id="rule-h" className="h2">
-                {t('backups.rule.title')}
-              </h2>
-              <div className="small muted">{t('backups.rule.sub')}</div>
-            </div>
-            <span className={`badge ${passed === 5 ? 'b-green' : 'b-amber'}`}>
-              {t('backups.rule.score', { n: passed })}
-            </span>
-          </div>
-          <div className="list">
-            {rows.map(([ok, n, text, action], i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: fixed 5 rules
-              <div className="li" key={i}>
-                <span className={ok ? 'ok' : 'warn-t'}>
-                  <Icon name={ok ? 'check' : 'alert'} label={ok ? t('common.result.ok') : t('common.result.warn')} />
-                </span>
-                <span className="num" style={{ width: 20, fontWeight: 600 }} aria-hidden="true">
-                  {n}
-                </span>
-                <span style={{ flex: 1 }}>{text}</span>
-                {action}
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <div className="grid g4" style={{ marginBottom: 24 }}>
+        <div className="grid g2" style={{ marginBottom: 24 }}>
           <div className="card stat">
             <div className="k">{t('backups.stat.last')}</div>
             <div className="v">{st.lastRunAt ? fmt.time(st.lastRunAt) : t('common.dash')}</div>
             <div className="s">{st.lastRunAt ? fmt.date(st.lastRunAt) : t('backups.stat.none')}</div>
           </div>
-          <div className="card stat">
-            <div className="k">{t('backups.stat.offsite')}</div>
-            <div className="v">{fmt.disk(st.offsiteGb)}</div>
-            <div className="s">{p.offsite === 'pc_cloud' ? t('backups.dest.pc') : t('backups.dest.s3Short')}</div>
-          </div>
-          <div className="card stat">
-            <div className="k">{t('backups.stat.keep')}</div>
-            <div className="v" style={{ fontSize: 20, lineHeight: '36px' }}>
-              {p.keepDaily} · {p.keepWeekly} · {p.keepMonthly}
-            </div>
-            <div className="s">{t('backups.stat.keepUnits')}</div>
-          </div>
-          <div className="card stat">
-            <div className="k">{t('backups.stat.restore')}</div>
-            <div className="v">{r.restoreTest.ok ? t('machines.bk.passed') : t('machines.bk.notYet')}</div>
-            <div className="s">{t('machines.bk.weekly')}</div>
-          </div>
+          <ScheduleCard schedule={org.policies.backup.schedule} canEdit={manage} />
         </div>
 
-        <div style={{ display: 'grid', gap: 16 }}>
-          <Destinations policy={p} canEdit={manage} />
-          <div className="grid g2">
-            <Schedule policy={p} canEdit={manage} />
-            <section className="card" aria-labelledby="key-h">
-              <div className="card-b">
-                <h2 id="key-h" className="h2">
-                  {t('backups.key.title')}
-                </h2>
-                <p className="small muted" style={{ margin: '4px 0 12px' }}>
-                  {t('backups.key.sub')}
-                </p>
-                <dl className="kv">
-                  <dt>{t('backups.key.fingerprint')}</dt>
-                  <dd className="mono">{p.keyFingerprint || t('common.dash')}</dd>
-                  <dt>{t('backups.key.algo')}</dt>
-                  <dd>AES-256</dd>
-                </dl>
-                <div className="note warn" style={{ marginTop: 14 }}>
-                  <Icon name="alert" />
-                  <span>{t('backups.key.warn')}</span>
-                </div>
-              </div>
-              <div className="card-f">
-                <span>{t('backups.key.foot')}</span>
-              </div>
-            </section>
+        <div className="stack">
+          <div className="note">
+            <Icon name="info" />
+            <span>{t('backups.where')}</span>
           </div>
-          {p.offsite === 'pc_cloud' ? (
-            <section className="card" aria-label={t('backups.failover')}>
-              <AutoFailover
-                on={p.autoFailover}
-                canEdit={manage}
-                label={t('backups.failover')}
-                desc={t('backups.failoverD', { count: st.perMachine.filter((m) => m.offsite).length })}
-              />
-              <div className="card-f">
-                <span>{t('backups.failoverFoot')}</span>
-                <Link href={`${base}/hosts`} className="link">
-                  {t('backups.failoverSim')}
-                </Link>
-              </div>
-            </section>
-          ) : null}
 
           <section aria-labelledby="pm-h">
             <h2 id="pm-h" className="h2" style={{ marginBottom: 12 }}>
@@ -176,19 +59,16 @@ export default async function BackupsPage({ params }: { params: Promise<{ locale
               <table className="t">
                 <thead>
                   <tr>
-                    <th scope="col" style={{ width: '28%' }}>
+                    <th scope="col" style={{ width: '36%' }}>
                       {t('machines.col.machine')}
                     </th>
-                    <th scope="col" style={{ width: '16%' }}>
+                    <th scope="col" style={{ width: '20%' }}>
                       {t('backups.per.last')}
                     </th>
                     <th scope="col" style={{ width: '14%' }} className="r">
                       {t('backups.per.size')}
                     </th>
-                    <th scope="col" style={{ width: '24%' }}>
-                      {t('backups.per.where')}
-                    </th>
-                    <th scope="col" style={{ width: '18%' }}>
+                    <th scope="col" style={{ width: '30%' }}>
                       {t('backups.per.result')}
                     </th>
                   </tr>
@@ -205,30 +85,25 @@ export default async function BackupsPage({ params }: { params: Promise<{ locale
                       <td className="r num">
                         {m.sizeBytes ? `${fmt.dec(m.sizeBytes / 1024 ** 3)} GB` : t('common.dash')}
                       </td>
-                      <td>{m.offsite ? t('backups.per.both') : t('backups.per.localOnly')}</td>
                       <td>
                         <Status
                           tone={
-                            !m.offsite
-                              ? 'amber'
-                              : m.status === 'failed'
-                                ? 'red'
-                                : m.status === 'running'
-                                  ? 'blue'
-                                  : m.status === 'none'
-                                    ? 'gray'
-                                    : 'green'
+                            m.status === 'failed'
+                              ? 'red'
+                              : m.status === 'running'
+                                ? 'blue'
+                                : m.status === 'none'
+                                  ? 'gray'
+                                  : 'green'
                           }
                         >
-                          {!m.offsite
-                            ? t('backups.per.missingOffsite')
-                            : td(
-                                `machines.bk.st.${m.status}`,
-                                undefined,
-                                td(`backups.per.st.${m.status}`, undefined, m.status),
-                              )}
+                          {td(
+                            `machines.bk.st.${m.status}`,
+                            undefined,
+                            td(`backups.per.st.${m.status}`, undefined, m.status),
+                          )}
                         </Status>
-                        {m.status === 'ok' || m.status === 'verified' ? (
+                        {m.status === 'ok' ? (
                           <Link
                             href={`${base}/machines/${m.id}?tab=backups&restore=file`}
                             className="link small"

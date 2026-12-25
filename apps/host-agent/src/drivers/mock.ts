@@ -57,7 +57,7 @@ interface MockVm {
 
 const isWindowsOs = (osName: string) => /windows/i.test(osName);
 const safeRef = (ref: string) => ref.replace(/[^a-zA-Z0-9_-]/g, '_');
-const LOCATION_RE = /^(?:local|offsite):\/\/([A-Za-z0-9_-]{1,100})\/([A-Za-z0-9_.-]{1,100})$/;
+const LOCATION_RE = /^local:\/\/([A-Za-z0-9_-]{1,100})\/([A-Za-z0-9_.-]{1,100})$/;
 
 interface BackupMeta {
   ref: string;
@@ -66,7 +66,6 @@ interface BackupMeta {
   vcpu: number;
   ramMb: number;
   diskGb: number;
-  offsite: boolean;
   createdAt: string;
 }
 
@@ -297,7 +296,7 @@ export class MockDriver implements Driver {
   }
 
   /** Backups are real snapshots of the VM's sandbox, kept per backup under dataDir/backups/<ref>/<stamp>. */
-  async backup(ref: string, opts: { offsite: boolean }): Promise<BackupResult> {
+  async backup(ref: string): Promise<BackupResult> {
     const vm = await this.vm(ref);
     await sleep(this.stepMs);
     const sb = this.sandbox(ref);
@@ -313,12 +312,11 @@ export class MockDriver implements Driver {
       vcpu: vm.vcpu,
       ramMb: vm.ramMb,
       diskGb: vm.diskGb,
-      offsite: opts.offsite,
       createdAt: new Date().toISOString(),
     };
     await fs.writeFile(path.join(dest, 'meta.json'), JSON.stringify(meta));
     const bytes = (await sb.sizeBytes()) + vm.diskGb * 1024 * 1024; // pretend image overhead
-    return { sizeBytes: bytes, location: `${opts.offsite ? 'offsite' : 'local'}://${ref}/${stamp}` };
+    return { sizeBytes: bytes, location: `local://${ref}/${stamp}` };
   }
 
   /** Opens a backup snapshot by location; NOT_FOUND when it is not on this server. */

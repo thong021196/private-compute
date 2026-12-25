@@ -1,7 +1,7 @@
 import { audit, type HostDto, hosts, machines } from '@pc/core';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { HostNameForm, IncidentSim, RemoveHost } from '@/components/hosts/HostsClient';
+import { HostNameForm, RemoveHost } from '@/components/hosts/HostsClient';
 import { Icon } from '@/components/Icon';
 import { I18nProvider } from '@/components/i18n/I18nProvider';
 import { Header } from '@/components/shell/Header';
@@ -14,7 +14,7 @@ import { clientMessages, resolveLocale, serverFmt, serverT } from '@/lib/i18n';
 import { statusTone } from '@/lib/machine-ui';
 import { canManage, requireStaff, type SearchParams, soft } from '@/lib/server';
 
-const TABS = ['overview', 'machines', 'incident', 'activity', 'settings'] as const;
+const TABS = ['overview', 'machines', 'activity', 'settings'] as const;
 type Tab = (typeof TABS)[number];
 const LATEST_AGENT = '2.4.1';
 const atLeast = (v: string, min: string) => v.localeCompare(min, 'en', { numeric: true }) >= 0;
@@ -46,7 +46,7 @@ export default async function HostDetail({
   }
   const [org, ms, activity, bk] = await Promise.all([
     loadAdminShell().then((s) => s.org),
-    tab === 'machines' || tab === 'overview' || tab === 'incident'
+    tab === 'machines' || tab === 'overview'
       ? soft(machines.listMachines(ctx, { hostId: id, limit: 100 }), null, 'listMachines')
       : Promise.resolve(null),
     tab === 'activity'
@@ -64,7 +64,6 @@ export default async function HostDetail({
   const free = t('hosts.d.free', { ram: fmt.ram(freeRam), disk: fmt.disk(freeDisk) });
   const hw = t('hosts.hw', { cores: h.cpuCores, ram: fmt.ram(h.ramMb), disk: fmt.disk(h.diskGb) });
   const online = h.status === 'online';
-  const offsiteMachines = ms ? ms.items.filter((m) => m.backupMode === 'cloud').length : 0;
   const lastBackup = bk?.lastRunAt ?? null;
 
   return (
@@ -237,19 +236,7 @@ export default async function HostDetail({
                       <span className="t2" style={{ display: 'block' }}>
                         {t('nav.backups')}
                       </span>
-                      <span className="t1">{t(`hosts.d.backupDest.${org.policies.backup.offsite}`)}</span>
-                    </span>
-                    <Icon name="right" />
-                  </Link>
-                  <Link href={`${base}/hosts/${h.id}?tab=incident`} className="lnk" scroll={false}>
-                    <span className="otile">
-                      <Icon name="cloud" />
-                    </span>
-                    <span style={{ flex: 1, minWidth: 0 }}>
-                      <span className="t2" style={{ display: 'block' }}>
-                        {t('hosts.tabs.incident')}
-                      </span>
-                      <span className="t1">{t('hosts.d.drLine', { count: offsiteMachines })}</span>
+                      <span className="t1">{t('hosts.d.backupDest')}</span>
                     </span>
                     <Icon name="right" />
                   </Link>
@@ -331,18 +318,6 @@ export default async function HostDetail({
           </>
         ) : null}
 
-        {tab === 'incident' ? (
-          <section className="card" aria-label={t('hosts.inc.title')}>
-            <IncidentSim machineCount={offsiteMachines} />
-            <div className="card-f">
-              <span>{t('hosts.inc.foot')}</span>
-              <Link href={`${base}/backups`} className="link">
-                {t('hosts.inc.settings')}
-              </Link>
-            </div>
-          </section>
-        ) : null}
-
         {tab === 'activity' ? (
           <div className="card">
             <div className="list">
@@ -373,7 +348,7 @@ export default async function HostDetail({
 
         {tab === 'settings' ? (
           manage ? (
-            <div style={{ display: 'grid', gap: 16 }}>
+            <div className="stack">
               <HostNameForm hostId={h.id} name={h.name} location={h.location} />
               <section className="card" aria-label={t('hosts.s.auto')}>
                 <div className="set">

@@ -1,6 +1,6 @@
 import { readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { auth, decryptSecret, getOrgSecret, ORG_SECRET, SECRET_CONTEXT } from '@pc/core';
+import { auth } from '@pc/core';
 import { createSession, createUser, type SeededOrg, seedOrg, type TestDb, totpCode } from '@pc/core/testing';
 import { sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -287,55 +287,5 @@ describe('network policy through the API', () => {
       cookie: ownerSid,
       body: { session: { from: 'anywhere' } },
     });
-  });
-});
-
-describe('S3 backup secret key', () => {
-  it('is write-only and encrypted at rest', async () => {
-    const r = await call(policies, 'PATCH', '/api/v1/org/policies', {
-      cookie: ownerSid,
-      body: {
-        backup: {
-          offsite: 's3',
-          s3: {
-            endpoint: 'https://s3.example.vn',
-            bucket: 'minhan-backup',
-            accessKeyId: 'AKIAEXAMPLE',
-            objectLock: true,
-            secretAccessKey: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
-          },
-        },
-      },
-    });
-    expect(r.status).toBe(200);
-    expect(r.text).not.toContain('wJalrXUtnFEMI');
-    expect(r.json.backup.s3).toMatchObject({ bucket: 'minhan-backup', secretKeySet: true });
-    const got = await call(policies, 'GET', '/api/v1/org/policies', { cookie: ownerSid });
-    expect(got.text).not.toContain('wJalrXUtnFEMI');
-    expect(got.json.backup.s3.secretKeySet).toBe(true);
-    const row = (
-      await t.db.execute(
-        sql`select value_enc as v from org_secrets where org_id = ${x.orgId} and name = ${ORG_SECRET.s3SecretAccessKey}`,
-      )
-    ).rows[0] as { v: string };
-    expect(row.v).toMatch(/^v1:/);
-    expect(decryptSecret(row.v, SECRET_CONTEXT.orgSecret(x.orgId, ORG_SECRET.s3SecretAccessKey))).toBe(
-      'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
-    );
-    expect(await getOrgSecret(t.db, x.orgId, ORG_SECRET.s3SecretAccessKey)).toBe(
-      'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
-    );
-    // Changing another field keeps the secret; clients cannot fake secretKeySet.
-    const again = await call(policies, 'PATCH', '/api/v1/org/policies', {
-      cookie: ownerSid,
-      body: { backup: { s3: { bucket: 'minhan-backup-2', secretKeySet: false } } },
-    });
-    expect(again.json.backup.s3).toMatchObject({ bucket: 'minhan-backup-2', secretKeySet: true });
-    const cleared = await call(policies, 'PATCH', '/api/v1/org/policies', {
-      cookie: ownerSid,
-      body: { backup: { s3: { secretAccessKey: null } } },
-    });
-    expect(cleared.json.backup.s3.secretKeySet).toBe(false);
-    expect(await getOrgSecret(t.db, x.orgId, ORG_SECRET.s3SecretAccessKey)).toBeNull();
   });
 });

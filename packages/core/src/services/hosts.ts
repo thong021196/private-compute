@@ -223,9 +223,10 @@ export const hosts: HostService = {
     );
     if (!r) throw notFound('Code');
     if (!r.machineId) return { machine: null, expired: r.expired };
+    // Registering proves only that the code arrived; it counts once the installed service itself has called in.
     const m = await one<Parameters<typeof toMachineDto>[0]>(
       ctx.db,
-      sql`${machineSelect} where m.id = ${r.machineId} and m.org_id = ${orgOf(ctx)}`,
+      sql`${machineSelect} where m.id = ${r.machineId} and m.org_id = ${orgOf(ctx)} and h.status <> 'registering'`,
     );
     return { machine: m ? toMachineDto(m) : null, expired: false };
   },

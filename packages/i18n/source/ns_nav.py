@@ -21,7 +21,6 @@ M = {
   'opOrgs': ('Organizations', 'Doanh nghiệp'),
   'opFleet': ('Customer servers', 'Máy chủ khách'),
   'opRollout': ('Releases', 'Phát hành'),
-  'opSupport': ('Support', 'Hỗ trợ'),
   'switchOrg': ('Switch organization', 'Đổi doanh nghiệp'),
   'yourOrgs': ('Your organizations', 'Doanh nghiệp của bạn'),
   'createOrg': ('Create organization', 'Tạo doanh nghiệp'),
@@ -39,7 +38,6 @@ M = {
     'enterprise': ('Enterprise', 'Doanh nghiệp'),
     'trial': ('Trial', 'Dùng thử'),
   },
-  'employee': ('Employee', 'Nhân viên'),
   'operatorOrg': ('Platform operations', 'Vận hành nền tảng'),
   'operatorUser': ('Read-only, no customer data', 'Quyền đọc, không xem dữ liệu khách'),
 }

@@ -233,5 +233,4 @@ export const SECRET_CONTEXT = {
   totp: (userId: string) => `totp:${userId}`,
   ssoClientSecret: (connectionId: string) => `sso_client_secret:${connectionId}`,
   ssoCodeVerifier: (stateId: string) => `sso_pkce:${stateId}`,
-  orgSecret: (orgId: string, name: string) => `org_secret:${orgId}:${name}`,
 } as const;

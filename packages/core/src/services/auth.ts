@@ -274,6 +274,11 @@ export const auth: AuthService = {
     );
     const email = normalizeEmail(p.email);
     if (p.ip) await limit(db, `email_code_ip:${p.ip}`, 30, EMAIL_CODE_WINDOW_SEC);
+    if (!env.maySignUp(email)) {
+      // The same answer whether or not the address has an account, so nobody can probe who is registered.
+      if (p.purpose === 'signup') throw new AppError('FORBIDDEN', 'Sign-up is closed', { reason: 'signup_closed' });
+      if (!(await one(db, sql`select 1 from users where email = ${email}`))) return { sent: true };
+    }
     const code = randomDigits(6);
     const id = newId('ecd');
     await dbTx(db, async (tx) => {

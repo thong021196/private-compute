@@ -493,6 +493,8 @@ describe('templates and physical PCs', () => {
 });
 
 describe('office PCs (Windows installer)', () => {
+  const callsIn = (hostId: string, at = new Date()) =>
+    hosts.recordHeartbeats(t.db, [{ hostId, cpuPct: 1, diskUsedGb: 1, at }]);
   const pc = (code: string, name = 'MINHAN-PC-07') => ({
     code,
     name,
@@ -510,6 +512,8 @@ describe('office PCs (Windows installer)', () => {
     expect(c.code).toMatch(/^PCR-/);
     expect(await hosts.pcCodeStatus(x.ctx.member, c.id)).toEqual({ machine: null, expired: false });
     const r = await hosts.registerHost(t.db, pc(c.code));
+    expect(await hosts.pcCodeStatus(x.ctx.member, c.id)).toEqual({ machine: null, expired: false }); // not called in yet
+    await callsIn(r.hostId);
     const st = await hosts.pcCodeStatus(x.ctx.member, c.id);
     expect(st.machine).toMatchObject({
       name: 'MINHAN-PC-07',
@@ -547,7 +551,7 @@ describe('office PCs (Windows installer)', () => {
     await orgs.updatePolicies(x.ctx.owner, { session: { selfAddPhysical: false } });
     await expectCode(hosts.createPcCode(x.ctx.member), 'POLICY');
     const c = await hosts.createPcCode(x.ctx.admin, { ownerUserId: null });
-    await hosts.registerHost(t.db, pc(c.code, 'LE-TAN'));
+    await callsIn((await hosts.registerHost(t.db, pc(c.code, 'LE-TAN'))).hostId);
     const id = (await hosts.pcCodeStatus(x.ctx.admin, c.id)).machine?.id as string;
     // Nobody can open it until a person is chosen, not even the admin who added it.
     await expectCode(machines.grantDesktop(x.ctx.admin, id), 'CONSENT_REQUIRED');
@@ -569,6 +573,7 @@ describe('office PCs (Windows installer)', () => {
     const x = await seedOrg(t.db);
     const c = await hosts.createPcCode(x.ctx.member);
     const r = await hosts.registerHost(t.db, pc(c.code));
+    await callsIn(r.hostId, new Date(Date.now() - 900_000));
     const id = (await hosts.pcCodeStatus(x.ctx.member, c.id)).machine?.id as string;
     const beat = (at: Date) =>
       hosts.recordHeartbeats(t.db, [
@@ -755,13 +760,12 @@ describe('jobs list and backups', () => {
     expect((await machines.listJobs(x.ctx.admin, { limit: 1 })).nextCursor).toBeTruthy();
   });
 
-  it('backupNow → job → status; 3-2-1-1-0 view; enableOffsite; listBackups', async () => {
+  it('backupNow → job → status; listBackups', async () => {
     const x = await seedOrg(t.db, { machines: true });
     const h = x.hostIds[0] as string;
-    await t.db.execute(sql`update machines set backup_mode = 'local' where id = ${x.machineIds.shared}`);
     const st0 = await machines.backupStatus(x.ctx.support);
-    expect(st0.rule32110.copies).toBe(false);
-    expect(st0.rule32110.offsite.missing.map((m) => m.name)).toEqual(['Máy quầy bán hàng']);
+    expect(st0.lastRunAt).toBeNull();
+    expect(st0.perMachine.map((m) => m.status)).toEqual(['none', 'none', 'none', 'none']);
     const { jobIds } = await machines.backupNow(x.ctx.admin);
     expect(jobIds).toHaveLength(4);
     for (const j of await machines.claimJobsForHost(t.db, h, 10)) {
@@ -774,28 +778,17 @@ describe('jobs list and backups', () => {
       });
     }
     const list = await machines.listBackups(x.ctx.member, x.machineIds.member as string);
-    expect(list[0]).toMatchObject({ status: 'ok', sizeBytes: 4_200_000_000, offsite: true });
+    expect(list[0]).toMatchObject({ status: 'ok', sizeBytes: 4_200_000_000 });
     await expectCode(machines.listBackups(x.ctx.member, x.machineIds.owner as string), 'NOT_FOUND');
-    await machines.enableOffsite(x.ctx.admin, [x.machineIds.shared as string]);
     const st = await machines.backupStatus(x.ctx.admin);
-    expect(st.rule32110).toMatchObject({
-      copies: true,
-      media: true,
-      immutable: true,
-      offsite: { ok: true, missing: [] },
-    });
-    expect(st.rule32110.restoreTest.ok).toBe(false);
     expect(st.lastRunAt).toBeTruthy();
-    expect(st.offsiteGb).toBeCloseTo(12.6, 1);
-    expect(st.perMachine).toHaveLength(4);
+    expect(st.perMachine.map((m) => m.status)).toEqual(['ok', 'ok', 'ok', 'ok']);
     const phys = await createMachine(t.db, x.orgId, { name: 'PC', kind: 'physical', ownerUserId: x.member.userId });
-    await expectCode(machines.enableOffsite(x.ctx.admin, [phys]), 'VALIDATION', 'physical');
     await expectCode(machines.backupNow(x.ctx.admin, [phys]), 'VALIDATION', 'not_eligible');
     await expectCode(machines.backupNow(x.ctx.support), 'FORBIDDEN');
     await expectCode(machines.backupStatus(x.ctx.member), 'FORBIDDEN');
-    await expectCode(machines.enableOffsite(x.ctx.admin, [other.machineIds.member as string]), 'NOT_FOUND');
+    await expectCode(machines.backupNow(x.ctx.admin, [other.machineIds.member as string]), 'NOT_FOUND');
     expect((await auditRows(t.db, x.orgId, 'backup.run')).length).toBe(1);
-    expect((await auditRows(t.db, x.orgId, 'backup.offsite_enable')).length).toBe(1);
     const lm = await one<{ last: Date | null }>(
       t.db,
       sql`select last_backup_at as last from machines where id = ${x.machineIds.member}`,

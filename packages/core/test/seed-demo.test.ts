@@ -33,13 +33,12 @@ describe('seed-demo', () => {
     expect(ov.members).toEqual({ total: 8, invited: 1 });
     expect(ov.agents).toEqual({ total: 4, active: 3, resting: 1 });
     expect(ov.hosts).toEqual({ total: 2, online: 2 });
-    expect(ov.attention.map((a) => a.kind).sort()).toEqual(['backup', 'disk', 'invite']);
+    expect(ov.attention.map((a) => a.kind).sort()).toEqual(['disk', 'invite']);
     expect(ov.setup).toMatchObject({
       hostConnected: true,
       templateCreated: true,
       memberInvited: true,
       agentAdded: true,
-      backupOffsite: true,
       ssoConnected: false,
     });
 

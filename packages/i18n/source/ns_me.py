@@ -78,7 +78,6 @@ M = {
     'devices': ('Signed in on', 'Đang đăng nhập trên'),
     'devicesV': ('{count, plural, one {# device} other {# devices}}', '{count, plural, other {# thiết bị}}'),
     'outAll': ('Sign out everywhere', 'Đăng xuất mọi nơi'),
-    'outAllHint': ('Signs you out on every browser and app.', 'Đăng xuất trên mọi trình duyệt và ứng dụng.'),
     'outAllT': ('Sign out on every device?', 'Đăng xuất trên mọi thiết bị?'),
     'outAllD': ('You are signed out on every browser and app, this one included. Open computers disconnect; nothing on them is lost.', 'Bạn bị đăng xuất trên mọi trình duyệt và ứng dụng, kể cả ở đây. Máy đang mở sẽ ngắt kết nối; dữ liệu trên máy không mất.'),
   },

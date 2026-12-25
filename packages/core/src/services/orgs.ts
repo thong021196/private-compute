@@ -5,6 +5,7 @@ import type { Db } from '../db';
 import { AppError } from '../errors';
 import { newId } from '../ids';
 import { invalidateCtx } from '../lib/ctx-cache';
+import { env } from '../lib/env';
 import { isUniqueViolation, parse } from '../lib/errors';
 import { applyPolicyPatch, defaultPolicies, diffKeys, readPolicies } from '../lib/policies';
 import { orgOf, requireAdmin, requireRole, requireStaff, userOf } from '../lib/rbac';
@@ -14,7 +15,6 @@ import { dbTx, inTx } from '../lib/tx';
 import { agentSelect, toAgentDto } from './agents';
 import { recordAudit, writeAudit } from './audit';
 import { hostFromJson, newestHostsJson } from './hosts';
-import { deleteOrgSecret, ORG_SECRET, setOrgSecret } from './security';
 
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 const RESERVED_SLUGS = new Set([
@@ -144,10 +144,15 @@ export const orgs: OrgService = {
     const id = newId('org');
     try {
       return await dbTx(db, async (tx) => {
-        const owner = await one<{ name: string }>(tx, sql`select name from users where id = ${p.ownerUserId}`);
+        const owner = await one<{ name: string; email: string }>(
+          tx,
+          sql`select name, email from users where id = ${p.ownerUserId}`,
+        );
         if (!owner) throw new AppError('NOT_FOUND', 'User not found');
+        if (!env.maySignUp(owner.email))
+          throw new AppError('FORBIDDEN', 'Sign-up is closed', { reason: 'signup_closed' });
         await tx.execute(
-          sql`insert into orgs (id, name, slug, locale, settings) values (${id}, ${p.name}, ${p.slug}, ${locale}, ${JSON.stringify(defaultPolicies(id))}::jsonb)`,
+          sql`insert into orgs (id, name, slug, locale, settings) values (${id}, ${p.name}, ${p.slug}, ${locale}, ${JSON.stringify(defaultPolicies())}::jsonb)`,
         );
         await tx.execute(
           sql`insert into memberships (org_id, user_id, role, status, last_seen_at) values (${id}, ${p.ownerUserId}, 'owner', 'active', now())`,
@@ -233,31 +238,8 @@ export const orgs: OrgService = {
       );
       if (!row) throw new AppError('NOT_FOUND', 'Organisation not found');
       const current = readPolicies(row.settings, orgId);
-      // Write-only S3 secret access key: encrypted into org_secrets, never part of the policy document.
-      const rawSecret = (patch as { backup?: { s3?: { secretAccessKey?: unknown } } })?.backup?.s3?.secretAccessKey;
       const next = applyPolicyPatch(current, patch);
-      let secretChanged = false;
-      if (rawSecret !== undefined) {
-        if (rawSecret === null || rawSecret === '') {
-          await deleteOrgSecret(c.db, orgId, ORG_SECRET.s3SecretAccessKey);
-          if (next.backup.s3) next.backup.s3.secretKeySet = false;
-          secretChanged = true;
-        } else {
-          if (typeof rawSecret !== 'string' || rawSecret.length > 256 || /\s/.test(rawSecret)) {
-            throw new AppError('VALIDATION', 'Invalid secret key', { field: 'backup.s3.secretAccessKey' });
-          }
-          if (!next.backup.s3) {
-            throw new AppError('VALIDATION', 'Set the storage address, bucket and access key first', {
-              field: 'backup.s3',
-            });
-          }
-          await setOrgSecret(c.db, orgId, ORG_SECRET.s3SecretAccessKey, rawSecret);
-          next.backup.s3.secretKeySet = true;
-          secretChanged = true;
-        }
-      }
       const changed = diffKeys(current, next);
-      if (secretChanged && !changed.includes('backup.s3.secretAccessKey')) changed.push('backup.s3.secretAccessKey');
       if (changed.length === 0) return current;
       await c.db.execute(sql`update orgs set settings = ${JSON.stringify(next)}::jsonb where id = ${orgId}`);
       invalidateCtx({ orgId }); // ctx.network (session.from / officeCidrs)
@@ -412,7 +394,6 @@ export const orgs: OrgService = {
         diskUsedGb: number;
         lastSeenAt: string | null;
       }[];
-      backupGaps: { id: string; name: string }[];
       invites: { userId: string | null; name: string | null; email: string; createdAt: string; expiresAt: string }[];
       activeAgents: (Omit<Parameters<typeof toAgentDto>[0], 'createdAt' | 'tokenCreatedAt'> & {
         createdAt: string;
@@ -436,7 +417,6 @@ export const orgs: OrgService = {
       sTemplates: boolean;
       sMembers: boolean;
       sAgents: boolean;
-      sCloud: boolean;
       sSso: boolean;
       settings: unknown;
     }>(
@@ -445,9 +425,6 @@ export const orgs: OrgService = {
             (select coalesce(json_agg(x order by x.name), '[]') from (
                select id, name, status, disk_gb as "diskGb", disk_used_gb as "diskUsedGb", last_seen_at as "lastSeenAt"
                from hosts where org_id = ${orgId} and kind = 'server' and (status = 'offline' or (disk_gb > 0 and disk_used_gb * 100 >= disk_gb * 80))) x) as "hostRows",
-            (select coalesce(json_agg(x order by x.name), '[]') from (
-               select id, name from machines where org_id = ${orgId} and kind <> 'physical' and status <> 'deleting' and backup_mode <> 'cloud'
-               order by name limit 50) x) as "backupGaps",
             (select coalesce(json_agg(x order by x."createdAt"), '[]') from (
                select u.id as "userId", u.name, i.email, i.created_at as "createdAt", i.expires_at as "expiresAt"
                from invites i left join users u on u.email = i.email
@@ -473,7 +450,6 @@ export const orgs: OrgService = {
             exists(select 1 from templates where org_id = ${orgId} and source_ref <> '') as "sTemplates",
             (exists(select 1 from memberships where org_id = ${orgId} and role <> 'owner') or exists(select 1 from invites where org_id = ${orgId})) as "sMembers",
             exists(select 1 from ai_agents where org_id = ${orgId}) as "sAgents",
-            exists(select 1 from machines where org_id = ${orgId} and backup_mode = 'cloud') as "sCloud",
             exists(select 1 from sso_connections where org_id = ${orgId} and enabled) as "sSso",
             (select settings from orgs where id = ${orgId}) as settings
           from
@@ -493,7 +469,6 @@ export const orgs: OrgService = {
       ...h,
       lastSeenAt: h.lastSeenAt ? new Date(h.lastSeenAt) : null,
     }));
-    const backupGaps = r?.backupGaps ?? [];
     const invites = (r?.invites ?? []).map((i) => ({
       ...i,
       createdAt: new Date(i.createdAt),
@@ -511,7 +486,6 @@ export const orgs: OrgService = {
           templates: r.sTemplates,
           members: r.sMembers,
           agents: r.sAgents,
-          cloud: r.sCloud,
           sso: r.sSso,
           settings: r.settings,
         }
@@ -536,21 +510,6 @@ export const orgs: OrgService = {
         });
       }
     }
-    const firstGap = backupGaps[0];
-    if (firstGap) {
-      attention.push({
-        kind: 'backup',
-        severity: 'warn',
-        targetId: firstGap.id,
-        data: {
-          count: backupGaps.length,
-          names: backupGaps
-            .slice(0, 3)
-            .map((m) => m.name)
-            .join(', '),
-        },
-      });
-    }
     for (const i of invites) {
       attention.push({
         kind: 'invite',
@@ -564,7 +523,7 @@ export const orgs: OrgService = {
         },
       });
     }
-    const policies = readPolicies(setup?.settings ?? {}, orgId);
+    const _policies = readPolicies(setup?.settings ?? {}, orgId);
     const c = counts ?? {
       mTotal: 0,
       mRunning: 0,
@@ -602,7 +561,6 @@ export const orgs: OrgService = {
         templateCreated: !!setup?.templates,
         memberInvited: !!setup?.members,
         agentAdded: !!setup?.agents,
-        backupOffsite: !!setup?.cloud || (policies.backup.offsite === 's3' && !!policies.backup.s3),
         ssoConnected: !!setup?.sso,
       },
     };
@@ -614,22 +572,16 @@ export const orgs: OrgService = {
     const now = ctx.now ? ctx.now() : new Date();
     const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-    const r = await one<{ users: number; agents: number; bytes: string | null }>(
+    const r = await one<{ users: number; agents: number }>(
       ctx.db,
       sql`select (select count(*)::int from memberships where org_id = ${orgId} and status = 'active') as users,
-                 (select count(*)::int from ai_agents where org_id = ${orgId} and status <> 'stopped') as agents,
-                 (select coalesce(sum(b.size_bytes), 0)::text from (
-                    select distinct on (machine_id) size_bytes from backups
-                    where org_id = ${orgId} and offsite and status in ('ok', 'verified')
-                    order by machine_id, started_at desc) b) as bytes`,
+                 (select count(*)::int from ai_agents where org_id = ${orgId} and status <> 'stopped') as agents`,
     );
     return {
       periodStart: start.toISOString(),
       periodEnd: end.toISOString(),
       users: r?.users ?? 0,
       agents: r?.agents ?? 0,
-      cloudBackupGb: Math.round((Number(r?.bytes ?? 0) / 1e9) * 10) / 10,
-      failoverHours: 0,
     };
   },
 

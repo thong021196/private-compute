@@ -57,6 +57,13 @@
       "when": 1798034515960,
       "tag": "0007_desktop_relay",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798210742764,
+      "tag": "0008_local_backups_only",
+      "breakpoints": true
     }
   ]
 }

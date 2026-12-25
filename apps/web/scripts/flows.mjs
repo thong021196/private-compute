@@ -3,7 +3,7 @@
  * Interactive UI flows against a running stack (web + gateway + mock host agent), seeded demo data.
  * Exercises: ⌘K, connect-server wizard with a real registration code, provision wizard until the job
  * finishes, bulk power + Undo, consent request → accept → live, invite modal, stop-all/resume-all,
- * full signup with TOTP; restore a file and a whole machine (as a copy) from a real mock backup, spending cap,
+ * full signup with TOTP; restore a file and a whole machine (as a copy) from a real mock backup,
  * AI live view (embedded viewer; error state without guacd), installable app (manifest + install steps).
  * Screenshots go to --shots.
  *
@@ -789,30 +789,6 @@ const main = async () => {
       throw new Error('expected exactly one new machine');
     await page.locator('[role="dialog"] a', { hasText: /Mở máy mới|Open the new computer/ }).click();
     await page.waitForURL(new RegExp(`/app/machines/${copyId}`));
-  });
-
-  await step('spending cap: owner saves a monthly cap and the action, usage bar shown, then clears it', async () => {
-    await page.goto(`${BASE}/${L}/app/settings/billing`);
-    const card = page.locator('[data-testid="spend-cap"]');
-    await card.waitFor();
-    await card.locator('input').fill('5000000');
-    await card.locator('select').selectOption('stop_new_backups');
-    await card.locator('.card-f .btn-primary').click();
-    await page.waitForSelector('.toast >> text=/Đã lưu hạn mức|Spending cap saved/');
-    const saved = psql(`select settings->'billing' from orgs where slug='minh-an'`);
-    if (!saved.includes('5000000') || !saved.includes('stop_new_backups')) throw new Error(`saved ${saved}`);
-    await card.locator('[role="meter"]').waitFor();
-    await shot(page, `flow-spend-cap-${L}`);
-    const audit = psql(
-      `select count(*) from audit_events where action='billing.cap_update' and at > now() - interval '5 minutes'`,
-    );
-    if (audit === '0') throw new Error('no billing.cap_update audit');
-    await card.locator('input').fill('');
-    await card.locator('select').selectOption('notify');
-    await card.locator('.card-f .btn-primary').click();
-    await page.waitForSelector('.toast >> text=/Đã bỏ hạn mức|Spending cap removed/');
-    const cleared = psql(`select settings->'billing'->>'cloudCapVnd' from orgs where slug='minh-an'`);
-    if (cleared !== '') throw new Error(`cap not cleared: ${cleared}`);
   });
 
   await step('AI live view: embedded view-only viewer (grant mode view), graceful error without guacd', async () => {

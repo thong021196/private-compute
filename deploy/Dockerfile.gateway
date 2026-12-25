@@ -2,7 +2,7 @@
 # Private Compute gateway (host-agent WebSocket, MCP endpoint, desktop tunnel).
 # Build from the repository root:  docker build -f deploy/Dockerfile.gateway -t private-compute/gateway .
 # The same image runs migrations:  docker run --rm -e DATABASE_URL=… private-compute/gateway node dist/migrate.js
-ARG NODE_IMAGE=node:22.12-bookworm-slim
+ARG NODE_IMAGE=node:22-bookworm-slim
 
 # ---------- dependencies (workspace manifests only, for layer caching) ----------
 FROM ${NODE_IMAGE} AS manifests

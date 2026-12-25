@@ -25,7 +25,7 @@ export const platformEnum = pgEnum('platform', ['hyperv', 'proxmox', 'mock', 'pc
 export const hostStatusEnum = pgEnum('host_status', ['registering', 'online', 'offline']);
 export const machineKindEnum = pgEnum('machine_kind', ['employee', 'shared', 'agent', 'physical']);
 export const machineStatusEnum = pgEnum('machine_status', ['creating', 'running', 'stopped', 'error', 'deleting']);
-export const backupModeEnum = pgEnum('backup_mode', ['cloud', 'local', 'none', 'na']);
+export const backupModeEnum = pgEnum('backup_mode', ['local', 'none', 'na']);
 export const agentStatusEnum = pgEnum('agent_status', ['active', 'paused', 'stopped', 'resting']);
 export const jobStatusEnum = pgEnum('job_status', ['queued', 'running', 'succeeded', 'failed', 'cancelled']);
 export const jobTypeEnum = pgEnum('job_type', [
@@ -366,20 +366,6 @@ export const scimTokens = pgTable('scim_tokens', {
   lastUsedAt: ts('last_used_at'),
 });
 
-/** Reversible org secrets (e.g. S3 secret access key), AES-256-GCM envelope with AAD = org id + name. */
-export const orgSecrets = pgTable(
-  'org_secrets',
-  {
-    orgId: text('org_id')
-      .notNull()
-      .references(() => orgs.id, { onDelete: 'cascade' }),
-    name: text('name').notNull(),
-    valueEnc: text('value_enc').notNull(),
-    updatedAt: ts('updated_at').notNull().defaultNow(),
-  },
-  (t) => [primaryKey({ columns: [t.orgId, t.name] })],
-);
-
 // ---------- Infrastructure ----------
 export const registrationCodes = pgTable('registration_codes', {
   codeHash: text('code_hash').primaryKey(),
@@ -466,7 +452,7 @@ export const machines = pgTable(
     ramMb: integer('ram_mb').notNull().default(4096),
     diskGb: integer('disk_gb').notNull().default(80),
     status: machineStatusEnum('status').notNull().default('creating'),
-    backupMode: backupModeEnum('backup_mode').notNull().default('cloud'),
+    backupMode: backupModeEnum('backup_mode').notNull().default('local'),
     externalRef: text('external_ref'), // hypervisor id
     location: text('location'), // physical machines
     lastBackupAt: ts('last_backup_at'),
@@ -602,28 +588,11 @@ export const backups = pgTable(
     startedAt: ts('started_at').notNull().defaultNow(),
     finishedAt: ts('finished_at'),
     sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull().default(0),
-    offsite: boolean('offsite').notNull().default(false),
-    immutableUntil: ts('immutable_until'),
-    status: text('status').notNull().default('running'), // running | ok | failed | verified
+    status: text('status').notNull().default('running'), // running | ok | failed
     /** Driver-specific archive reference reported by the host (Proxmox volid, Hyper-V export folder, mock://…). */
     location: text('location'),
   },
   (t) => [index('backups_machine_idx').on(t.machineId, t.startedAt)],
-);
-
-/** Spend-cap alerts sent to owners: one row per org, month (YYYY-MM, UTC) and threshold (50 | 80 | 100). */
-export const billingAlerts = pgTable(
-  'billing_alerts',
-  {
-    orgId: text('org_id')
-      .notNull()
-      .references(() => orgs.id, { onDelete: 'cascade' }),
-    period: text('period').notNull(),
-    threshold: integer('threshold').notNull(),
-    sentAt: ts('sent_at').notNull().defaultNow(),
-    estimatedVnd: bigint('estimated_vnd', { mode: 'number' }).notNull().default(0),
-  },
-  (t) => [primaryKey({ columns: [t.orgId, t.period, t.threshold] })],
 );
 
 /** Scheduled backup runs already started (org + slot like 2026-12-18T23:00 in the org's timezone). */
@@ -636,7 +605,6 @@ export const backupRuns = pgTable(
     slot: text('slot').notNull(),
     createdAt: createdAt(),
     machines: integer('machines').notNull().default(0),
-    skippedForCap: integer('skipped_for_cap').notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.orgId, t.slot] })],
 );

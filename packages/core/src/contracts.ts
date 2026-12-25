@@ -59,31 +59,8 @@ export interface OrgPolicies {
   };
   remote: { alwaysAsk: true; banner: true; audit: true; vendorSupportUntil: string | null };
   ai: { employeeAttach: boolean; maxPerMachine: 1 | 2 | 3; keepOn: boolean; blockWeb: true; recordDays: 0 | 30 };
-  backup: {
-    offsite: 'pc_cloud' | 's3';
-    s3?: {
-      endpoint: string;
-      bucket: string;
-      accessKeyId: string;
-      objectLock: boolean;
-      /** Additive, server-managed: a secret access key is stored encrypted (never returned). */
-      secretKeySet?: boolean;
-      /** Additive, write-only (policy PATCH): stored encrypted in org_secrets; `null` removes it. Never returned. */
-      secretAccessKey?: string | null;
-    };
-    schedule: 'daily_2300' | 'twice_daily';
-    keepDaily: number;
-    keepWeekly: number;
-    keepMonthly: number;
-    immutableDays: 30 | 90;
-    autoFailover: boolean;
-    keyFingerprint: string;
-  };
-  /**
-   * Additive: spend cap for Private Compute cloud usage (cloud backup + cloud failover), owner-only.
-   * Changed through BillingService.setCloudCap (PATCH /org/policies refuses this key). Always filled by readPolicies.
-   */
-  billing?: { cloudCapVnd: number | null; onCap: 'notify' | 'stop_new_backups' };
+  /** Virtual computers are backed up on their own server. */
+  backup: { schedule: 'daily_2300' | 'twice_daily' };
 }
 
 export interface OrgDto {
@@ -170,7 +147,7 @@ export interface MachineDto {
   owner: { userId: string; name: string } | null;
   agent: { id: string; name: string } | null;
   accessCount: number; // shared machines
-  backupMode: 'cloud' | 'local' | 'none' | 'na';
+  backupMode: 'local' | 'none' | 'na';
   lastBackupAt: string | null;
   createdAt: string;
   /** Physical PCs: false until the Private Compute app is installed on the computer (nothing can open it before). */
@@ -262,7 +239,7 @@ export interface OverviewDto {
   agents: { total: number; active: number; resting: number };
   hosts: { total: number; online: number };
   attention: {
-    kind: 'disk' | 'backup' | 'invite' | 'host_offline';
+    kind: 'disk' | 'invite' | 'host_offline';
     severity: 'warn' | 'info' | 'error';
     targetId: string;
     data: Record<string, string | number>;
@@ -278,7 +255,6 @@ export interface OverviewDto {
     templateCreated: boolean;
     memberInvited: boolean;
     agentAdded: boolean;
-    backupOffsite: boolean;
     ssoConnected: boolean;
   };
 }
@@ -288,8 +264,6 @@ export interface UsageDto {
   periodEnd: string;
   users: number;
   agents: number;
-  cloudBackupGb: number;
-  failoverHours: number;
 }
 
 export interface DesktopGrant {
@@ -491,7 +465,7 @@ export interface HostService {
     ctx: Ctx,
     input?: { ownerUserId?: string | null },
   ): Promise<{ id: string; code: string; expiresAt: string }>;
-  /** Did the PC of this code (made by the same person) connect yet? */
+  /** The PC of this code (made by the same person), once its service has connected. */
   pcCodeStatus(ctx: Ctx, id: string): Promise<{ machine: MachineDto | null; expired: boolean }>;
   /** Called by gateway when a host agent registers with a code. Returns the long-lived host token (shown once). */
   registerHost(
@@ -630,35 +604,23 @@ export interface MachineService {
       id: string;
       startedAt: string;
       sizeBytes: number;
-      offsite: boolean;
       status: string;
       finishedAt?: string | null;
       /** Additive: the host reported where the archive is, so files and the machine can be restored from it. */
       restorable?: boolean;
     }[]
   >;
-  /** Additive result: `skippedForCap` = cloud backups not started because the spend cap is reached. */
-  backupNow(ctx: Ctx, machineIds?: string[]): Promise<{ jobIds: string[]; skippedForCap?: number }>;
+  backupNow(ctx: Ctx, machineIds?: string[]): Promise<{ jobIds: string[] }>;
   backupStatus(ctx: Ctx): Promise<{
-    rule32110: {
-      copies: boolean;
-      media: boolean;
-      offsite: { ok: boolean; missing: { id: string; name: string }[] };
-      immutable: boolean;
-      restoreTest: { ok: boolean; at: string | null };
-    };
     lastRunAt: string | null;
-    offsiteGb: number;
     perMachine: {
       id: string;
       name: string;
       lastAt: string | null;
       sizeBytes: number;
-      offsite: boolean;
       status: string;
     }[];
   }>;
-  enableOffsite(ctx: Ctx, machineIds: string[]): Promise<void>;
   /** Additive: gateway sweeper — jobs claimed ('running') but silent for olderThanMs go back to 'queued'. */
   requeueStaleJobs(db: Db, olderThanMs: number): Promise<number>;
   /** Additive: sweeper — deletes machines whose offboarding grace period (delete_after) has passed. */
@@ -934,42 +896,4 @@ export interface RestoreService {
   ): Promise<{ jobId: string; batchId: string; machineId: string; name: string }>;
   /** Servers that could hold a restored copy of this machine (capacity check like provisioning). */
   restoreTargets(ctx: Ctx, machineId: string, backupId?: string): Promise<RestoreTargetDto[]>;
-}
-
-export interface CloudSpendDto {
-  periodStart: string;
-  periodEnd: string;
-  /** Month (UTC) as YYYY-MM. */
-  period: string;
-  cloudBackupGb: number;
-  failoverHours: number;
-  /** Null until unit prices are configured (prices are placeholders in this release). */
-  estimatedVnd: number | null;
-  priced: boolean;
-}
-
-export interface CloudCapDto {
-  cloudCapVnd: number | null;
-  onCap: 'notify' | 'stop_new_backups';
-  spend: CloudSpendDto;
-  /** Share of the cap used (0–100+), null without a cap or without prices. */
-  usedPct: number | null;
-  /** New cloud backups are currently refused (onCap = stop_new_backups and the cap is reached). */
-  blocking: boolean;
-  /** Thresholds already emailed this month. */
-  alertsSent: (50 | 80 | 100)[];
-}
-
-export interface BillingService {
-  getCloudCap(ctx: Ctx): Promise<CloudCapDto>;
-  setCloudCap(
-    ctx: Ctx,
-    input: { cloudCapVnd: number | null; onCap: 'notify' | 'stop_new_backups' },
-  ): Promise<CloudCapDto>;
-  /** Sends the 50/80/100 % owner emails (once per month each). Returns the thresholds sent now. */
-  checkCloudCap(
-    db: Db,
-    orgId: string,
-    now?: Date,
-  ): Promise<{ sent: number[]; usedPct: number | null; blocking: boolean }>;
 }

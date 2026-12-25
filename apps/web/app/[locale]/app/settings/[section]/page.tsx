@@ -1,10 +1,9 @@
-import { billing, type CloudCapDto, orgs, type ScimConfigDto, type SsoConnectionDto, scim, sso } from '@pc/core';
+import { orgs, type ScimConfigDto, type SsoConnectionDto, scim, sso } from '@pc/core';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { I18nProvider } from '@/components/i18n/I18nProvider';
 import { PolicyCard } from '@/components/settings/SettingsClient';
 import { type SettingsKey, SettingsNav } from '@/components/settings/SettingsNav';
-import { SpendCapCard } from '@/components/settings/SpendCapCard';
 import { ScimCard, SsoSettings } from '@/components/settings/SsoClient';
 import { Header } from '@/components/shell/Header';
 import { loadAdminShell } from '@/lib/data';
@@ -27,7 +26,7 @@ export default async function SettingsSection({ params }: { params: Promise<{ lo
   const { ctx, role } = await requireStaff(locale, `/${locale}/app/settings/${section}`);
   if (key === 'billing' && role !== 'owner') redirect(`/${locale}/app/settings`);
   const manageable = role === 'owner' || role === 'admin';
-  const [org, usage, ssoList, scimConfig, cloudCap] = await Promise.all([
+  const [org, usage, ssoList, scimConfig] = await Promise.all([
     loadAdminShell().then((s) => s.org),
     key === 'billing' ? soft(orgs.usage(ctx), null, 'usage') : Promise.resolve(null),
     key === 'security' && manageable
@@ -36,9 +35,6 @@ export default async function SettingsSection({ params }: { params: Promise<{ lo
     key === 'security' && manageable
       ? soft(scim.getConfig(ctx), null as ScimConfigDto | null, 'scim')
       : Promise.resolve(null as ScimConfigDto | null),
-    key === 'billing'
-      ? soft(billing.getCloudCap(ctx), null as CloudCapDto | null, 'cloudCap')
-      : Promise.resolve(null as CloudCapDto | null),
   ]);
   const appUrl = (process.env.APP_URL ?? 'http://localhost:3000').replace(/\/$/, '');
   const fmt = serverFmt(locale, org.timezone);
@@ -68,7 +64,7 @@ export default async function SettingsSection({ params }: { params: Promise<{ lo
         </div>
         <div style={{ display: 'flex', gap: 32, flexWrap: 'wrap', alignItems: 'flex-start' }}>
           <SettingsNav t={t} locale={locale} active={key} isOwner={role === 'owner'} />
-          <div style={{ flex: '999 1 560px', minWidth: 0, display: 'grid', gap: 16 }}>
+          <div className="stack" style={{ flex: '999 1 560px', minWidth: 0 }}>
             {key === 'security' ? (
               <>
                 <PolicyCard
@@ -331,18 +327,6 @@ export default async function SettingsSection({ params }: { params: Promise<{ lo
                               usage ? fmt.num(usage.agents) : '—',
                               t('common.pricePlaceholder'),
                             ],
-                            [
-                              t('settings.billing.backup'),
-                              t('settings.billing.backupD'),
-                              usage ? `${fmt.num(usage.cloudBackupGb)} GB` : '—',
-                              t('settings.billing.perGb', { price: t('common.pricePlaceholder') }),
-                            ],
-                            [
-                              t('settings.billing.failover'),
-                              t('settings.billing.failoverD'),
-                              usage ? t('settings.billing.hoursN', { n: usage.failoverHours }) : '—',
-                              t('settings.billing.perHour', { price: t('common.pricePlaceholder') }),
-                            ],
                           ] as [string, string, string, string][]
                         ).map(([name, desc, qty, unit]) => (
                           <tr key={name}>
@@ -386,7 +370,6 @@ export default async function SettingsSection({ params }: { params: Promise<{ lo
                     </table>
                   </div>
                 </section>
-                {cloudCap ? <SpendCapCard initial={cloudCap} /> : null}
                 <section className="card" aria-labelledby="pay-h">
                   <div className="card-b">
                     <h2 id="pay-h" className="h2">

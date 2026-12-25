@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const { t } = serverT(locale);
   // Only what pages override (title; pages add robots noindex) goes through the Metadata API. The constant <head>
   // tags are rendered by the layout below: Next resolves metadata objects on every request, and resolving
-  // icons / manifest / alternates / appleWebApp / robots cost ~1.2 ms of server CPU per page (docs/progress/perf.md).
+  // icons / manifest / alternates / appleWebApp / robots cost ~1.2 ms of server CPU per page (docs/scale-report.md).
   // No robots tag here = index, follow (the default).
   return {
     title: { default: t('meta.siteTitle'), template: `%s · ${t('meta.brand')}` },

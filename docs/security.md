@@ -1,6 +1,6 @@
 # Security model
 
-Every control below is enforced in `packages/core` (so the web API, the gateway and tests share one implementation) and covered by automated tests. Engineering notes with file references are in `docs/progress/security.md` and `docs/progress/core.md`.
+Every control below is enforced in `packages/core` (so the web API, the gateway and tests share one implementation) and covered by automated tests.
 
 ## Identity and sessions
 - **Two factors are mandatory for everyone**, owners included. First factor: email code (6 digits, 10 min, 5 attempts, 5 codes per 15 min per address), passkey (WebAuthn), or OpenID Connect SSO (Google Workspace, Microsoft Entra ID, any OIDC provider; authorization code + PKCE S256 + state + nonce, ID-token signature/issuer/audience/expiry/nonce/domain checks). Second factor: TOTP, passkey, or a single-use recovery code.
@@ -24,9 +24,9 @@ Every control below is enforced in `packages/core` (so the web API, the gateway 
 - Humans can watch live, pause, take control, stop one agent, or stop all agents in the organisation instantly.
 
 ## Data protection
-- Secrets that must be reversible (TOTP secrets, SSO client secrets, PKCE verifiers, S3 secret keys) are encrypted with AES-256-GCM envelopes bound to their row, keyed by `DATA_ENC_KEY` with key-id rotation (`DATA_ENC_PREVIOUS_KEYS`). Production refuses to start without the key.
+- Secrets that must be reversible (TOTP secrets, SSO client secrets, PKCE verifiers) are encrypted with AES-256-GCM envelopes bound to their row, keyed by `DATA_ENC_KEY` with key-id rotation (`DATA_ENC_PREVIOUS_KEYS`). Production refuses to start without the key.
 - Everything else sensitive (session tokens, host and agent tokens, email codes, recovery codes, SCIM tokens) is stored as SHA-256 hashes.
-- Customer files and machine disks never leave the customer's servers except as encrypted backups; off-site copies are immutable for 30 or 90 days (Object Lock).
+- Customer files, machine disks and their backups stay on the customer's servers and storage.
 
 ## Audit
 - `audit_events` is append-only: database triggers reject `UPDATE`, `DELETE` and `TRUNCATE`. Every mutation writes its event in the same transaction, separating people, AI agents, hosts and the system. Retained one year; CSV export.

@@ -101,16 +101,7 @@ const policies = {
   },
   remote: { alwaysAsk: true, banner: true, audit: true, vendorSupportUntil: null },
   ai: { employeeAttach: true, maxPerMachine: 1, keepOn: true, blockWeb: true, recordDays: 30 },
-  backup: {
-    offsite: 'pc_cloud',
-    schedule: 'daily_2300',
-    keepDaily: 14,
-    keepWeekly: 8,
-    keepMonthly: 12,
-    immutableDays: 30,
-    autoFailover: true,
-    keyFingerprint: '7A:3F:91:0C:E4:C2',
-  },
+  backup: { schedule: 'daily_2300' },
 };
 
 type Row = (string | number | boolean | null | Date)[];
@@ -261,7 +252,7 @@ async function main() {
           8192,
           120,
           rnd() < 0.8 ? 'running' : 'stopped',
-          rnd() < 0.9 ? 'cloud' : 'local',
+          'local',
           new Date(now - Math.floor(rnd() * 200) * 86400_000),
         ]);
       }
@@ -282,7 +273,7 @@ async function main() {
           4096,
           80,
           'running',
-          'cloud',
+          'local',
           created,
         ]);
         for (const userId of ids.slice(0, 3)) access.push([shared, userId]);
@@ -336,7 +327,7 @@ async function main() {
           4096,
           80,
           'running',
-          'cloud',
+          'local',
           created,
         ]);
         agents.push([

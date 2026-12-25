@@ -7,8 +7,7 @@ export const statusTone = (s: MachineStatus): Tone =>
 export const kindBadge = (k: MachineKind) =>
   k === 'agent' ? 'badge b-ai' : k === 'physical' ? 'badge b-line' : 'badge';
 
-export const backupClass = (m: MachineDto['backupMode']) =>
-  m === 'local' || m === 'none' ? 'warn-t' : m === 'na' ? 'muted' : '';
+export const backupClass = (m: MachineDto['backupMode']) => (m === 'none' ? 'warn-t' : m === 'na' ? 'muted' : '');
 
 export const SIZES = {
   small: { vcpu: 2, ramGb: 4, diskGb: 80 },

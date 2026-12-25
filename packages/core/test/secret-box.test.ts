@@ -195,7 +195,7 @@ describe('TOTP seeds are encrypted at rest', () => {
     process.env.DATA_ENC_KEY_ID = 'v8';
     process.env.DATA_ENC_PREVIOUS_KEYS = `v7:${KEY_A}`;
     const report = await reencryptSecrets(t.db);
-    expect(report).toEqual({ totp: 2, ssoClientSecrets: 0, orgSecrets: 0, failed: 0 });
+    expect(report).toEqual({ totp: 2, ssoClientSecrets: 0, failed: 0 });
     for (const [u, plain] of [
       [a.userId, 'JBSWY3DPEHPK3PXP'],
       [b.userId, 'KRSXG5CTMVRXEZLU'],

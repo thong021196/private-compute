@@ -188,13 +188,55 @@ const HOMEDIR = '/tmp/pc-lab/home'; // writable by the person signed in on the c
 const fileText = (f) => (exists(`${HOMEDIR}/${f}`) ? readFileSync(`${HOMEDIR}/${f}`, 'utf8').trim() : null);
 const reason = (page) => page.locator('.dark-ovl .small.muted2').innerText();
 
-await step('employee opens the PC in the browser and works on it (screen, keyboard, resize)', async () => {
+await step('employee opens the PC in the browser and works on it (screen, keyboard)', async () => {
   const p = lan.page;
   await p.goto(`${BASE}/vi/session/${machine}`);
   await loginToDesktop(p);
   await typeRemote(p, `echo lam-viec-tu-xa > ${HOMEDIR}/typed.txt`);
   await until('typed text on the computer', () => fileText('typed.txt') === 'lam-viec-tu-xa', 10_000);
   await shot(p, '03-working');
+});
+
+await step('the computer follows the window: resized while open, and reopened at another size', async () => {
+  const p = lan.page;
+  /** The terminal's left edge is a straight line at the same place on every row: a garbled picture is not. */
+  const straight = async (what) => {
+    const edges = () =>
+      p.evaluate(() => {
+        const c = [...document.querySelectorAll('.desk-screen canvas')].sort((a, b) => b.width - a.width)[0];
+        const { width: w, data } = c.getContext('2d').getImageData(0, 0, c.width, Math.min(c.height, 430));
+        const seen = new Set();
+        for (let y = 75; y < 430 && (y + 1) * w * 4 <= data.length; y += 3) {
+          let x = 0;
+          while (x < w && !(data[(y * w + x) * 4] > 240 && data[(y * w + x) * 4 + 1] > 240)) x++;
+          seen.add(x);
+        }
+        return { w, seen: [...seen] };
+      });
+    let last;
+    await until(what, async () => {
+      last = await edges();
+      return last.seen.length === 1 && last.seen[0] < 100;
+    }).catch((e) => {
+      throw new Error(`${e.message} ${JSON.stringify(last)}`);
+    });
+  };
+  for (const [width, height] of [
+    [1367, 768],
+    [1021, 701],
+    [1919, 955],
+  ]) {
+    await p.setViewportSize({ width, height });
+    await sleep(1500);
+    await straight(`picture at ${width}x${height}`);
+  }
+  await p.goto('about:blank');
+  await p.setViewportSize({ width: 1441, height: 877 });
+  await p.goto(`${BASE}/vi/session/${machine}`);
+  await loginToDesktop(p);
+  await straight('picture after reopening');
+  await p.setViewportSize({ width: 1280, height: 800 });
+  await sleep(1500);
 });
 
 await step('copy and paste both ways, following the company policy', async () => {
@@ -415,7 +457,7 @@ if (process.env.WINDOWS_SETUP) {
   await step('Windows: the downloaded installer knows its code, installs the service, and the PC opens', async () => {
     const p = hoang.page;
     await p.goto(`${BASE}/en/app/machines`);
-    await p.locator('.ph .btn-secondary', { hasText: 'Add an office PC' }).click();
+    await p.locator('.ph .btn-secondary', { hasText: 'Add a computer' }).click();
     await p.locator('[role="dialog"] .m-f .btn-primary').click(); // for me
     const code = (await p.locator('.pc-code').innerText()).trim();
     const href = await p.locator('a[href*="/downloads/windows"]').getAttribute('href');

@@ -21,8 +21,6 @@ export default async function Landing({ params }: { params: Promise<{ locale: st
   const pricing: [string, string, string][] = [
     [t('landing.price.users'), t('landing.price.usersUnit'), t('landing.price.usersD')],
     [t('landing.price.agents'), t('landing.price.agentsUnit'), t('landing.price.agentsD')],
-    [t('landing.price.backup'), t('landing.price.backupUnit'), t('landing.price.backupD')],
-    [t('landing.price.failover'), t('landing.price.failoverUnit'), t('landing.price.failoverD')],
   ];
   const faq: [string, string][] = [
     [t('landing.faq.q1'), t('landing.faq.a1')],
@@ -459,12 +457,6 @@ export default async function Landing({ params }: { params: Promise<{ locale: st
         >
           <span>{t('landing.footer.copy')}</span>
           <span style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-            <a href={`/${locale}#faq`} style={{ color: 'var(--g900)', textDecoration: 'none' }}>
-              {t('landing.footer.terms')}
-            </a>
-            <a href={`/${locale}#faq`} style={{ color: 'var(--g900)', textDecoration: 'none' }}>
-              {t('landing.footer.privacy')}
-            </a>
             <a href="/api/v1/health" style={{ color: 'var(--g900)', textDecoration: 'none' }}>
               {t('landing.footer.status')}
             </a>

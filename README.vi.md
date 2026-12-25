@@ -14,7 +14,7 @@ trình duyệt nào. Máy và dữ liệu nằm trên phần cứng của công 
 
 | Dành cho | Nhận được gì |
 | --- | --- |
-| **Chủ sở hữu và quản trị viên** (`/app`) | Kết nối máy chủ bằng một dòng lệnh. Tạo máy cho một người, một nhóm, máy dùng chung hoặc cho AI agent, có kiểm tra dung lượng máy chủ và theo dõi tiến độ. Mời người vào và cho người nghỉ việc (máy, AI agent, phiên đăng nhập xử lý trong một trình hướng dẫn, có Hoàn tác). Quản lý mẫu máy, sao lưu và khôi phục (một tệp hoặc cả máy), chính sách, SSO/SCIM, thanh toán và hạn mức chi tiêu. Tìm mọi thứ bằng ⌘K. |
+| **Chủ sở hữu và quản trị viên** (`/app`) | Kết nối máy chủ bằng một dòng lệnh. Tạo máy cho một người, một nhóm, máy dùng chung hoặc cho AI agent, có kiểm tra dung lượng máy chủ và theo dõi tiến độ. Mời người vào và cho người nghỉ việc (máy, AI agent, phiên đăng nhập xử lý trong một trình hướng dẫn, có Hoàn tác). Quản lý mẫu máy, sao lưu và khôi phục (một tệp hoặc cả máy), chính sách, SSO/SCIM, thanh toán. Tìm mọi thứ bằng ⌘K. |
 | **Nhân viên hỗ trợ** | Xem trạng thái máy, khởi động lại máy, và xem màn hình của nhân viên **chỉ khi nhân viên đó đồng ý**. |
 | **Nhân viên** (`/me`) | Mở máy của mình trên trình duyệt hoặc ứng dụng cài được. Thêm máy tính văn phòng của mình. Gắn AI agent vào máy của mình để làm việc 24/7, rồi xem, tạm dừng, giành quyền điều khiển hoặc dừng hẳn. |
 | **AI agent** (MCP) | Làm việc trên máy riêng của nó qua cổng MCP, chỉ trong phạm vi quyền con người đã cấp. Mọi lệnh đều được kiểm tra và ghi nhật ký. |
@@ -36,7 +36,7 @@ và chỉ với bàn phím.
  Màn hình trong trình duyệt ──WebSocket──▶ gateway ⇄ guacd
                                          ▲
  pc-host trên máy chủ hoặc PC văn phòng ──WebSocket (chỉ gọi ra: điều khiển và màn hình)──┘
-     driver: Hyper-V (PowerShell) · Proxmox VE (REST API) · chính PC này (bộ cài Windows) · mock
+     driver: Hyper-V (PowerShell) · Proxmox VE (REST API) · chính PC này (bộ cài Windows, hoặc Ubuntu) · mock
 ```
 
 | Thư mục | Vai trò |
@@ -88,7 +88,7 @@ npm run dev -w @pc/host-agent -- run --config /tmp/pc-host.json
 
 ## Triển khai
 
-Xem [deploy/README.vi.md](deploy/README.vi.md): Docker Compose (PostgreSQL, migration, web, gateway, guacd, MinIO),
+Xem [deploy/README.vi.md](deploy/README.vi.md): một lệnh cho máy chủ mới (HTTPS, sao lưu), Docker Compose,
 reverse proxy có TLS, biến môi trường (`.env.example`), và bộ cài host agent cho Linux/Proxmox
 (`install-host-agent.sh`) và Windows Server/Hyper-V (`install-host-agent.ps1`).
 
@@ -116,7 +116,8 @@ bash scripts/ci.sh --scale           # + thử tải 3.000 doanh nghiệp / 10.0
 - `PrivateCompute-Setup.exe` chưa có chữ ký số cho tới khi bạn build bằng chứng thư ký mã của mình, nên Windows sẽ cảnh báo.
 - Host agent không tự cập nhật: chạy lại bộ cài.
 - SSO dùng OpenID Connect (Google, Microsoft Entra ID, mọi nhà cung cấp OIDC). Chưa có SAML và công tắc "bắt buộc SSO".
-- Giá là chỗ trống (`[GIÁ]`). Ước tính hạn mức chi tiêu cần các biến giá trong `.env`.
+- Giá là chỗ trống (`[GIÁ]`).
+- Máy ảo được sao lưu trên máy chủ của chính nó. Máy thật và VPS do người dùng tự thêm không được sao lưu.
 - Chạy nhiều gateway cần giữ mỗi host agent ở một gateway. Phiên MCP không giữ trạng thái.
 - Khôi phục một tệp trên Proxmox cần kho Proxmox Backup Server.
 

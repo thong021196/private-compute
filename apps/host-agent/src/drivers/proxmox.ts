@@ -435,7 +435,7 @@ export class ProxmoxDriver implements Driver {
     this.ips.delete(ref);
   }
 
-  async backup(ref: string, opts: { offsite: boolean }): Promise<BackupResult> {
+  async backup(ref: string): Promise<BackupResult> {
     this.vmPath(ref); // validates vmid
     await this.waitTask(
       await this.api('POST', this.nodePath('/vzdump'), {
@@ -443,7 +443,7 @@ export class ProxmoxDriver implements Driver {
         storage: this.o.backupStorage,
         mode: 'snapshot',
         compress: 'zstd',
-        'notes-template': `Private Compute {{guestname}}${opts.offsite ? ' (offsite)' : ''}`,
+        'notes-template': 'Private Compute {{guestname}}',
       }),
     );
     const content = await this.api<{ volid: string; size: number; ctime: number; vmid?: number }[]>(

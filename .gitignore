@@ -15,3 +15,5 @@ next-env.d.ts
 tests/e2e/results/
 /tests/load/results/sessions.json
 /packaging/windows/dist/
+__pycache__/
+*.whl

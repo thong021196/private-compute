@@ -26,7 +26,7 @@ param(
   [string]$Code = $env:PC_CODE,
   [ValidateSet('hyperv', 'mock')][string]$Platform = 'hyperv',
   [string]$Name = $env:COMPUTERNAME,
-  [string]$NodeVersion = '22.12.0',
+  [string]$NodeVersion = '22.23.5',
   [switch]$Uninstall,
   [switch]$Purge
 )
@@ -156,7 +156,7 @@ function Install-PcHost {
     [string]$Code = $env:PC_CODE,
     [ValidateSet('hyperv', 'mock')][string]$Platform = 'hyperv',
     [string]$Name = $env:COMPUTERNAME,
-    [string]$NodeVersion = '22.12.0'
+    [string]$NodeVersion = '22.23.5'
   )
   Assert-Admin
   if ($PSVersionTable.PSEdition -ne 'Desktop') {

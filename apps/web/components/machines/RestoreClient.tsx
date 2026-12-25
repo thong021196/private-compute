@@ -18,7 +18,6 @@ export interface RestoreBackup {
   startedAt: string;
   finishedAt?: string | null;
   sizeBytes: number;
-  offsite: boolean;
   status: string;
   restorable?: boolean;
 }
@@ -127,10 +126,7 @@ function BackupPicker({
           selected={value === b.id}
           onSelect={() => onChange(b.id)}
           title={<span className="num">{fmt.dateTime(whenOf(b))}</span>}
-          desc={t('machines.restore.backupLine', {
-            size: b.sizeBytes ? fmt.bytes(b.sizeBytes) : t('common.dash'),
-            where: b.offsite ? t('machines.bk.both') : t('machines.bk.local'),
-          })}
+          desc={b.sizeBytes ? fmt.bytes(b.sizeBytes) : t('common.dash')}
         />
       ))}
     </OptionGroup>

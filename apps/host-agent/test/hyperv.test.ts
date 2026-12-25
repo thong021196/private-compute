@@ -231,7 +231,7 @@ describe('HyperVDriver', () => {
     expect(del).toContain("Stop-VM -Name 'pc-a' -TurnOff -Force");
     expect(del).toContain("Remove-VM -Name 'pc-a' -Force");
     expect(del).toContain('Remove-Item -LiteralPath $d -Force');
-    const b = await d.backup('pc-a', { offsite: false });
+    const b = await d.backup('pc-a');
     expect(b).toEqual({
       sizeBytes: 21474836480,
       location: 'E:\\PC-Backups\\local\\pc-mch-7f3k92qd\\2026-12-19T09-00-00-000Z',
@@ -461,7 +461,7 @@ describe('HyperVDriver restore (command builder + fixtures)', () => {
       .catch((e: unknown) => e);
     expect(errorCodeOf(e1)).toBe('NOT_FOUND');
     const e2 = await fail('Export-VM : There is not enough space on the disk.')
-      .backup('pc-x', { offsite: false })
+      .backup('pc-x')
       .catch((e: unknown) => e);
     expect(errorCodeOf(e2)).toBe('DISK_FULL');
     const e3 = await fail('Invoke-Command : Access is denied.')

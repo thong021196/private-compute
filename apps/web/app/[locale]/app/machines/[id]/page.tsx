@@ -492,7 +492,7 @@ export default async function MachineDetail({
             </div>
           ) : (
             <>
-              <div className="grid g3" style={{ marginBottom: 16 }}>
+              <div className="grid g2" style={{ marginBottom: 16 }}>
                 <div className="card stat">
                   <div className="k">{t('machines.bk.last')}</div>
                   <div className="v" style={{ fontSize: 20, lineHeight: '28px' }}>
@@ -508,13 +508,6 @@ export default async function MachineDetail({
                     {t(`common.backupMode.${m.backupMode}`)}
                   </div>
                   <div className="s">{t('machines.bk.byPolicy')}</div>
-                </div>
-                <div className="card stat">
-                  <div className="k">{t('machines.bk.restoreTest')}</div>
-                  <div className="v" style={{ fontSize: 20, lineHeight: '28px' }}>
-                    {backups.some((b) => b.status === 'verified') ? t('machines.bk.passed') : t('machines.bk.notYet')}
-                  </div>
-                  <div className="s">{t('machines.bk.weekly')}</div>
                 </div>
               </div>
               <div
@@ -551,9 +544,6 @@ export default async function MachineDetail({
                       <th scope="col" style={{ width: '18%' }}>
                         {t('machines.bk.size')}
                       </th>
-                      <th scope="col" style={{ width: '34%' }}>
-                        {t('machines.bk.where')}
-                      </th>
                       <th scope="col" style={{ width: '20%' }}>
                         {t('machines.bk.result')}
                       </th>
@@ -562,7 +552,7 @@ export default async function MachineDetail({
                   <tbody>
                     {backups.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="small muted">
+                        <td colSpan={3} className="small muted">
                           {t('machines.bk.empty')}
                         </td>
                       </tr>
@@ -573,7 +563,6 @@ export default async function MachineDetail({
                           <td className="num">
                             {b.sizeBytes ? `${fmt.dec(b.sizeBytes / 1024 ** 3)} GB` : t('common.dash')}
                           </td>
-                          <td>{b.offsite ? t('machines.bk.both') : t('machines.bk.local')}</td>
                           <td>
                             <span
                               style={{
@@ -650,7 +639,7 @@ export default async function MachineDetail({
 
         {tab === 'settings' ? (
           manage ? (
-            <div style={{ display: 'grid', gap: 16 }}>
+            <div className="stack">
               <RenameMachine machineId={m.id} name={m.name} />
               {isPhys ? (
                 <AssignOwner

@@ -3,7 +3,7 @@
 Private Compute turns servers a business already owns into private computers for every employee and every AI agent. The control plane is multi-tenant; the compute stays on the customer's hardware.
 
 ```
-                     ┌──────────────────────────── Control plane (Private Compute cloud or self-hosted) ───────────────────────────┐
+                     ┌──────────────────────────── Control plane (self-hosted) ─────────────────────────────────────────────────────────┐
  Browser / PWA ──────▶ apps/web  (Next.js 16, React 19)        REST /api/v1/*   SSR pages /[locale]/…   EN + VI                         │
                      │      │  @pc/core services (RBAC, tenancy, audit, auth, SSO/SCIM, policies)                                         │
                      │      ▼                                                                                                             │
@@ -18,7 +18,7 @@ Private Compute turns servers a business already owns into private computers for
                      │ apps/host-agent `pc-host` (systemd / Windows service)                                             │
                      │   drivers: proxmox (PVE REST API) · hyperv (PowerShell) · pc (one office PC) · mock (tests)       │
                      │   VMs: employee · shared · AI agent ; physical office PCs register themselves                     │
-                     │   backups: local NAS + off-site (Private Compute cloud or customer S3, Object Lock)               │
+                     │   backups: nightly, kept in the server's own backup storage                                       │
                      └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 

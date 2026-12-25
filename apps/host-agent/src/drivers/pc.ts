@@ -1,6 +1,6 @@
 /**
- * "This PC" driver: the agent runs on an ordinary office computer (Windows Pro or higher) and shares exactly that
- * computer. It creates nothing, deletes nothing and runs no commands: it reports the hardware and carries the
+ * "This PC" driver: the agent runs on one computer (Windows Pro or higher, or an Ubuntu/Debian desktop) and shares
+ * exactly that computer. It creates nothing, deletes nothing and runs no commands: it reports the hardware and carries the
  * screen. The computer is reached on loopback, so its remote desktop port never has to be open on the network.
  */
 import { execFile } from 'node:child_process';
@@ -42,8 +42,9 @@ export class PcDriver implements Driver {
   }
 
   async describeOs(): Promise<string> {
-    if (process.platform !== 'win32') return `${os.type()} ${os.release()}`;
-    return os.version(); // "Windows 11 Pro"
+    if (process.platform === 'win32') return os.version(); // "Windows 11 Pro"
+    const release = await fs.readFile('/etc/os-release', 'utf8').catch(() => '');
+    return /^PRETTY_NAME="?([^"\n]+)/m.exec(release)?.[1] ?? `${os.type()} ${os.release()}`; // "Ubuntu 24.04.5 LTS"
   }
 
   async capacity(): Promise<Capacity> {

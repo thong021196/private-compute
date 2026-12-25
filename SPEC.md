@@ -49,7 +49,7 @@ packages/protocol Zod schemas for gateway⇄host-agent messages and MCP tool arg
 packages/i18n    en.json / vi.json, `t()` helpers, parity test
 tests/load       Seeder (3k orgs / 10k users) + API load (autocannon) + gateway WS load
 tests/e2e        Playwright (system Chrome at /usr/bin/google-chrome) end-to-end flows in EN and VI
-deploy/          Dockerfiles + docker-compose (postgres, web, gateway, guacd, minio)
+deploy/          Dockerfiles + docker-compose (postgres, web, gateway, guacd), setup.sh (new server), backup.sh
 ```
 
 Runtime: Node 22, PostgreSQL 16 (`bash scripts/db.sh start` → `postgres://pc@127.0.0.1:54329/pc`). TypeScript everywhere, ESM, strict mode. Workspaces import each other's TS sources directly (`@pc/core` exports `./src/index.ts`; Next uses `transpilePackages`).
@@ -66,7 +66,7 @@ Environment variables (document defaults in `.env.example`):
 - **Tenancy**: every tenant query has `where org_id = ctx.actor.orgId`. Accessing another org's id returns `NOT_FOUND` (never `FORBIDDEN`, to avoid id probing).
 - **Pagination**: keyset on `(created_at desc, id desc)`; opaque base64url cursor; `limit` 1–100 (default 25); responses `{ items, nextCursor, total }`.
 - **Search**: `q` is diacritic-insensitive (`unaccent`-like: normalise both sides with `lower()` + `translate()` or a generated column). Vietnamese input "may cua lan" must match "Máy của Lan".
-- **Audit**: every mutation calls `audit.record` in the same transaction. Action names are dotted: `auth.login`, `org.create`, `policy.update`, `member.invite`, `member.offboard`, `host.register`, `host.offline`, `machine.provision`, `machine.power`, `machine.resize`, `machine.delete`, `machine.add_physical`, `desktop.open`, `view.request`, `view.accept`, `view.deny`, `view.end`, `agent.create`, `agent.status`, `agent.stop_all`, `agent.token_rotate`, `agent.action` (ok/blocked), `backup.run`, `backup.offsite_enable`.
+- **Audit**: every mutation calls `audit.record` in the same transaction. Action names are dotted: `auth.login`, `org.create`, `policy.update`, `member.invite`, `member.offboard`, `host.register`, `host.offline`, `machine.provision`, `machine.power`, `machine.resize`, `machine.delete`, `machine.add_physical`, `desktop.open`, `view.request`, `view.accept`, `view.deny`, `view.end`, `agent.create`, `agent.status`, `agent.stop_all`, `agent.token_rotate`, `agent.action` (ok/blocked), `backup.run`.
 - **Time**: store UTC `timestamptz`; format in UI with the org timezone and locale.
 - **Money**: prices are placeholders `[GIÁ]` / `[PRICE]` — never invent prices.
 - **Copy**: plain verbs ("Provision machine" / "Cấp máy tính"), no jargon in primary UI (VM → machine/máy tính, host → server/máy chủ). Status = coloured dot + words, never colour alone.
@@ -84,7 +84,7 @@ Defaults:
 - Machine sizes: `small` 2 vCPU / 4 GB / 80 GB, `medium` 4 / 8 / 120, `medium_plus` 4 / 12 / 120 (resize only), `large` 8 / 16 / 200.
 - Host capacity check: `sum(ram_mb of machines on host where status != 'deleting') + requested ≤ host.ram_mb`, and disk likewise against `disk_gb - disk_used_gb`. Violations → `CAPACITY` with `details { freeRamMb, freeDiskGb }`.
 - New org seeds 5 templates: Office standard (Windows 11 Pro), Accounting standard, Sales, AI agent Windows (`forAgents`), AI agent Linux (Ubuntu 24.04, `forAgents`). Template names are stored in the org locale at creation.
-- Default policies (`OrgPolicies` in contracts.ts): passkey ✓, totp ✓, sms ✗, sessionHours 12; clipboardOut ✗, clipboardIn ✓, download ✓, upload ✓, print ✗, watermark ✓, from anywhere, idle 15, selfAddPhysical ✓; remote locked trues, vendorSupportUntil null; ai employeeAttach ✓, maxPerMachine 1, keepOn ✓, blockWeb ✓, recordDays 30; backup offsite pc_cloud, daily_2300, 14/8/12, immutable 30, autoFailover ✓.
+- Default policies (`OrgPolicies` in contracts.ts): passkey ✓, totp ✓, sms ✗, sessionHours 12; clipboardOut ✗, clipboardIn ✓, download ✓, upload ✓, print ✗, watermark ✓, from anywhere, idle 15, selfAddPhysical ✓; remote locked trues, vendorSupportUntil null; ai employeeAttach ✓, maxPerMachine 1, keepOn ✓, blockWeb ✓, recordDays 30; backup daily_2300.
 
 ---
 
@@ -166,7 +166,7 @@ GET|PATCH|DELETE /api/v1/machines/:id  POST /api/v1/machines/:id/resize  PUT /ap
 POST /api/v1/machines/:id/desktop  POST /api/v1/machines/:id/view-requests  GET /api/v1/machines/:id/backups
 GET  /api/v1/view-requests/pending  POST /api/v1/view-requests/:id/decide {decision}  POST /api/v1/view-requests/:id/end
 GET|POST /api/v1/templates   GET /api/v1/jobs
-GET  /api/v1/backups/status  POST /api/v1/backups/run  POST /api/v1/backups/offsite
+GET  /api/v1/backups/status  POST /api/v1/backups/run
 GET  /api/v1/agents  POST /api/v1/agents  GET /api/v1/agents/:id  PATCH /api/v1/agents/:id/scopes
 POST /api/v1/agents/:id/status  POST /api/v1/agents/:id/rotate-token  POST /api/v1/agents/stop-all  POST /api/v1/agents/resume-all
 GET  /api/v1/audit  GET /api/v1/audit/export.csv
@@ -210,14 +210,4 @@ Requirements: server components read via `@pc/core` services; mutations via `/ap
 
 ## 12. Deployment
 
-`deploy/docker-compose.yml`: postgres:16, web, gateway, guacamole/guacd, minio. `deploy/Dockerfile.web`, `deploy/Dockerfile.gateway` (multi-stage, non-root). `deploy/install-host-agent.sh` and `.ps1`. Docs: `README.md` (EN) and `README.vi.md` (VI), `docs/architecture.md`, `docs/security.md`, `docs/testing.md`, `docs/scale-report.md`.
-
----
-
-## 13. Workstream rules (for parallel agents)
-
-- Stay inside your owned folders (listed in your brief). Read anything; write only what you own. If a contract in `packages/core/src/contracts.ts` must change, make an **additive** change and note it in `docs/progress/<you>.md`.
-- Do **not** run `git commit`, `git push`, or modify root `package.json`/lockfile by hand. Add a dependency only with `flock /tmp/pc-npm.lock npm install <pkg>@<exact-version> -w <workspace> --no-audit --no-fund`.
-- PostgreSQL is already running (`scripts/db.sh start`). Never drop the `pc` database; tests use `createTestDb()`.
-- Keep `docs/progress/<you>.md` updated: what is done, what is tested, what is blocked.
-- Two CPU cores are shared by everyone: avoid long-running watchers; stop any server you start.
+`deploy/docker-compose.yml`: postgres:16, web, gateway, guacamole/guacd. `deploy/Dockerfile.web`, `deploy/Dockerfile.gateway` (multi-stage, non-root). `deploy/install-host-agent.sh` and `.ps1`. Docs: `README.md` (EN) and `README.vi.md` (VI), `docs/architecture.md`, `docs/security.md`, `docs/testing.md`, `docs/scale-report.md`.

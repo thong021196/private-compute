@@ -48,7 +48,7 @@ await db.execute(sql`
   insert into machines (id, org_id, name, kind, host_id, owner_user_id, os, vcpu, ram_mb, disk_gb, status, backup_mode, external_ref, created_at)
   select 'mch_s' || g, m.org_id, 'Máy của ' || split_part(u.name, ' ', 3), (case when g % 11 = 0 then 'shared' else 'employee' end)::machine_kind,
          (select h.id from hosts h where h.org_id = m.org_id limit 1), m.user_id, 'Windows 11 Pro', 2, 4096, 80,
-         (case when g % 4 = 0 then 'stopped' else 'running' end)::machine_status, 'cloud', 'vm-' || g, now() - (g || ' seconds')::interval
+         (case when g % 4 = 0 then 'stopped' else 'running' end)::machine_status, 'local', 'vm-' || g, now() - (g || ' seconds')::interval
   from generate_series(1, 13000) g
   join memberships m on m.user_id = 'usr_s' || (1 + (g % 10000))
   join users u on u.id = m.user_id;

@@ -7,20 +7,82 @@ hypervisor hosts to it.
 
 | File                     | Purpose                                                                                          |
 | ------------------------ | ------------------------------------------------------------------------------------------------ |
-| `docker-compose.yml`     | Single-server stack: PostgreSQL 16, migrations, gateway, web, guacd, MinIO                       |
+| `setup.sh`              | Installs everything on a new Ubuntu 24.04 server, with HTTPS and backups                         |
+| `backup.sh`             | Encrypted backup and restore                                                                     |
+| `docker-compose.yml`     | Single-server stack: PostgreSQL 16, migrations, gateway, web, guacd                       |
 | `Dockerfile.gateway`     | Gateway image (multi-stage, non-root, also runs migrations and serves the host-agent installers) |
 | `Dockerfile.web`         | Web app image (Next.js UI + REST API, multi-stage, non-root)                                     |
 | `install-host-agent.sh`  | Installs `pc-host` on a Linux / Proxmox VE server as a hardened systemd service                  |
 | `install-host-agent.ps1` | Installs `pc-host` on Windows Server with Hyper-V as a native Windows service                    |
 
-## 1. Run the platform with Docker Compose
+## 1. Put it on the internet
+
+You need:
+
+- a new **Ubuntu 24.04** server with at least 4 GB of memory (8 GB is better) that serves no other website;
+- a domain name such as `may.example.com` whose DNS A record points to the server;
+- an SMTP account, for sign-in codes and invitations;
+- ports 80 and 443 open. No other port is needed.
+
+Sign in to the server over SSH and run:
+
+```sh
+apt-get update && apt-get install -y git
+git clone https://github.com/thong021196/private-compute /opt/private-compute/app
+sudo bash /opt/private-compute/app/deploy/setup.sh
+```
+
+It asks for the domain, your email and the SMTP address, then installs everything, gets the HTTPS certificate, starts and
+makes the first backup. It takes about 5 to 15 minutes. Then open `https://may.example.com` and create the first company.
+
+| To | Do |
+| --- | --- |
+| Upgrade | `git -C /opt/private-compute/app pull`, then run `setup.sh` again |
+| Change settings | edit `/etc/private-compute/env`, then run `setup.sh` again |
+| Limit who may create a company | `SIGNUP_ALLOWED=you@example.com,@company.com` in that file. Empty: anyone. Invited people always get in |
+| See errors | `journalctl -u private-compute-web -u private-compute-gateway -n 100` |
+| Open the operator console `/ops` to yourself | `sudo -u postgres psql pc -c "update users set is_operator = true where email = 'you@example.com'"` |
+
+### Backups
+
+Every night at 02:30 (server time) the database and the settings are encrypted and stored. Copies on the server are kept
+for 7 days. A failure is reported by email.
+
+**The recovery key** is `/root/private-compute-recovery-key.txt`. Copy it to a safe place outside the server, then delete
+it there. Without it no backup can be opened.
+
+**A copy outside the server** (recommended, kept for 30 days): create an S3 bucket, for example at Backblaze B2, and add to
+`/etc/private-compute/env`:
+
+```sh
+BACKUP_REMOTE=offsite:bucket-name/private-compute
+RCLONE_CONFIG_OFFSITE_TYPE=s3
+RCLONE_CONFIG_OFFSITE_PROVIDER=Other
+RCLONE_CONFIG_OFFSITE_ENDPOINT=https://s3.us-west-004.backblazeb2.com
+RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID=...
+RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY=...
+```
+
+Try it: `systemctl start private-compute-backup && journalctl -u private-compute-backup -n 5`.
+
+**Restore**, on the same server or on a new one where `setup.sh` ran with the same domain:
+
+```sh
+sudo bash /opt/private-compute/app/deploy/backup.sh restore backup.tar.age recovery-key.txt
+```
+
+This covers what Private Compute keeps (accounts, companies, permissions, audit log), not the computers people work on.
+
+## 2. Run it with Docker Compose
+
+For people who already use Docker. It does not include HTTPS or backups.
 
 Requirements: Docker Engine 24+ with Compose v2, 2 vCPU / 4 GB RAM or more, ports 3000 and 4000 (or a reverse proxy).
 
 ```sh
 cp .env.example .env                       # at the repository root
 openssl rand -hex 32                       # → DESKTOP_TOKEN_KEY (run again for DATA_ENC_KEY)
-openssl rand -base64 24                    # → POSTGRES_PASSWORD, MINIO_ROOT_PASSWORD
+openssl rand -hex 24                       # → POSTGRES_PASSWORD
 $EDITOR .env                               # set the secrets and the public URLs
 docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
 docker compose -f deploy/docker-compose.yml ps
@@ -28,7 +90,7 @@ curl -s http://localhost:4000/health       # {"status":"ok",...}
 ```
 
 Then open `APP_URL` (default http://localhost:3000), create the first account and organisation, and
-connect a server (section 2).
+connect a server (section 3).
 
 What starts:
 
@@ -39,7 +101,6 @@ What starts:
 | `gateway`  | 4000                | host-agent WebSocket `/v1/agent`, MCP `/v1/mcp/:agentId`, desktop tunnel `/v1/desktop`, installers `/install/*`, `/health`, `/metrics` |
 | `web`      | 3000                | UI and REST API `/api/v1`                                                                                                              |
 | `guacd`    | internal            | remote desktop proxy used by the gateway                                                                                               |
-| `minio`    | 127.0.0.1:9000/9001 | off-site backup bucket `pc-backups` with object lock (COMPLIANCE, 30 days by default)                                                  |
 
 ### TLS and reverse proxy
 
@@ -67,7 +128,7 @@ All variables are listed with defaults in `.env.example`. The most relevant:
 | ------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DATABASE_URL`                  | —                    | PostgreSQL connection string                                                                                                                                                                               |
 | `DESKTOP_TOKEN_KEY`             | —                    | 64 hex chars (AES-256); must be identical for web and gateway. Without it the desktop tunnel is disabled in production                                                                                     |
-| `DATA_ENC_KEY`                  | —                    | 64 hex chars; encrypts secrets at rest (TOTP seeds, SSO client secrets, S3 keys). Required in production, identical for web, gateway and migrate. Rotate with `DATA_ENC_KEY_ID` + `DATA_ENC_PREVIOUS_KEYS` |
+| `DATA_ENC_KEY`                  | —                    | 64 hex chars; encrypts secrets at rest (TOTP seeds, SSO client secrets). Required in production, identical for web, gateway and migrate. Rotate with `DATA_ENC_KEY_ID` + `DATA_ENC_PREVIOUS_KEYS` |
 | `GUACD_HOST` / `GUACD_PORT`     | `127.0.0.1` / `4822` | guacd address; several separated by commas share the screens                                                                                                                                                                                              |
 | `DESKTOP_RELAY_HOST` | automatic | address guacd uses to connect back to the gateway for a screen; set it only when there is NAT between them |
 | `PC_WINDOWS_SETUP` | in the image | path of `PrivateCompute-Setup.exe`, served at `/downloads/windows` |
@@ -96,7 +157,7 @@ docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
 agents reconnect with exponential backoff and jitter, and jobs that were running continue on the host
 and report their result after reconnecting.
 
-## 2. Connect a server (host agent)
+## 3. Connect a server (host agent)
 
 In the admin console open **Servers › Connect server**, choose the operating system and copy the command.
 It contains a one-time registration code (`PCR-XXXX-XXXX-XXXX`, valid 24 hours). The gateway serves the
@@ -118,7 +179,7 @@ The installer:
 4. registers the server (configuration in `/etc/pc-host/config.json`, mode 0600, owned by the `pc-host` user);
 5. installs the systemd unit `pc-host.service` (runs as `pc-host`, `ProtectSystem=strict`, no capabilities).
 
-Options: `--server URL`, `--name NAME`, `--platform proxmox|mock`, `--pve-token-id ID --pve-token-secret SECRET`
+Options: `--server URL`, `--name NAME`, `--platform proxmox|pc|mock`, `--pve-token-id ID --pve-token-secret SECRET`
 (use an existing token), `--pve-node`, `--pve-storage` (default `local-lvm`), `--pve-backup-storage` (default `local`),
 `--pve-template VMID`, `--no-service`, `--uninstall [--purge]`. Re-running the installer upgrades the agent.
 
@@ -164,9 +225,16 @@ Register-ScheduledTask -TaskName pc-cred -Action $action -User SYSTEM -RunLevel 
 
 (The temporary file must be readable by SYSTEM; delete it and the task afterwards.)
 
+### Ubuntu computers and VPSs, one per person
+
+Choose **Add a computer**, then **Ubuntu computer or VPS**, copy the command and run it as root on that machine (Ubuntu 24.04,
+at least 4 GB of memory). It installs the Xfce desktop, Google Chrome and `pc-host`, creates the account `pc` and prints its
+password **once**. The desktop listens on that machine only; no port is opened. `--user NAME` picks another account name.
+`--uninstall --purge` removes the connection.
+
 ### Office PCs (Windows Pro, Enterprise)
 
-An employee or admin chooses **Add an office PC** and downloads `PrivateCompute-Setup.exe`. Its file name carries the
+An employee or admin chooses **Add a computer** and downloads `PrivateCompute-Setup.exe`. Its file name carries the
 gateway address and the one-time code, so there is nothing to type. It installs the `pc-host` service, turns on Remote
 Desktop (with NLA) and opens no firewall port. For mass deployment:
 `PrivateCompute-Setup.exe /S /SERVER=https://gw.example.com /CODE=PCR-…` (one code per PC). Windows Home is not supported.
@@ -183,7 +251,7 @@ docker build -f deploy/Dockerfile.gateway --secret id=win_pfx,src=cert.pfx --sec
 `--platform mock` (Linux) or `-Platform mock` (Windows) installs a simulated hypervisor: machines are
 created in seconds, and AI agent file actions work on a real sandbox folder per machine.
 
-## 3. Monitoring
+## 4. Monitoring
 
 - `GET /health` → `{"status":"ok","hosts":N,"jobListener":true}` (503 while shutting down).
 - `GET /metrics` (Prometheus text): `pc_gateway_connected_hosts`, `pc_gateway_messages_per_second`,
@@ -194,7 +262,7 @@ created in seconds, and AI agent file actions work on a real sandbox folder per 
 Scale test (`npm run scale -w @pc/gateway`): 4,200 concurrent host agents with a heartbeat every 5 s on 2 vCPU —
 results in `tests/load/results/gateway-scale.json`.
 
-## 4. What was validated where
+## 5. What was validated where
 
 - Gateway, host agent, drivers and protocol: unit + integration tests (real PostgreSQL, real WebSockets, MCP SDK client).
 - Proxmox driver: against an in-process fake of the Proxmox VE REST API. Hyper-V driver: generated PowerShell is

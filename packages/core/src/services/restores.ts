@@ -185,7 +185,6 @@ interface RestoreBackup {
   location: string | null;
   startedAt: Date;
   finishedAt: Date | null;
-  offsite: boolean;
 }
 
 async function loadForRestore(
@@ -225,11 +224,11 @@ async function loadForRestore(
   if (!backupId) return { m, b: null };
   const b = await one<RestoreBackup>(
     ctx.db,
-    sql`select id, status, location, started_at as "startedAt", finished_at as "finishedAt", offsite
+    sql`select id, status, location, started_at as "startedAt", finished_at as "finishedAt"
         from backups where id = ${parse(idSchema, backupId)} and machine_id = ${m.id} and org_id = ${orgId}`,
   );
   if (!b) throw notFound('Backup');
-  if ((b.status !== 'ok' && b.status !== 'verified') || !b.location)
+  if (b.status !== 'ok' || !b.location)
     throw new AppError('CONFLICT', 'This backup cannot be restored', { reason: 'backup_not_restorable' });
   return { m, b };
 }
@@ -539,12 +538,12 @@ export async function applyRestoreJobResult(
     await tx.execute(sql`update machines set status = 'error' where id = ${job.machineId} and status <> 'deleting'`);
 }
 
-/** Ids of backups that can be restored (status ok/verified and an archive location), for list views. */
+/** Ids of backups that can be restored (status ok and an archive location), for list views. */
 export async function restorableBackupIds(db: Db, ids: string[]): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
   const r = await rows<{ id: string }>(
     db,
-    sql`select id from backups where id = any(${arr(ids)}::text[]) and location is not null and status in ('ok', 'verified')`,
+    sql`select id from backups where id = any(${arr(ids)}::text[]) and location is not null and status = 'ok'`,
   );
   return new Set(r.map((x) => x.id));
 }

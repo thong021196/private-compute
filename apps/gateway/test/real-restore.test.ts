@@ -9,7 +9,6 @@ import {
   agents,
   audit,
   auth,
-  checkAllCloudCaps,
   deliverOutbox,
   desktopTokenKey,
   hosts,
@@ -58,7 +57,6 @@ beforeAll(async () => {
     audit,
     deliverOutbox,
     runScheduledBackups,
-    checkAllCloudCaps,
   });
   ({ gw, url } = await startGateway(core, { desktopTokenKey: desktopTokenKey(), pollIntervalMs: 300 }));
   prevGateway = process.env.GATEWAY_URL;

@@ -543,9 +543,9 @@ describe('executeJob', () => {
       status: 'succeeded',
       result: { vcpu: 4 },
     });
-    expect(await run('backup', { externalRef, offsite: true })).toMatchObject({
+    expect(await run('backup', { externalRef })).toMatchObject({
       status: 'succeeded',
-      result: { location: expect.stringMatching(/^offsite/) },
+      result: { location: expect.stringMatching(/^local/) },
     });
     expect(await run('agent_action', { externalRef, tool: 'run_command', args: { command: 'echo x' } })).toMatchObject({
       status: 'succeeded',

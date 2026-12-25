@@ -152,8 +152,6 @@ in milliseconds.
 
 ## What made it fast
 
-The full list is in `docs/progress/perf.md`.
-
 - **Database:**
   - Prepared statements for every query.
   - One round trip per logical read; the overview went from 7 queries to 1.

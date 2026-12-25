@@ -48,18 +48,6 @@ export { AGENT_TOKEN_PREFIX, agents } from './services/agents';
 export { audit } from './services/audit';
 export { auth, SESSION_COOKIE } from './services/auth';
 export { dueSlot, runScheduledBackups, SCHEDULE_HOURS, type ScheduleReport } from './services/backup-schedule';
-export {
-  billing,
-  CAP_THRESHOLDS,
-  type CloudPrices,
-  capAlertMail,
-  checkAllCloudCaps,
-  checkCloudCap,
-  cloudPrices,
-  estimateCloudSpend,
-  PRICE_ENV,
-  setCloudPrices,
-} from './services/billing';
 export { HOST_TOKEN_PREFIX, hosts, normalizeRegistrationCode } from './services/hosts';
 export { machines, SIZES } from './services/machines';
 export {
@@ -100,12 +88,8 @@ export {
 } from './services/scim';
 export {
   assertSecurityConfig,
-  deleteOrgSecret,
-  getOrgSecret,
-  ORG_SECRET,
   type ReencryptReport,
   reencryptSecrets,
-  setOrgSecret,
 } from './services/security';
 export {
   normalizeDomain,

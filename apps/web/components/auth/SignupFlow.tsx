@@ -211,9 +211,6 @@ export function SignupFlow({ initialStep, hostSuffix }: { initialStep?: 'org' | 
                 {busy ? <span className="spin" aria-hidden="true" /> : null}
                 {sso?.connectionId ? t('auth.signup.ssoAnyway') : t('auth.continueEmail')}
               </button>
-              <p className="xs muted" style={{ margin: 0 }}>
-                {t('auth.terms')}
-              </p>
             </form>
           ) : step === 2 ? (
             <form
@@ -314,7 +311,7 @@ export function SignupFlow({ initialStep, hostSuffix }: { initialStep?: 'org' | 
                     className="input"
                     required
                     maxLength={40}
-                    pattern="[a-z0-9-]{2,40}"
+                    pattern="[a-z0-9\-]{2,40}"
                     value={slug}
                     onChange={(e) => {
                       setSlugTouched(true);

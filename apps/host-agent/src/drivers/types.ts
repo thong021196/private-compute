@@ -108,7 +108,7 @@ export interface Driver {
   restart(ref: string): Promise<void>;
   resize(ref: string, size: { vcpu: number; ramMb: number; diskGb: number }): Promise<void>;
   delete(ref: string): Promise<void>;
-  backup(ref: string, opts: { offsite: boolean }): Promise<BackupResult>;
+  backup(ref: string): Promise<BackupResult>;
   /** Lists one folder inside a backup archive (`location` as returned by backup()). '/' lists the drives/roots. */
   listBackupFiles(ref: string, q: { location: string; path: string }): Promise<BackupListResult>;
   /** Copies a file or folder from a backup into `<parent of path>/<folderName>/` on the running machine. */

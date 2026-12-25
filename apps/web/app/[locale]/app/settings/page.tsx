@@ -22,6 +22,8 @@ export default async function SettingsGeneral({ params }: { params: Promise<{ lo
   const base = `/${locale}/app`;
   const manage = canManage(role);
   const host = (process.env.APP_URL ?? 'http://localhost:3000').replace(/^https?:\/\//, '').replace(/\/$/, '');
+  // The person who runs this installation (deploy/setup.sh asks for it).
+  const supportEmail = process.env.ADMIN_EMAIL;
   return (
     <I18nProvider locale={locale} timeZone={org.timezone} messages={clientMessages(locale, ['settings'])}>
       <Header t={t} crumbs={[{ label: org.name, href: base }, { label: t('nav.settings') }]} />
@@ -34,7 +36,7 @@ export default async function SettingsGeneral({ params }: { params: Promise<{ lo
         </div>
         <div style={{ display: 'flex', gap: 32, flexWrap: 'wrap', alignItems: 'flex-start' }}>
           <SettingsNav t={t} locale={locale} active="general" isOwner={role === 'owner'} />
-          <div style={{ flex: '999 1 560px', minWidth: 0, display: 'grid', gap: 16 }}>
+          <div className="stack" style={{ flex: '999 1 560px', minWidth: 0 }}>
             <OrgFieldCard
               id="org-name"
               title={t('settings.general.nameT')}
@@ -67,10 +69,6 @@ export default async function SettingsGeneral({ params }: { params: Promise<{ lo
                 <dl className="kv">
                   <dt>{t('settings.general.d1')}</dt>
                   <dd>{t('settings.general.d1v')}</dd>
-                  <dt>{t('settings.general.d2')}</dt>
-                  <dd>
-                    {org.policies.backup.offsite === 's3' ? t('settings.general.d2s3') : t('settings.general.d2v')}
-                  </dd>
                   <dt>{t('settings.general.d3')}</dt>
                   <dd>{t('settings.general.d3v')}</dd>
                   <dt>{t('settings.general.d4')}</dt>
@@ -85,18 +83,20 @@ export default async function SettingsGeneral({ params }: { params: Promise<{ lo
                 </h2>
               </div>
               <div className="list">
-                <div className="li">
-                  <span className="otile">
-                    <Icon name="mail" />
-                  </span>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontWeight: 500 }}>{t('settings.general.s1')}</div>
-                    <div className="small muted">{t('settings.general.s1d')}</div>
+                {supportEmail ? (
+                  <div className="li">
+                    <span className="otile">
+                      <Icon name="mail" />
+                    </span>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontWeight: 500 }}>{t('settings.general.s1')}</div>
+                      <div className="small muted">{t('settings.general.s1d')}</div>
+                    </div>
+                    <a href={`mailto:${supportEmail}`} className="btn btn-secondary btn-sm">
+                      {t('settings.general.s1b')}
+                    </a>
                   </div>
-                  <a href="mailto:support@privatecompute.example" className="btn btn-secondary btn-sm">
-                    {t('settings.general.s1b')}
-                  </a>
-                </div>
+                ) : null}
                 <div className="li">
                   <span className="otile">
                     <Icon name="help" />

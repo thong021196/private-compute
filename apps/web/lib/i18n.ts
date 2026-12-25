@@ -59,7 +59,7 @@ const clientMessageJson = new Map<string, string>();
 /**
  * Dictionary subset for client components, as a JSON string (memoised per locale + namespaces).
  * Passing one string through the RSC payload instead of a nested object is far cheaper to serialise, parse
- * and inline: measured 13.7 → 7.7 ms of server CPU for /me and −1.1 ms on every page (docs/progress/perf.md).
+ * and inline: measured 13.7 → 7.7 ms of server CPU for /me and −1.1 ms on every page (docs/scale-report.md).
  * I18nProvider parses it once per distinct text.
  */
 export function clientMessages(locale: Locale, namespaces: readonly Namespace[]): string {

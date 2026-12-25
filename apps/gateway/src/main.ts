@@ -7,7 +7,6 @@ import {
   assertSecurityConfig,
   audit,
   auth,
-  checkAllCloudCaps,
   createDb,
   createSmtpTransport,
   deliverOutbox,
@@ -39,7 +38,6 @@ async function main() {
       audit,
       deliverOutbox,
       runScheduledBackups: (d) => runScheduledBackups(d),
-      checkAllCloudCaps: (d) => checkAllCloudCaps(d),
     },
     { ownsDb: true },
   );

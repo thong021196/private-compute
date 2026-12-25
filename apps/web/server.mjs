@@ -7,7 +7,7 @@
  * Environment:
  *   PORT (3000), HOSTNAME (all interfaces), WEB_WORKERS (CPU count),
  *   DB_POOL_MAX — PostgreSQL connections per worker (default: 12 / workers, at least 4; Postgres shares the CPUs,
- *     so a few busy connections beat many — measured in docs/progress/perf.md),
+ *     so a few busy connections beat many — measured in docs/scale-report.md),
  *   WEB_NODE_FLAGS — V8/Node flags for workers (default below; set to "" to disable),
  *   WEB_CONCURRENCY_LIMIT — requests a worker processes at once (default 6; 0 = unlimited); the rest wait in a
  *     FIFO queue (WEB_QUEUE_MAX, default 2000, then 503). Static assets, event streams and the few routes that
@@ -34,7 +34,7 @@ const port = Number(process.env.PORT || 3000);
 const hostname = process.env.HOSTNAME || undefined;
 const workers = Math.max(1, Number(process.env.WEB_WORKERS || availableParallelism()));
 // Larger young generation = fewer scavenges for render-heavy requests; AsyncContextFrame makes
-// AsyncLocalStorage (used by Next.js on every request) cheap. Both measured in docs/progress/perf.md.
+// AsyncLocalStorage (used by Next.js on every request) cheap. Both measured in docs/scale-report.md.
 const DEFAULT_FLAGS = '--max-semi-space-size=64 --experimental-async-context-frame';
 const nodeFlags = (process.env.WEB_NODE_FLAGS ?? DEFAULT_FLAGS).split(/\s+/).filter(Boolean);
 const DRAIN_MS = 15_000;

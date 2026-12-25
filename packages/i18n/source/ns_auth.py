@@ -5,7 +5,6 @@ M = {
   'yourName': ('Your name', 'Họ và tên'),
   'yourNamePh': ('Nguyen Minh', 'Nguyễn Minh'),
   'continueEmail': ('Continue with email', 'Tiếp tục với email'),
-  'terms': ('By continuing you agree to the Terms of Service and Privacy Policy.', 'Tiếp tục nghĩa là bạn đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư.'),
   'haveAccount': ('Already have an account?', 'Đã có tài khoản?'),
   'noOrg': ('No organization yet?', 'Chưa có doanh nghiệp?'),
   'createNew': ('Create one', 'Tạo mới'),
@@ -102,8 +101,5 @@ M = {
     'setupSub': ('Your company requires a second step. Set it up once; it takes a minute.', 'Công ty bạn yêu cầu đăng nhập hai lớp. Cài một lần, mất khoảng một phút.'),
   },
   'provider': {
-    'google': ('Google', 'Google'),
-    'microsoft': ('Microsoft', 'Microsoft'),
-    'oidc': ('your company account', 'tài khoản công ty'),
   },
 }

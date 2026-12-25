@@ -331,10 +331,10 @@ export class HyperVDriver implements Driver {
     await this.run(this.deleteScript(ref), 15 * 60_000);
   }
 
-  backupScript(ref: string, stamp: string, offsite: boolean): string {
+  backupScript(ref: string, stamp: string): string {
     const n = this.vmName(ref);
     const snap = psQuote(`pc-backup-${stamp}`);
-    const dest = psQuote(path.win32.join(this.o.backupPath, offsite ? 'offsite' : 'local', ref, stamp));
+    const dest = psQuote(path.win32.join(this.o.backupPath, 'local', ref, stamp));
     return [
       `Checkpoint-VM -Name ${n} -SnapshotName ${snap}`,
       `try {`,
@@ -347,9 +347,9 @@ export class HyperVDriver implements Driver {
     ].join('\n');
   }
 
-  async backup(ref: string, opts: { offsite: boolean }): Promise<BackupResult> {
+  async backup(ref: string): Promise<BackupResult> {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const out = await this.run(this.backupScript(ref, stamp, opts.offsite), 4 * 60 * 60_000);
+    const out = await this.run(this.backupScript(ref, stamp), 4 * 60 * 60_000);
     const j = JSON.parse(out) as { sizeBytes: number; location: string };
     return { sizeBytes: Number(j.sizeBytes) || 0, location: j.location };
   }
