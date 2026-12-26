@@ -43,7 +43,6 @@ export default async function SettingsSection({ params }: { params: Promise<{ lo
   const base = `/${locale}/app`;
   const sectionName = t(`settings.nav.${key}`);
   const hours = (n: number) => t('settings.hours', { n });
-  const mins = (n: number) => (n >= 60 ? t('settings.hours', { n: n / 60 }) : t('settings.minutes', { n }));
 
   return (
     <I18nProvider locale={locale} timeZone={org.timezone} messages={clientMessages(locale, ['settings'])}>
@@ -73,7 +72,8 @@ export default async function SettingsSection({ params }: { params: Promise<{ lo
                   sub={t('settings.sec.sub')}
                   foot={t('settings.sec.foot')}
                   canEdit={manage}
-                  values={p.login as unknown as Record<string, unknown>}
+                  // Both methods always work, whatever an older version of this page saved.
+                  values={{ ...p.login, passkey: true, totp: true } as unknown as Record<string, unknown>}
                   rows={[
                     {
                       key: 'requireMfa',
@@ -86,9 +86,16 @@ export default async function SettingsSection({ params }: { params: Promise<{ lo
                       key: 'passkey',
                       label: t('settings.sec.passkey'),
                       desc: t('settings.sec.passkeyD'),
+                      locked: true,
                       kind: 'switch',
                     },
-                    { key: 'totp', label: t('settings.sec.totp'), desc: t('settings.sec.totpD'), kind: 'switch' },
+                    {
+                      key: 'totp',
+                      label: t('settings.sec.totp'),
+                      desc: t('settings.sec.totpD'),
+                      locked: true,
+                      kind: 'switch',
+                    },
                     {
                       key: 'sessionHours',
                       label: t('settings.sec.expiry'),
@@ -159,13 +166,6 @@ export default async function SettingsSection({ params }: { params: Promise<{ lo
                       })),
                     },
                     {
-                      key: 'idleLockMinutes',
-                      label: t('settings.ses.idle'),
-                      kind: 'select',
-                      width: 120,
-                      options: [15, 30, 60].map((n) => ({ value: String(n), label: mins(n) })),
-                    },
-                    {
                       key: 'officeCidrs',
                       label: t('settings.ses.cidrs'),
                       desc: t('settings.ses.cidrsD'),
@@ -234,153 +234,66 @@ export default async function SettingsSection({ params }: { params: Promise<{ lo
             ) : null}
 
             {key === 'billing' ? (
-              <>
-                <section aria-labelledby="per-h">
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'flex-end',
-                      gap: 12,
-                      flexWrap: 'wrap',
-                      marginBottom: 12,
-                    }}
-                  >
-                    <div>
-                      <h2 id="per-h" className="h2">
-                        {t('settings.billing.period')}
-                      </h2>
-                      <div className="small muted">
-                        {usage
-                          ? t('settings.billing.periodLine', {
-                              from: fmt.date(usage.periodStart),
-                              to: fmt.date(usage.periodEnd),
-                            })
-                          : t('common.dash')}
-                      </div>
-                    </div>
-                    <span className="badge b-amber">{t('settings.billing.notSet')}</span>
-                  </div>
-                  <div className="tbl">
-                    <table className="t">
-                      <thead>
-                        <tr>
-                          <th scope="col" style={{ width: '40%' }}>
-                            {t('settings.billing.item')}
-                          </th>
-                          <th scope="col" style={{ width: '18%' }} className="r">
-                            {t('settings.billing.qty')}
-                          </th>
-                          <th scope="col" style={{ width: '21%' }} className="r">
-                            {t('settings.billing.unit')}
-                          </th>
-                          <th scope="col" style={{ width: '21%' }} className="r">
-                            {t('settings.billing.amount')}
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {(
-                          [
-                            [
-                              t('settings.billing.users'),
-                              t('settings.billing.usersD'),
-                              usage ? fmt.num(usage.users) : '—',
-                              t('common.pricePlaceholder'),
-                            ],
-                            [
-                              t('settings.billing.agents'),
-                              t('settings.billing.agentsD'),
-                              usage ? fmt.num(usage.agents) : '—',
-                              t('common.pricePlaceholder'),
-                            ],
-                          ] as [string, string, string, string][]
-                        ).map(([name, desc, qty, unit]) => (
-                          <tr key={name}>
-                            <td>
-                              <div className="cell-main">{name}</div>
-                              <div className="cell-sub">{desc}</div>
-                            </td>
-                            <td className="r num">{qty}</td>
-                            <td className="r num">{unit}</td>
-                            <td className="r num">{t('common.amountPlaceholder')}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                      <tfoot>
-                        <tr>
-                          <td
-                            style={{
-                              padding: '12px 16px',
-                              fontWeight: 600,
-                              background: 'var(--bg2)',
-                              borderTop: '1px solid var(--g400)',
-                            }}
-                          >
-                            {t('settings.billing.subtotal')}
-                          </td>
-                          <td style={{ background: 'var(--bg2)', borderTop: '1px solid var(--g400)' }} />
-                          <td style={{ background: 'var(--bg2)', borderTop: '1px solid var(--g400)' }} />
-                          <td
-                            className="r num"
-                            style={{
-                              padding: '12px 16px',
-                              fontWeight: 600,
-                              background: 'var(--bg2)',
-                              borderTop: '1px solid var(--g400)',
-                            }}
-                          >
-                            {t('common.totalPlaceholder')}
-                          </td>
-                        </tr>
-                      </tfoot>
-                    </table>
-                  </div>
-                </section>
-                <section className="card" aria-labelledby="pay-h">
-                  <div className="card-b">
-                    <h2 id="pay-h" className="h2">
-                      {t('settings.billing.payT')}
+              <section aria-labelledby="per-h">
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-end',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                    marginBottom: 12,
+                  }}
+                >
+                  <div>
+                    <h2 id="per-h" className="h2">
+                      {t('settings.billing.period')}
                     </h2>
-                    <div style={{ display: 'grid', gap: 8, marginTop: 12 }}>
-                      <div className="opt on" aria-disabled="true">
-                        <span className="radio" aria-hidden="true" />
-                        <span>
-                          <span className="t1" style={{ display: 'block' }}>
-                            {t('settings.billing.payTransfer')}
-                          </span>
-                          <span className="t2" style={{ display: 'block' }}>
-                            {t('settings.billing.payTransferD')}
-                          </span>
-                        </span>
-                      </div>
-                      <div className="opt" aria-disabled="true" style={{ background: 'var(--bg2)' }}>
-                        <span className="radio" aria-hidden="true" />
-                        <span>
-                          <span className="t1" style={{ display: 'block' }}>
-                            {t('settings.billing.payCard')}
-                          </span>
-                          <span className="t2" style={{ display: 'block' }}>
-                            {t('settings.billing.payCardD')}
-                          </span>
-                        </span>
-                      </div>
+                    <div className="small muted">
+                      {usage
+                        ? t('settings.billing.periodLine', {
+                            from: fmt.date(usage.periodStart),
+                            to: fmt.date(usage.periodEnd),
+                          })
+                        : t('common.dash')}
                     </div>
                   </div>
-                  <div className="card-f">
-                    <span>{t('settings.billing.pendingPrices')}</span>
-                  </div>
-                </section>
-                <section aria-labelledby="inv-h">
-                  <h2 id="inv-h" className="h2" style={{ marginBottom: 12 }}>
-                    {t('settings.billing.invoices')}
-                  </h2>
-                  <div className="card empty">
-                    <div className="h3">{t('settings.billing.noInvoicesT')}</div>
-                    <div className="small muted">{t('settings.billing.noInvoicesD')}</div>
-                  </div>
-                </section>
-              </>
+                  <span className="badge">{t('settings.billing.free')}</span>
+                </div>
+                <div className="tbl">
+                  <table className="t">
+                    <thead>
+                      <tr>
+                        <th scope="col" style={{ width: '75%' }}>
+                          {t('settings.billing.item')}
+                        </th>
+                        <th scope="col" style={{ width: '25%' }} className="r">
+                          {t('settings.billing.qty')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(
+                        [
+                          [t('settings.billing.users'), t('settings.billing.usersD'), usage?.users],
+                          [t('settings.billing.agents'), t('settings.billing.agentsD'), usage?.agents],
+                        ] as [string, string, number | undefined][]
+                      ).map(([name, desc, qty]) => (
+                        <tr key={name}>
+                          <td>
+                            <div className="cell-main">{name}</div>
+                            <div className="cell-sub">{desc}</div>
+                          </td>
+                          <td className="r num">{qty === undefined ? t('common.dash') : fmt.num(qty)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="small muted" style={{ margin: '12px 0 0' }}>
+                  {t('settings.billing.note')}
+                </p>
+              </section>
             ) : null}
           </div>
         </div>

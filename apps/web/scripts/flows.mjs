@@ -628,8 +628,13 @@ const main = async () => {
       await a.fill('input[type=email]', `new@${domain}`);
       await a.fill('input[autocomplete=name]', 'Người Mới');
       await a.click('button[type=submit]');
-      await a.locator('.note', { hasText: /Private Compute/ }).waitFor();
+      await a.locator('.note', { hasText: /compute\.kong\.ltd/ }).waitFor();
       await shot(a, `flow-sso-signup-exists-${L}`);
+      // No Google/Microsoft buttons here: a new company connects them later, in Settings.
+      await a.goto(`${BASE}/${L}/signup`);
+      await a.waitForSelector('input[type=email]');
+      if (await a.locator('button', { hasText: /Google|Microsoft/ }).count())
+        throw new Error('provider buttons on signup');
       await anon.close();
 
       // Remove the connection (also keeps the shared demo clean).

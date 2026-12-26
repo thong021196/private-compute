@@ -26,7 +26,7 @@ export interface CliIo {
   logger?: Logger;
 }
 
-export const HELP = `pc-host ${AGENT_VERSION} — Private Compute host agent
+export const HELP = `pc-host ${AGENT_VERSION} — compute.kong.ltd host agent
 
 Usage:
   pc-host register --server <url> --code <PCR-XXXX-XXXX-XXXX> --platform proxmox|hyperv|pc|mock [--name <name>] [--config <path>]

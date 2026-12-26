@@ -107,14 +107,14 @@ describe('email codes', () => {
     await expectCode(auth.verifyEmailCode(t.db, { email: e, code }), 'RATE_LIMITED', 'code_attempts');
   });
 
-  it('a code works once, only the newest code is valid, expired codes fail', async () => {
+  it('any of the 3 latest codes works, one success uses them all up, expired codes fail', async () => {
     const e = email();
     await auth.requestEmailCode(t.db, { email: e, purpose: 'login' });
     const first = await latestEmailCode(t.db, e);
     await auth.requestEmailCode(t.db, { email: e, purpose: 'login' });
     const second = await latestEmailCode(t.db, e);
-    if (first !== second) await expectCode(auth.verifyEmailCode(t.db, { email: e, code: first }), 'VALIDATION');
-    const ok = await auth.verifyEmailCode(t.db, { email: e, code: second });
+    // The first email may be read after a second code was asked for: it still signs the person in.
+    const ok = await auth.verifyEmailCode(t.db, { email: e, code: first });
     expect(ok.sessionToken).toBeTruthy();
     await expectCode(auth.verifyEmailCode(t.db, { email: e, code: second }), 'VALIDATION', 'code_expired');
 
@@ -122,6 +122,21 @@ describe('email codes', () => {
     const third = await latestEmailCode(t.db, e);
     await t.db.execute(sql`update email_codes set expires_at = now() - interval '1 second' where email = ${e}`);
     await expectCode(auth.verifyEmailCode(t.db, { email: e, code: third }), 'VALIDATION', 'code_expired');
+  });
+
+  it('a fourth code retires the first, and wrong guesses are shared by all live codes', async () => {
+    const e = email();
+    const codes: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      await auth.requestEmailCode(t.db, { email: e, purpose: 'signup' });
+      codes.push(await latestEmailCode(t.db, e));
+    }
+    const [first = '', second = ''] = codes;
+    if (!codes.slice(1).includes(first))
+      await expectCode(auth.verifyEmailCode(t.db, { email: e, code: first }), 'VALIDATION', 'code_invalid');
+    const wrong = ['000000', '111111', '222222', '333333', '444444'].find((c) => !codes.includes(c)) ?? '555555';
+    for (let i = 0; i < 4; i++) await expectCode(auth.verifyEmailCode(t.db, { email: e, code: wrong }), 'VALIDATION');
+    await expectCode(auth.verifyEmailCode(t.db, { email: e, code: second }), 'RATE_LIMITED', 'code_attempts');
   });
 
   it('SIGNUP_ALLOWED: only listed people create accounts and companies; members still sign in', async () => {

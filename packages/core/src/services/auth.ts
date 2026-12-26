@@ -31,6 +31,8 @@ const EMAIL_CODE_TTL_MS = 10 * 60_000;
 const EMAIL_CODE_MAX_PER_WINDOW = 5;
 const EMAIL_CODE_WINDOW_SEC = 15 * 60;
 const EMAIL_CODE_MAX_ATTEMPTS = 5;
+/** Emails can arrive late or out of order, so this many of the latest codes stay usable until they expire. */
+const EMAIL_CODE_LIVE = 3;
 const PRE_MFA_SESSION_MS = 15 * 60_000;
 const CHALLENGE_TTL_MS = 5 * 60_000;
 const MFA_ATTEMPTS = 10; // per user per 15 minutes
@@ -292,8 +294,6 @@ export const auth: AuthService = {
           retryAfterSec: EMAIL_CODE_WINDOW_SEC,
         });
       }
-      // Only the newest code is valid.
-      await tx.execute(sql`update email_codes set consumed_at = now() where email = ${email} and consumed_at is null`);
       await tx.execute(
         sql`insert into email_codes (id, email, code_hash, purpose, expires_at)
             values (${id}, ${email}, ${sha256(`${id}:${code}`)}, ${p.purpose}, ${new Date(Date.now() + EMAIL_CODE_TTL_MS)})`,
@@ -326,31 +326,36 @@ export const auth: AuthService = {
     );
     const email = normalizeEmail(p.email);
     if (p.ip) await limit(db, `verify_ip:${p.ip}`, 60, EMAIL_CODE_WINDOW_SEC);
-    const row = await one<{ id: string; codeHash: string; expiresAt: Date }>(
+    const live = await rows<{ id: string; codeHash: string }>(
       db,
-      sql`select id, code_hash as "codeHash", expires_at as "expiresAt" from email_codes
-          where email = ${email} and consumed_at is null order by created_at desc limit 1`,
+      sql`select id, code_hash as "codeHash" from email_codes
+          where email = ${email} and consumed_at is null and expires_at > now()
+          order by created_at desc limit ${EMAIL_CODE_LIVE}`,
     );
-    if (!row || row.expiresAt.getTime() <= Date.now()) {
+    const newest = live[0];
+    if (!newest) {
       throw new AppError('VALIDATION', 'Code is invalid or expired', { reason: 'code_expired' });
     }
-    // Count the attempt first (committed even if verification fails).
+    // Count the attempt first (committed even if verification fails), on the newest code: all live codes share it.
     const att = await one<{ attempts: number }>(
       db,
-      sql`update email_codes set attempts = attempts + 1 where id = ${row.id} and attempts < ${EMAIL_CODE_MAX_ATTEMPTS} returning attempts`,
+      sql`update email_codes set attempts = attempts + 1 where id = ${newest.id} and attempts < ${EMAIL_CODE_MAX_ATTEMPTS} returning attempts`,
     );
     if (!att) throw new AppError('RATE_LIMITED', 'Too many attempts, request a new code', { reason: 'code_attempts' });
-    if (!safeEqual(sha256(`${row.id}:${p.code}`), row.codeHash)) {
+    const match = live.find((c) => safeEqual(sha256(`${c.id}:${p.code}`), c.codeHash));
+    if (!match) {
       throw new AppError('VALIDATION', 'Code is invalid or expired', {
         reason: 'code_invalid',
         attemptsLeft: EMAIL_CODE_MAX_ATTEMPTS - att.attempts,
       });
     }
-    const consumed = await one<{ id: string }>(
+    // One success uses up every code sent to this address.
+    const consumed = await rows<{ id: string }>(
       db,
-      sql`update email_codes set consumed_at = now() where id = ${row.id} and consumed_at is null returning id`,
+      sql`update email_codes set consumed_at = now() where email = ${email} and consumed_at is null returning id`,
     );
-    if (!consumed) throw new AppError('VALIDATION', 'Code is invalid or expired', { reason: 'code_used' });
+    if (!consumed.some((c) => c.id === match.id))
+      throw new AppError('VALIDATION', 'Code is invalid or expired', { reason: 'code_used' });
 
     return dbTx(db, async (tx) => {
       let user = await one<{ id: string }>(tx, sql`select id from users where email = ${email}`);
@@ -664,9 +669,9 @@ export const auth: AuthService = {
         reason: 'sso_session_pinned',
       });
     }
-    const m = await one<{ ok: number }>(
+    const m = await one<{ name: string }>(
       db,
-      sql`select 1 as ok from memberships m join orgs o on o.id = m.org_id
+      sql`select o.name from memberships m join orgs o on o.id = m.org_id
           where m.user_id = ${s.userId} and m.org_id = ${String(orgId ?? '')} and m.status = 'active' and o.deleted_at is null`,
     );
     if (!m) throw new AppError('NOT_FOUND', 'Organisation not found');
@@ -677,19 +682,21 @@ export const auth: AuthService = {
         sql`update memberships set last_seen_at = now() where org_id = ${orgId} and user_id = ${s.userId}`,
       );
       const u = await one<{ name: string }>(tx, sql`select name from users where id = ${s.userId}`);
-      await writeAudit(tx, [
-        {
-          orgId,
-          actorType: 'user',
-          actorId: s.userId,
-          actorLabel: u?.name ?? '',
-          action: 'auth.switch_org',
-          targetType: 'org',
-          targetId: orgId,
-          targetLabel: '',
-          meta: { from: s.orgId },
-        },
-      ]);
+      // Creating an organisation already signs this session in to it: nothing changed, nothing to log.
+      if (s.orgId !== orgId)
+        await writeAudit(tx, [
+          {
+            orgId,
+            actorType: 'user',
+            actorId: s.userId,
+            actorLabel: u?.name ?? '',
+            action: 'auth.switch_org',
+            targetType: 'org',
+            targetId: orgId,
+            targetLabel: m.name,
+            meta: { from: s.orgId },
+          },
+        ]);
       return opts?.rotate ? { sessionToken: await rotateSessionId(tx, s.id) } : {};
     });
   },

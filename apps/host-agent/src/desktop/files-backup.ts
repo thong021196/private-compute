@@ -28,7 +28,7 @@ async function restic(r: BackupRepository, args: string[]) {
     hopeless: REFUSED,
   });
   if (res.exitCode === 127)
-    throw new DriverError('UNSUPPORTED', 'run the Private Compute installer on that computer again');
+    throw new DriverError('UNSUPPORTED', 'run the compute.kong.ltd installer on that computer again');
   return res;
 }
 

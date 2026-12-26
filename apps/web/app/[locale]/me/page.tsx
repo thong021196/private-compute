@@ -21,7 +21,7 @@ import { publicUrls } from '@/lib/env';
 import { resolveLocale, serverFmt, serverT } from '@/lib/i18n';
 import { statusTone } from '@/lib/machine-ui';
 import { mfaKey } from '@/lib/member-ui';
-import { requireUser, soft } from '@/lib/server';
+import { canManage, requireUser, soft } from '@/lib/server';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { t } = serverT(await resolveLocale(params));
@@ -99,7 +99,7 @@ export default async function MePage({ params }: { params: Promise<{ locale: str
               <Icon name="monitor" size={22} />
             </span>
             <div className="h3">{t('me.emptyT')}</div>
-            <div className="small muted">{t('me.emptyD')}</div>
+            <div className="small muted">{t(canManage(role) ? 'me.emptyOwnD' : 'me.emptyD')}</div>
           </div>
         ) : (
           <div className="grid g2" style={{ marginBottom: 24 }} id="machines">

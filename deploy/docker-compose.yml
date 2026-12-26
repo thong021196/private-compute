@@ -17,12 +17,12 @@ x-app-env: &app-env
   GATEWAY_URL: ${GATEWAY_URL:-http://localhost:4000}
   GATEWAY_PUBLIC_WS: ${GATEWAY_PUBLIC_WS:-ws://localhost:4000}
   RP_ID: ${RP_ID:-localhost}
-  RP_NAME: ${RP_NAME:-Private Compute}
+  RP_NAME: ${RP_NAME:-compute.kong.ltd}
   DESKTOP_TOKEN_KEY: ${DESKTOP_TOKEN_KEY:?set DESKTOP_TOKEN_KEY (64 hex chars) in .env}
   DATA_ENC_KEY: ${DATA_ENC_KEY:?set DATA_ENC_KEY (64 hex chars) in .env}
   DATA_ENC_KEY_ID: ${DATA_ENC_KEY_ID:-v1}
   DATA_ENC_PREVIOUS_KEYS: ${DATA_ENC_PREVIOUS_KEYS:-}
-  MAIL_FROM: ${MAIL_FROM:-Private Compute <no-reply@privatecompute.example>}
+  MAIL_FROM: ${MAIL_FROM:-compute.kong.ltd <no-reply@privatecompute.example>}
   SMTP_URL: ${SMTP_URL:-}
   SIGNUP_ALLOWED: ${SIGNUP_ALLOWED:-}
   ADMIN_EMAIL: ${ADMIN_EMAIL:-}

@@ -36,7 +36,7 @@ run() {
 tell_admin() {
   psql -q "$DATABASE_URL" -v to="$ADMIN_EMAIL" -v host="$(hostname)" <<'SQL' || true
 insert into outbox (id, "to", subject, body)
-values ('eml_' || replace(gen_random_uuid()::text, '-', ''), :'to', 'Private Compute: backup failed / Sao lưu thất bại',
+values ('eml_' || replace(gen_random_uuid()::text, '-', ''), :'to', 'compute.kong.ltd: backup failed / Sao lưu thất bại',
         'The nightly backup on ' || :'host' || ' failed. / Sao lưu đêm trên ' || :'host' || ' thất bại.' || chr(10) ||
         'journalctl -u private-compute-backup');
 SQL

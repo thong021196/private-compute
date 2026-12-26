@@ -1,7 +1,7 @@
 {
   "meta": {
-    "brand": "Private Compute",
-    "siteTitle": "Private Compute · Máy tính riêng cho từng người và AI agent",
+    "brand": "compute.kong.ltd",
+    "siteTitle": "compute.kong.ltd · Máy tính riêng cho từng người và AI agent",
     "siteDescription": "Kết nối máy chủ của công ty, cấp cho mỗi nhân viên và AI agent một máy tính riêng, mở trên trình duyệt. Dữ liệu ở lại công ty.",
     "signup": "Tạo doanh nghiệp",
     "login": "Đăng nhập",
@@ -19,7 +19,10 @@
     "ops": "Sức khoẻ hệ thống",
     "error": "Đã có lỗi",
     "offline": "Mất mạng",
-    "appDescription": "Mở máy tính công ty và xem AI agent làm việc, trong cửa sổ riêng."
+    "appDescription": "Mở máy tính công ty và xem AI agent làm việc, trong cửa sổ riêng.",
+    "docs": "Hướng dẫn sử dụng",
+    "docsDescription": "Cách thêm máy, kết nối máy chủ, mời thành viên và cho AI agent một máy.",
+    "status": "Tình trạng hệ thống"
   },
   "common": {
     "skipToContent": "Bỏ qua, tới nội dung chính",
@@ -63,9 +66,6 @@
     "perPageLabel": "Số dòng mỗi trang",
     "prevPage": "Trang trước",
     "nextPage": "Trang sau",
-    "pricePlaceholder": "Công bố sau",
-    "amountPlaceholder": "[SỐ TIỀN]",
-    "totalPlaceholder": "[TỔNG]",
     "cannotUndo": "Không hoàn tác được",
     "appliesToOrg": "Áp dụng cho cả công ty",
     "changePolicy": "Đổi chính sách",
@@ -208,7 +208,7 @@
       "sso_provider_unreachable": "Không kết nối được nhà cung cấp đăng nhập của công ty. Thử lại sau ít phút.",
       "sso_unreachable": "Không kết nối được nhà cung cấp đăng nhập của công ty. Thử lại sau ít phút.",
       "sso_insecure_url": "Địa chỉ nhà cung cấp phải bắt đầu bằng https://.",
-      "sso_private_network": "Nhà cung cấp nằm trong mạng nội bộ mà Private Compute không truy cập được.",
+      "sso_private_network": "Nhà cung cấp nằm trong mạng nội bộ mà compute.kong.ltd không truy cập được.",
       "sso_invalid_url": "Địa chỉ nhà cung cấp chưa đúng.",
       "sso_invalid_response": "Nhà cung cấp đăng nhập trả lời không như mong đợi. Thử lại.",
       "sso_response_too_large": "Nhà cung cấp đăng nhập trả lời không như mong đợi. Thử lại.",
@@ -287,12 +287,12 @@
       "not_offboarded": "Tài khoản này chưa bị khoá.",
       "reactivate_window_expired": "Đã quá 30 ngày nên không mở lại tài khoản được.",
       "csrf": "Yêu cầu bị chặn để an toàn. Tải lại trang rồi thử lại.",
-      "signup_closed": "Private Compute này chỉ nhận người được mời. Nhờ quản trị công ty gửi lời mời cho bạn.",
-      "agent_missing": "Máy này chưa cài phần mềm Private Compute.",
+      "signup_closed": "compute.kong.ltd chỉ nhận người được mời. Nhờ quản trị công ty gửi lời mời cho bạn.",
+      "agent_missing": "Máy này chưa cài phần mềm compute.kong.ltd.",
       "not_physical": "Chỉ đổi được người dùng cho máy tính công ty.",
       "host_offline": "Máy chủ chứa máy này đang mất kết nối. Thử lại khi máy chủ hoạt động lại.",
       "host_timeout": "Máy chủ trả lời quá lâu. Thử lại.",
-      "gateway_unreachable": "Private Compute chưa kết nối được tới máy chủ của bạn. Thử lại sau ít phút.",
+      "gateway_unreachable": "compute.kong.ltd chưa kết nối được tới máy chủ của bạn. Thử lại sau ít phút.",
       "backup_missing": "Bản sao lưu này không còn trên máy chủ.",
       "backup_unreadable": "Chưa đọc được bản sao lưu. Thử lại, hoặc chọn bản khác.",
       "backup_not_restorable": "Bản sao lưu này không khôi phục được. Chọn bản khác.",
@@ -372,11 +372,11 @@
       "badge": "Cho doanh nghiệp tự có máy chủ",
       "title": "Máy tính riêng cho từng người và từng AI agent, chạy trên máy chủ của bạn.",
       "lead": "Kết nối máy chủ văn phòng, cấp máy trong vài phút. Nhân viên mở trên trình duyệt. AI agent có danh tính và giới hạn riêng. Dữ liệu ở lại công ty.",
-      "demo": "Xem bản quản trị mẫu",
+      "demo": "Xem cách hoạt động",
       "clients": "Mở máy trên mọi trình duyệt, hoặc cài ứng dụng web trên Windows, macOS, iPhone, iPad, Android."
     },
     "demo": {
-      "url": "minhan.privatecompute.example/may-tinh",
+      "url": "Máy tính",
       "org": "Công ty Minh An",
       "r1": "Máy của Lan",
       "r2": "Máy quầy bán hàng",
@@ -437,25 +437,25 @@
     },
     "price": {
       "eyebrow": "Bảng giá",
-      "title": "Trả theo người và AI đang dùng.",
-      "lead": "Giá sẽ được công bố sau.",
+      "title": "Hiện chưa thu phí.",
+      "lead": "Hệ thống đếm theo số người và số AI agent đang dùng. Giá chưa chốt và sẽ hiện ở đây trước khi áp dụng.",
       "users": "Người dùng",
-      "usersUnit": "mỗi người mỗi tháng",
+      "usersUnit": "Tính theo người đang hoạt động",
       "usersD": "Máy ảo trên máy chủ của bạn, truy cập từ xa, quyền và nhật ký.",
       "agents": "AI agent",
-      "agentsUnit": "mỗi agent mỗi tháng",
+      "agentsUnit": "Tính theo từng agent",
       "agentsD": "Danh tính, cổng MCP, xem trực tiếp, nhật ký từng bước."
     },
     "faq": {
       "title": "Câu hỏi thường gặp",
       "q1": "Doanh nghiệp cần phần cứng gì?",
       "a1": "Một máy chủ hoặc máy tính mạnh có sẵn: tối thiểu 8 lõi, 32 GB RAM, SSD 1 TB, cắm dây mạng. Mỗi nhân viên dùng khoảng 4 đến 8 GB RAM.",
-      "q2": "Private Compute có xem được dữ liệu của chúng tôi không?",
+      "q2": "compute.kong.ltd có xem được dữ liệu của chúng tôi không?",
       "a2": "Không. Máy và file nằm trên máy chủ của bạn. Đội vận hành chỉ thấy tình trạng và số liệu sử dụng.",
       "q3": "AI agent lấy dữ liệu từ đâu?",
       "a3": "Từ thư mục và trang web bạn cho phép; nếu cho dùng màn hình thì từ những gì đang mở trên đó. Nội dung AI xử lý theo điều khoản của nhà cung cấp AI bạn chọn.",
       "q4": "Bản sao lưu nằm ở đâu?",
-      "a4": "Ở nơi lưu bản sao lưu trên máy chủ của bạn. Hãy đặt trên ổ NAS hoặc máy khác để máy chủ hỏng thì bản sao vẫn còn. Máy Ubuntu tự thêm: file được mã hoá và sao lưu mỗi ngày.",
+      "a4": "Ở nơi lưu bản sao lưu trên máy chủ của bạn. Hãy đặt trên ổ NAS hoặc máy khác để máy chủ hỏng thì bản sao vẫn còn. Máy Ubuntu tự thêm: file có thể được mã hoá và sao lưu mỗi ngày, khi hệ thống đã bật nơi lưu cho loại máy này.",
       "q5": "Máy chủ hỏng thì sao?",
       "a5": "Bạn nhận cảnh báo khi máy chủ mất kết nối. Khôi phục máy từ bản sao gần nhất trên máy chủ khác truy cập được cùng nơi lưu."
     },
@@ -464,14 +464,85 @@
       "lead": "Tạo doanh nghiệp, kết nối máy chủ, cấp máy đầu tiên."
     },
     "footer": {
-      "copy": "© 2026 Private Compute",
+      "copy": "© 2026 compute.kong.ltd",
       "status": "Tình trạng hệ thống"
     },
     "install": {
       "title": "Cài như một ứng dụng",
-      "sub": "Không cần tải riêng: Private Compute cài từ trình duyệt trên Windows, macOS, iPhone, iPad và Android, có cửa sổ và biểu tượng riêng.",
+      "sub": "Không cần tải riêng: compute.kong.ltd cài từ trình duyệt trên Windows, macOS, iPhone, iPad và Android, có cửa sổ và biểu tượng riêng.",
       "link": "Cách cài ứng dụng"
     }
+  },
+  "docs": {
+    "title": "Hướng dẫn sử dụng",
+    "lead": "Từ tài khoản trống đến chiếc máy cả công ty mở được trên trình duyệt.",
+    "toc": "Trong trang này",
+    "start": {
+      "t": "Tạo doanh nghiệp",
+      "s1": "Bấm Tạo doanh nghiệp, nhập email công việc. Mã 6 số gửi về email, dùng được trong 10 phút.",
+      "s2": "Bật đăng nhập hai lớp bằng passkey (vân tay, khuôn mặt) hoặc ứng dụng xác thực.",
+      "s3": "Cất 10 mã khôi phục ở nơi an toàn. Mất điện thoại thì dùng mã này để vào lại.",
+      "s4": "Đặt tên doanh nghiệp. Bạn là chủ sở hữu."
+    },
+    "pc": {
+      "t": "Thêm máy đang có",
+      "d": "Cách bắt đầu nhanh nhất. Dùng cho PC Windows 10 hoặc 11 (bản Pro, Enterprise, Education) và máy hoặc VPS Ubuntu 24.04 có từ 4 GB bộ nhớ.",
+      "s1": "Mở Máy tính, bấm Thêm máy tính công ty. Chọn người dùng máy.",
+      "s2": "Windows: tải file cài trên chính máy đó rồi mở. Ubuntu: chép lệnh rồi chạy trên máy đó bằng quyền root.",
+      "s3": "Ubuntu hiện tên đăng nhập và mật khẩu một lần ở cuối. Ghi lại để đăng nhập vào màn hình.",
+      "s4": "Máy tự hiện ra. Mở từ mục Máy tính của tôi. Không mở cổng tường lửa nào."
+    },
+    "host": {
+      "t": "Kết nối máy chủ và cấp máy",
+      "d": "Dành cho công ty muốn chạy nhiều máy ảo trên phần cứng của mình. Máy chủ cần Windows có Hyper-V hoặc Linux có Proxmox VE. VPS thường không làm được việc này: hãy thêm nó như một máy tính.",
+      "s1": "Mở Máy chủ, bấm Kết nối máy chủ. Chọn hệ điều hành rồi sao chép lệnh.",
+      "s2": "Chạy lệnh trên máy chủ bằng quyền quản trị. Mã dùng một lần, trong 24 giờ.",
+      "s3": "Mở Máy tính, bấm Cấp máy tính. Chọn người, mẫu máy và máy chủ."
+    },
+    "people": {
+      "t": "Mời thành viên",
+      "s1": "Mở Thành viên, bấm Mời thành viên, nhập email. Lời mời có hạn 7 ngày.",
+      "s2": "Mỗi người mở link trong email, bật đăng nhập hai lớp, rồi chỉ thấy máy của mình.",
+      "s3": "Khi có người nghỉ việc, mở trang của họ để khoá tài khoản và chọn cách xử lý máy."
+    },
+    "ai": {
+      "t": "Cho AI agent một máy",
+      "s1": "Mở AI agent, bấm Thêm AI agent. Chọn nơi chạy và người phụ trách.",
+      "s2": "Chọn thư mục, ứng dụng và trang web agent được dùng.",
+      "s3": "Dán phần kết nối vào cấu hình MCP của AI. Token chỉ hiện một lần.",
+      "s4": "Nút Dừng tất cả ở trang AI agent dừng mọi agent cùng lúc."
+    },
+    "backup": {
+      "t": "Sao lưu và khôi phục",
+      "s1": "Máy ảo trên máy chủ của bạn được sao lưu mỗi đêm. Đặt giờ ở trang Sao lưu.",
+      "s2": "Muốn lấy lại, mở trang của máy rồi vào phần sao lưu. Lấy được một file hoặc cả máy.",
+      "s3": "PC Windows tự thêm không được sao lưu. File trên máy Ubuntu tự thêm chỉ được sao lưu khi trang Sao lưu ghi như vậy. Hãy giữ thêm một bản file quan trọng ở nơi khác."
+    },
+    "help": {
+      "t": "Khi gặp trục trặc",
+      "q1": "Không nhận được mã đăng nhập",
+      "a1": "Xem mục thư rác rồi gửi lại mã. Ba mã gần nhất đều dùng được cho đến khi hết hạn.",
+      "q2": "Mất điện thoại",
+      "a2": "Đăng nhập bằng mã khôi phục. Hết mã thì nhờ quản trị đặt lại đăng nhập ở trang của bạn trong mục Thành viên.",
+      "q3": "Máy báo mất kết nối",
+      "a3": "Kiểm tra máy đang bật, không ngủ và có mạng. Máy sẽ tự kết nối lại.",
+      "q4": "Mã kết nối đã hết hạn",
+      "a4": "Mở lại cửa sổ đó để lấy mã mới rồi chạy lệnh mới."
+    }
+  },
+  "status": {
+    "title": "Tình trạng hệ thống",
+    "ok": "Mọi phần đang chạy",
+    "bad": "Có phần không phản hồi",
+    "checked": "Kiểm tra lúc {time}",
+    "web": "Website và tài khoản",
+    "webD": "Đăng nhập, quản lý người và máy",
+    "db": "Cơ sở dữ liệu",
+    "dbD": "Tài khoản, quyền và nhật ký",
+    "gw": "Kết nối máy tính",
+    "gwD": "Mở màn hình, máy chủ và AI agent",
+    "up": "Đang chạy",
+    "down": "Không phản hồi"
   },
   "auth": {
     "email": "Email",
@@ -483,7 +554,7 @@
     "noOrg": "Chưa có doanh nghiệp?",
     "createNew": "Tạo mới",
     "signup": {
-      "ssoExists": "{org} đã dùng Private Compute",
+      "ssoExists": "{org} đã dùng compute.kong.ltd",
       "ssoExistsD": "Đăng nhập bằng {name} để vào cùng đồng nghiệp, hoặc tạo doanh nghiệp riêng.",
       "ssoAnyway": "Tạo doanh nghiệp riêng",
       "title": "Tạo doanh nghiệp",
@@ -540,7 +611,8 @@
     },
     "login": {
       "title": "Đăng nhập",
-      "sub": "Vào Private Compute của công ty bạn.",
+      "sub": "Vào công ty của bạn trên compute.kong.ltd.",
+      "codeSub": "Nếu {email} được phép đăng nhập ở đây, mã 6 số sẽ tới trong khoảng một phút và hết hạn sau 10 phút. Chưa thấy thì xem mục Spam. Nếu chưa có tài khoản, bấm Tạo mới ở bên dưới.",
       "mfaSub": "Hoàn tất đăng nhập bằng lớp thứ hai.",
       "emailCode": "Gửi mã đăng nhập qua email",
       "passkeyAsk": "Trình duyệt đang hỏi passkey. Dùng vân tay hoặc khuôn mặt để xác nhận.",
@@ -572,8 +644,8 @@
   "invite": {
     "title": "Ngày đầu nhận máy",
     "sub": "Làm theo các bước trên máy cá nhân. Khoảng 2 phút.",
-    "from": "Từ: Private Compute",
-    "subject": "Bạn được mời vào doanh nghiệp trên Private Compute",
+    "from": "Từ: compute.kong.ltd",
+    "subject": "Bạn được mời vào doanh nghiệp trên compute.kong.ltd",
     "to": "Tới: {email}",
     "subjectBy": "{who} mời bạn vào {org}",
     "subjectOrg": "Bạn được mời vào {org}",
@@ -709,6 +781,8 @@
     "searchPh": "Tìm theo tên máy, người dùng, máy chủ",
     "unit": "máy",
     "peopleCount": "{count} người",
+    "noneT": "Chưa có máy tính",
+    "noneD": "Thêm PC văn phòng hoặc VPS Ubuntu đang có, hoặc cấp máy trên máy chủ đã kết nối.",
     "emptyT": "Không có máy nào khớp",
     "emptyD": "Thử bỏ bộ lọc hoặc tìm bằng tên người dùng.",
     "col": {
@@ -861,7 +935,7 @@
       "resized": "Đang đổi cấu hình, máy sẽ khởi động lại",
       "deleteT": "Xoá máy",
       "deleteVm": "Xoá máy ảo và ổ đĩa của máy. Không hoàn tác được ở đây; bản sao đã có trong nơi lưu của máy chủ vẫn còn ở đó.",
-      "deletePhys": "Gỡ máy thật khỏi Private Compute. Máy và dữ liệu trên máy vẫn còn nguyên.",
+      "deletePhys": "Gỡ máy thật khỏi compute.kong.ltd. Máy và dữ liệu trên máy vẫn còn nguyên.",
       "deleteLabel": "Gõ tên máy để xác nhận",
       "deleteBtn": "Xoá máy",
       "deleted": "Đã xoá {name}"
@@ -1062,7 +1136,7 @@
       "disk": "Ổ đĩa",
       "health": "Kiểm tra sức khoẻ",
       "lastCheck": "Lần cuối {when}",
-      "hcConn": "Kết nối về Private Compute",
+      "hcConn": "Kết nối về compute.kong.ltd",
       "hcConnOk": "Báo mỗi 30 giây",
       "hcConnOff": "Không báo về",
       "hcVirt": "Ảo hoá trên CPU",
@@ -1094,7 +1168,7 @@
       "diskAlert": "Báo khi ổ đĩa vượt",
       "diskAlertD": "Gửi email cho chủ sở hữu và quản trị",
       "removeT": "Gỡ máy chủ",
-      "removeD": "Gỡ máy chủ khỏi Private Compute. Phần cứng và dữ liệu trên máy chủ vẫn còn nguyên.",
+      "removeD": "Gỡ máy chủ khỏi compute.kong.ltd. Phần cứng và dữ liệu trên máy chủ vẫn còn nguyên.",
       "removeBlocked": "Chuyển hết máy tính sang máy chủ khác trước khi gỡ. Máy chủ còn {count} máy nên chưa gỡ được.",
       "removeLabel": "Gõ tên máy chủ để xác nhận",
       "removed": "Đã gỡ {name}"
@@ -1112,6 +1186,8 @@
         "fresh": "Máy mới, chưa cài gì",
         "freshD": "Cài Proxmox VE từ ổ USB, rồi chạy lệnh ở bước sau."
       },
+      "single": "Chỉ có một VPS hoặc PC văn phòng? Thêm máy đó ở mục Máy tính.",
+      "singleGo": "Thêm máy tính công ty",
       "minimum": "Tối thiểu 8 lõi CPU, 32 GB RAM, ổ SSD 1 TB, cắm dây mạng. Mỗi nhân viên dùng khoảng 4 đến 8 GB RAM.",
       "cmdIntro": "Mở {shell} trên máy chủ với quyền quản trị, dán lệnh dưới đây. Mã dùng một lần, hết hạn sau 24 giờ.",
       "freshIntro": "Sau khi cài Proxmox VE, mở cửa sổ dòng lệnh với quyền root và dán lệnh dưới đây. Mã dùng một lần, hết hạn sau 24 giờ.",
@@ -1123,7 +1199,7 @@
       "waiting": "Đang chờ máy chủ",
       "waitingNote": "Đang chờ máy chủ báo về. Cửa sổ này tự chuyển bước khi máy chủ kết nối.",
       "c": {
-        "connected": "Kết nối về Private Compute",
+        "connected": "Kết nối về compute.kong.ltd",
         "platform": "Nền tảng",
         "cpuRam": "CPU, RAM và ổ đĩa",
         "disk": "Dung lượng trống",
@@ -1754,17 +1830,17 @@
       "d1": "Máy tính và file",
       "d1v": "Trên máy chủ của công ty bạn",
       "d3": "Tài khoản, quyền, nhật ký",
-      "d3v": "Hệ thống quản lý của Private Compute",
+      "d3v": "Hệ thống quản lý của compute.kong.ltd",
       "d4": "Việc AI xử lý",
       "d4v": "Theo điều khoản của nhà cung cấp AI công ty chọn",
       "supportT": "Hỗ trợ",
       "s1": "Gửi yêu cầu hỗ trợ",
-      "s1d": "Trả lời trong 4 giờ làm việc",
+      "s1d": "Gửi cho người vận hành hệ thống này",
       "s1b": "Gửi yêu cầu",
       "s2": "Tài liệu hướng dẫn",
       "s2d": "Kết nối máy chủ, cấp máy, gắn AI, khôi phục",
       "s3": "Tình trạng hệ thống",
-      "s3d": "Mọi dịch vụ hoạt động bình thường"
+      "s3d": "Xem từng phần có đang chạy không"
     },
     "danger": {
       "transferT": "Chuyển quyền sở hữu",
@@ -1782,9 +1858,9 @@
       "transferDone": "{name} đã là chủ sở hữu",
       "transferOwnerOnly": "Chỉ chủ sở hữu mới chuyển được quyền sở hữu.",
       "deleteT": "Xoá doanh nghiệp",
-      "deleteD": "Xoá tài khoản, máy tính ảo và nhật ký. Máy chủ và dữ liệu trên máy chủ của bạn vẫn còn.",
+      "deleteD": "Mọi người mất quyền vào doanh nghiệp này, AI agent dừng. Máy chủ và dữ liệu trên máy chủ của bạn vẫn còn.",
       "deleteLabel": "Gõ tên doanh nghiệp để xác nhận",
-      "deleteFoot": "Không hoàn tác được. Có 14 ngày để huỷ yêu cầu.",
+      "deleteFoot": "Có hiệu lực ngay. Không hoàn tác được.",
       "deleteBtn": "Xoá doanh nghiệp",
       "ownerOnly": "Chỉ chủ sở hữu mới xoá được doanh nghiệp."
     },
@@ -1836,7 +1912,7 @@
       "testedOk": "{name} hoạt động tốt",
       "wizT": "Kết nối {provider}",
       "editT": "Sửa {name}",
-      "s1": "Đăng ký Private Compute",
+      "s1": "Đăng ký compute.kong.ltd",
       "s2": "Dán thông tin",
       "s3": "Kiểm tra kết nối",
       "s4": "Xác minh tên miền",
@@ -1867,8 +1943,8 @@
       "jitD": "Người thuộc tên miền đã xác minh tự có tài khoản nhân viên ở lần đăng nhập đầu, không cần lời mời.",
       "create": "Lưu và kiểm tra",
       "checking": "Đang kiểm tra kết nối với {name}…",
-      "checkOk": "Private Compute kết nối được {name} và đọc được khoá ký.",
-      "checkFail": "Private Compute chưa dùng được {name}.",
+      "checkOk": "compute.kong.ltd kết nối được {name} và đọc được khoá ký.",
+      "checkFail": "compute.kong.ltd chưa dùng được {name}.",
       "retry": "Kiểm tra lại",
       "fixDetails": "Sửa thông tin",
       "enableNow": "Bật đăng nhập công ty ngay",
@@ -1964,38 +2040,28 @@
     "billing": {
       "sub": "Chỉ chủ sở hữu xem được mục thanh toán.",
       "period": "Kỳ này",
-      "periodLine": "{from} – {to} · hoá đơn phát hành đầu tháng sau",
-      "notSet": "Giá chưa chốt",
+      "periodLine": "{from} – {to}",
+      "free": "Chưa thu phí",
       "item": "Khoản",
       "qty": "Số lượng",
-      "unit": "Đơn giá",
-      "amount": "Thành tiền",
       "users": "Người dùng",
       "usersD": "Tài khoản đang hoạt động, không tính lời mời chưa nhận",
       "agents": "AI agent",
       "agentsD": "Gồm agent trên máy riêng và trên máy nhân viên",
-      "subtotal": "Tạm tính, chưa gồm VAT",
-      "pendingPrices": "Mở khi giá được chốt",
-      "payT": "Cách thanh toán",
-      "payTransfer": "Chuyển khoản theo hoá đơn",
-      "payTransferD": "Mã QR ngân hàng in trên hoá đơn, hạn 15 ngày",
-      "payCard": "Thẻ, trừ tự động đầu tháng",
-      "payCardD": "Chưa thêm thẻ",
-      "invoices": "Hoá đơn",
-      "noInvoicesT": "Chưa có hoá đơn",
-      "noInvoicesD": "Hoá đơn đầu tiên hiện ở đây vào đầu tháng sau."
+      "note": "Bạn chưa phải trả tiền. Giá chưa chốt và sẽ hiện ở đây trước khi áp dụng."
     }
   },
   "me": {
     "hello": "Chào {name}",
-    "count": "Bạn có {count, plural, =0 {chưa có máy tính nào} other {# máy tính}}. Mở ngay trên trình duyệt, không cần cài gì.",
+    "count": "{count, plural, =0 {Bạn chưa có máy tính nào.} other {Bạn có # máy tính.}} Mở ngay trên trình duyệt, không cần cài gì.",
     "emptyT": "Chưa có máy tính",
+    "emptyOwnD": "Thêm PC văn phòng hoặc VPS Ubuntu bằng nút ở trên, hoặc cấp máy từ trang quản trị.",
     "emptyD": "Quản trị sẽ cấp máy cho bạn. Bạn nhận email khi máy sẵn sàng.",
     "openBrowser": "Mở trong trình duyệt",
     "openApp": "Mở bằng ứng dụng",
     "sharedWith": "Dùng chung với {count, plural, =0 {không ai khác} other {# người khác}}",
     "mineFoot": "Chỉ bạn dùng máy này",
-    "pcMissing": "Cài phần mềm Private Compute lên máy này để mở được từ xa.",
+    "pcMissing": "Cài phần mềm compute.kong.ltd lên máy này để mở được từ xa.",
     "pcOff": "Máy đang tắt, ngủ hoặc mất mạng. Bật máy lên để mở.",
     "physLock": "Màn hình ở văn phòng tự khoá khi bạn mở từ xa",
     "consent": {
@@ -2060,20 +2126,20 @@
     },
     "apps": {
       "title": "Cài ứng dụng",
-      "sub": "Cài Private Compute như một ứng dụng: cửa sổ và biểu tượng riêng, mở thẳng vào máy tính của bạn. Dùng được trên Windows, macOS, iPhone, iPad và Android.",
+      "sub": "Cài compute.kong.ltd như một ứng dụng: cửa sổ và biểu tượng riêng, mở thẳng vào máy tính của bạn. Dùng được trên Windows, macOS, iPhone, iPad và Android.",
       "install": "Cài ứng dụng",
-      "installed": "Đã cài. Mở Private Compute từ danh sách ứng dụng hoặc màn hình chính.",
+      "installed": "Đã cài. Mở compute.kong.ltd từ danh sách ứng dụng hoặc màn hình chính.",
       "running": "Bạn đang dùng ứng dụng đã cài.",
       "dismissed": "Chưa cài. Bạn có thể cài lúc nào cũng được từ đây.",
       "howT": "Cách cài trên thiết bị của bạn",
-      "desktop": "Windows, macOS, Linux (Chrome hoặc Edge): bấm biểu tượng cài đặt ở cuối thanh địa chỉ, hoặc mở menu ⋮ › “Cài đặt Private Compute”.",
+      "desktop": "Windows, macOS, Linux (Chrome hoặc Edge): bấm biểu tượng cài đặt ở cuối thanh địa chỉ, hoặc mở menu ⋮ › “Cài đặt compute.kong.ltd”.",
       "mac": "Safari trên Mac: Tệp › “Thêm vào Dock”.",
       "ios": "iPhone và iPad: mở trang này bằng Safari, bấm Chia sẻ rồi chọn “Thêm vào MH chính”.",
       "android": "Android: trong Chrome, bấm ⋮ rồi chọn “Cài đặt ứng dụng” (hoặc “Thêm vào màn hình chính”).",
       "note": "Ứng dụng dùng cùng trình xem an toàn như trên trình duyệt. File vẫn nằm trên máy chủ của công ty, thiết bị chỉ giữ giao diện của ứng dụng.",
       "here": "Thiết bị của bạn",
       "offlineT": "Bạn đang mất mạng",
-      "offlineD": "Private Compute cần kết nối mạng để mở máy tính. Kiểm tra mạng rồi thử lại.",
+      "offlineD": "compute.kong.ltd cần kết nối mạng để mở máy tính. Kiểm tra mạng rồi thử lại.",
       "retry": "Thử lại"
     },
     "restore": {
@@ -2162,7 +2228,7 @@
     "end": "Kết thúc",
     "drop": "Kéo file vào đây",
     "orPick": "hoặc bấm để chọn",
-    "uploadNote": "Trong Windows, file hiện ở This PC › Private Compute; trong Linux, ở thư mục thinclient_drives trong thư mục cá nhân. File bạn chép vào thư mục Download ở đó sẽ được lưu về máy này. Theo chính sách công ty.",
+    "uploadNote": "Trong Windows, file hiện ở This PC › compute.kong.ltd; trong Linux, ở thư mục thinclient_drives trong thư mục cá nhân. File bạn chép vào thư mục Download ở đó sẽ được lưu về máy này. Theo chính sách công ty.",
     "viewNote": "Chỉ xem, không điều khiển.",
     "controlNote": "Họ dùng được chuột và bàn phím của bạn.",
     "consentFine": "Bạn thấy dải báo đỏ suốt lúc được xem, và kết thúc được bất cứ lúc nào. Phiên này ghi vào nhật ký.",
@@ -2173,7 +2239,7 @@
     },
     "err": {
       "HOST_OFFLINE": "Máy này đang không kết nối. Máy chủ hoặc chính máy đó có thể đang tắt hay mất mạng.",
-      "AGENT_OLD": "Phần mềm Private Compute trên máy chủ đó cần cập nhật mới mở được màn hình. Hỏi quản trị.",
+      "AGENT_OLD": "Phần mềm compute.kong.ltd trên máy chủ đó cần cập nhật mới mở được màn hình. Hỏi quản trị.",
       "DESKTOP_OFF": "Máy đang bật nhưng phần điều khiển từ xa không trả lời. Nhờ quản trị bật Remote Desktop trên máy đó.",
       "NOT_READY": "Máy đang khởi động. Thử lại sau một phút.",
       "TIMEOUT": "Máy trả lời quá lâu. Thử lại.",
@@ -2185,7 +2251,7 @@
     },
     "cred": {
       "title": "Đăng nhập vào {name}",
-      "desc": "Dùng tài khoản đăng nhập của chính máy đó. Private Compute không lưu những gì bạn gõ ở đây.",
+      "desc": "Dùng tài khoản đăng nhập của chính máy đó. compute.kong.ltd không lưu những gì bạn gõ ở đây.",
       "user": "Tên đăng nhập",
       "userHelp": "Tài khoản Windows công ty: DOMAIN\\tên",
       "password": "Mật khẩu",

@@ -43,7 +43,7 @@ export function renderHtml(
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fafafa;padding:32px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#fff;border:1px solid #eaeaea;border-radius:8px;padding:32px">
 <tr><td>
-<p style="margin:0 0 24px;font-size:13px;font-weight:600;color:#000">▲ Private Compute</p>
+<p style="margin:0 0 24px;font-size:13px;font-weight:600;color:#000">▲ compute.kong.ltd</p>
 <h1 style="margin:0 0 16px;font-size:20px;line-height:28px;font-weight:600;color:#000">${esc(p.title)}</h1>
 ${lines.join('\n')}
 ${code}${action}
@@ -67,8 +67,8 @@ function build(
 }
 
 const FOOTER = {
-  en: 'Private Compute — your company computers, opened from any browser.',
-  vi: 'Private Compute — máy tính của công ty bạn, mở từ mọi trình duyệt.',
+  en: 'compute.kong.ltd — your company computers, opened from any browser.',
+  vi: 'compute.kong.ltd — máy tính của công ty bạn, mở từ mọi trình duyệt.',
 };
 /** Shared footer for templates built outside this file (e.g. spend-cap alerts in services/billing.ts). */
 export const MAIL_FOOTER: Readonly<Record<MailLang, string>> = FOOTER;
@@ -77,7 +77,7 @@ export const MAIL = {
   emailCode: (l: string, code: string): MailContent => {
     const lang = mailLang(l);
     return lang === 'en'
-      ? build(lang, `${code} is your Private Compute code`, {
+      ? build(lang, `${code} is your compute.kong.ltd code`, {
           title: 'Your sign-in code',
           lines: [
             `Your sign-in code is ${code}.`,
@@ -86,7 +86,7 @@ export const MAIL = {
           code,
           footer: FOOTER.en,
         })
-      : build(lang, `${code} là mã đăng nhập Private Compute`, {
+      : build(lang, `${code} là mã đăng nhập compute.kong.ltd`, {
           title: 'Mã đăng nhập của bạn',
           lines: [
             `Mã đăng nhập của bạn là ${code}.`,
@@ -99,13 +99,13 @@ export const MAIL = {
   invite: (l: string, orgName: string, inviter: string, url: string): MailContent => {
     const lang = mailLang(l);
     return lang === 'en'
-      ? build(lang, `${inviter} invited you to ${orgName} on Private Compute`, {
+      ? build(lang, `${inviter} invited you to ${orgName} on compute.kong.ltd`, {
           title: `Join ${orgName}`,
           lines: [`${inviter} invited you to join ${orgName}.`, 'The link expires in 7 days.'],
           action: { label: 'Accept the invitation', url },
           footer: FOOTER.en,
         })
-      : build(lang, `${inviter} mời bạn vào ${orgName} trên Private Compute`, {
+      : build(lang, `${inviter} mời bạn vào ${orgName} trên compute.kong.ltd`, {
           title: `Tham gia ${orgName}`,
           lines: [`${inviter} mời bạn tham gia ${orgName}.`, 'Đường dẫn hết hạn sau 7 ngày.'],
           action: { label: 'Nhận lời mời', url },

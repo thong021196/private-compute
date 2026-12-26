@@ -78,7 +78,7 @@ export async function askDesktop(request: DesktopRequest, socketPath = DESKTOP_S
   const s = net.connect({ path: socketPath, allowHalfOpen: true });
   const reply = readAll(s).catch((e: NodeJS.ErrnoException) => {
     throw e.code === 'ENOENT' || e.code === 'ECONNREFUSED'
-      ? new DriverError('UNSUPPORTED', 'run the Private Compute installer on that computer again to update it')
+      ? new DriverError('UNSUPPORTED', 'run the compute.kong.ltd installer on that computer again to update it')
       : new DriverError('BACKEND', 'the desktop service on that computer did not answer');
   });
   s.end(JSON.stringify(request));

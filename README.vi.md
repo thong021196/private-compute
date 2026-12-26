@@ -117,7 +117,7 @@ bash scripts/ci.sh --scale           # + thử tải 3.000 doanh nghiệp / 10.0
 - `PrivateCompute-Setup.exe` chưa có chữ ký số cho tới khi bạn build bằng chứng thư ký mã của mình, nên Windows sẽ cảnh báo.
 - Host agent không tự cập nhật: chạy lại bộ cài.
 - SSO dùng OpenID Connect (Google, Microsoft Entra ID, mọi nhà cung cấp OIDC). Chưa có SAML và công tắc "bắt buộc SSO".
-- Chưa có giá: trang web ghi "Công bố sau".
+- Giá chưa chốt: trang chủ ghi chưa thu phí, mục Gói và thanh toán chỉ hiện số lượng đang dùng.
 - Máy ảo được sao lưu trên máy chủ của chính nó. File trên máy Ubuntu tự thêm được sao lưu khi đã đặt `PC_BACKUP_REMOTE`; PC Windows chưa được sao lưu. AI agent chỉ dùng máy Ubuntu.
 - Chạy được nhiều máy chủ sau bộ cân bằng tải (deploy/README.vi.md); database PostgreSQL và bộ cân bằng tải do bạn lo dự phòng.
   Màn hình đang mở trên máy chủ hỏng tự hiện lại sau khoảng 10 giây.

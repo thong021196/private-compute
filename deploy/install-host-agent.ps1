@@ -221,8 +221,8 @@ function Install-PcHost {
     $serviceExe = Join-Path $script:InstallDir 'pc-host-service.exe'
     Add-Type -TypeDefinition $script:ServiceSource -ReferencedAssemblies 'System.ServiceProcess' -OutputAssembly $serviceExe -OutputType ConsoleApplication
     if (-not (Get-Service -Name $script:ServiceName -ErrorAction SilentlyContinue)) {
-      New-Service -Name $script:ServiceName -BinaryPathName "`"$serviceExe`"" -DisplayName 'Private Compute host agent' `
-        -Description 'Connects this Hyper-V server to Private Compute.' -StartupType Automatic | Out-Null
+      New-Service -Name $script:ServiceName -BinaryPathName "`"$serviceExe`"" -DisplayName 'compute.kong.ltd host agent' `
+        -Description 'Connects this Hyper-V server to compute.kong.ltd.' -StartupType Automatic | Out-Null
     }
     & sc.exe config $script:ServiceName start= delayed-auto | Out-Null
     & sc.exe failure $script:ServiceName reset= 86400 actions= restart/5000/restart/10000/restart/30000 | Out-Null

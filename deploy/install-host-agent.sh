@@ -101,7 +101,7 @@ has_systemd() { [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>
 
 # ------------------------------------------------------------------ uninstall
 if [ "$UNINSTALL" = "1" ]; then
-  step "Removing the Private Compute host agent"
+  step "Removing the compute.kong.ltd host agent"
   if has_systemd && [ -f "$UNIT" ]; then
     systemctl disable --now pc-host >/dev/null 2>&1 || true
     systemctl disable --now pc-desktop.socket >/dev/null 2>&1 || true
@@ -145,7 +145,7 @@ if [ "$PLATFORM" = "pc" ]; then
     [ "$(df -Pk / | awk 'NR == 2 { print int($4 / 1048576) }')" -ge 5 ] || die "at least 5 GB of free disk space is needed"
     if ss -Hltn 'sport = :3389' 2>/dev/null | grep -q .; then die "another program already uses port 3389 on this computer"; fi
   elif grep -q '^port=3389$' /etc/xrdp/xrdp.ini && systemctl is-active -q xrdp 2>/dev/null; then
-    die "xrdp is already set up here and open to the network. Private Compute needs it on this computer only: set port=tcp://127.0.0.1:3389 in /etc/xrdp/xrdp.ini, then run this again"
+    die "xrdp is already set up here and open to the network. compute.kong.ltd needs it on this computer only: set port=tcp://127.0.0.1:3389 in /etc/xrdp/xrdp.ini, then run this again"
   fi
 fi
 
@@ -218,7 +218,7 @@ EOF
   for o in $old; do qm set "$o" --name "$name-$o" >/dev/null; done
   qm set "$vmid" --name "$name" >/dev/null
   step "Done"
-  say "The template $name (VM $vmid) appears in Private Compute within a minute."
+  say "The template $name (VM $vmid) appears in compute.kong.ltd within a minute."
   [ -z "$old" ] || say "Computers made from the earlier one are not affected. You can delete it: VM $old"
   exit 0
 fi
@@ -286,11 +286,11 @@ if [ "$PLATFORM" = "proxmox" ]; then
   if [ -z "$PVE_TOKEN_SECRET" ]; then
     step "Creating a Proxmox API token for pc-host@pve"
     command -v pveum >/dev/null 2>&1 || die "pveum not found; pass --pve-token-id and --pve-token-secret"
-    pveum user add pc-host@pve --comment "Private Compute host agent" >/dev/null 2>&1 || true
+    pveum user add pc-host@pve --comment "compute.kong.ltd host agent" >/dev/null 2>&1 || true
     pveum acl modify / --users pc-host@pve --roles PVEVMAdmin,PVEDatastoreUser,PVEAuditor >/dev/null
     pveum acl modify /sdn --users pc-host@pve --roles PVESDNUser >/dev/null 2>&1 || true
     pveum user token remove pc-host@pve agent >/dev/null 2>&1 || true
-    out="$(pveum user token add pc-host@pve agent --privsep 0 --comment "Private Compute" --output-format json)"
+    out="$(pveum user token add pc-host@pve agent --privsep 0 --comment "compute.kong.ltd" --output-format json)"
     PVE_TOKEN_SECRET="$(printf '%s' "$out" | sed -n 's/.*"value"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
     [ -n "$PVE_TOKEN_SECRET" ] || die "could not read the new API token"
     PVE_TOKEN_ID="pc-host@pve!agent"
@@ -402,7 +402,7 @@ EOF
   if has_systemd || [ "$PLATFORM" = "template" ]; then
     cat >/etc/systemd/system/pc-desktop.socket <<EOF
 [Unit]
-Description=Private Compute: AI agent actions
+Description=compute.kong.ltd: AI agent actions
 
 [Socket]
 ListenStream=/run/pc-desktop.sock
@@ -414,7 +414,7 @@ WantedBy=sockets.target
 EOF
     cat >/etc/systemd/system/pc-desktop.service <<EOF
 [Unit]
-Description=Private Compute: AI agent actions as $DESKTOP_USER
+Description=compute.kong.ltd: AI agent actions as $DESKTOP_USER
 Requires=pc-desktop.socket
 
 [Service]
@@ -438,7 +438,7 @@ if [ "$SERVICE" = "1" ]; then
   step "Installing the pc-host service"
   cat >"$UNIT" <<EOF
 [Unit]
-Description=Private Compute host agent
+Description=compute.kong.ltd host agent
 After=network-online.target
 Wants=network-online.target
 StartLimitIntervalSec=0
@@ -491,7 +491,7 @@ if [ "$PLATFORM" = "template" ]; then
   say "This system is ready to be made a template."
 elif [ -f "$CONFIG" ]; then
   if [ "$PLATFORM" = "pc" ]; then
-    say "This computer is connected. Open it from Private Compute in any browser."
+    say "This computer is connected. Open it from compute.kong.ltd in any browser."
     if [ -n "$DESKTOP_PASSWORD" ]; then
       say "Sign in to it with (shown only now):"
       say "  User name: $DESKTOP_USER"

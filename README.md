@@ -117,7 +117,7 @@ bash scripts/ci.sh --scale           # + 3,000 orgs / 10,000 users, 4,200 hosts 
 - `PrivateCompute-Setup.exe` is unsigned until you build it with your code-signing certificate, so Windows warns.
 - Host agents do not update themselves: run the installer again.
 - SSO is OpenID Connect (Google, Microsoft Entra ID, any OIDC provider). SAML and a "require SSO" switch are not built.
-- Prices are not set: the site says "to be announced".
+- Prices are not set: the site says there is no charge, and Settings › Plan and billing shows usage only.
 - Virtual computers are backed up on their own server. Files on added Ubuntu computers are backed up when `PC_BACKUP_REMOTE` is set; Windows PCs are not backed up. AI agents work on Ubuntu computers only.
 - Several servers can run behind a load balancer (deploy/README.md); the PostgreSQL database and the load balancer are yours to
   keep available. A screen that was open on the failed server comes back after some 10 seconds.

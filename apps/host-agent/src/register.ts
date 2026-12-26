@@ -73,7 +73,7 @@ export async function registerHost(opts: {
   ) {
     throw new Error(
       opts.driver.platform === 'pc'
-        ? 'The connection code is invalid, expired or already used. Get a new one in Private Compute › Add a computer.'
+        ? 'The connection code is invalid, expired or already used. Get a new one in compute.kong.ltd › Add a computer.'
         : 'The registration code is invalid, expired or already used. Create a new code in Servers › Connect server.',
     );
   }

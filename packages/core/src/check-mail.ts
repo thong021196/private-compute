@@ -3,8 +3,8 @@ import { env } from './lib/env';
 import { createSmtpTransport } from './services/mailer';
 
 const lines = [
-  `Private Compute is running at ${process.env.APP_URL}. Email works.`,
-  `Private Compute đang chạy tại ${process.env.APP_URL}. Gửi email được.`,
+  `compute.kong.ltd is running at ${process.env.APP_URL}. Email works.`,
+  `compute.kong.ltd đang chạy tại ${process.env.APP_URL}. Gửi email được.`,
 ];
 
 createSmtpTransport()
@@ -12,7 +12,7 @@ createSmtpTransport()
     await transport.sendMail({
       from: env.mailFrom,
       to: process.env.ADMIN_EMAIL ?? '',
-      subject: 'Private Compute: email works / Gửi email được',
+      subject: 'compute.kong.ltd: email works / Gửi email được',
       text: lines.join('\n'),
       html: lines.map((l) => `<p>${l}</p>`).join(''),
       headers: { 'Auto-Submitted': 'auto-generated' },

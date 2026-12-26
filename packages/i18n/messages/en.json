@@ -1,7 +1,7 @@
 {
   "meta": {
-    "brand": "Private Compute",
-    "siteTitle": "Private Compute · Private computers for every person and AI agent",
+    "brand": "compute.kong.ltd",
+    "siteTitle": "compute.kong.ltd · Private computers for every person and AI agent",
     "siteDescription": "Connect your own servers and give every employee and AI agent a private computer they open from any browser. Your data stays in your company.",
     "signup": "Create your organization",
     "login": "Sign in",
@@ -19,7 +19,10 @@
     "ops": "Platform health",
     "error": "Something went wrong",
     "offline": "Offline",
-    "appDescription": "Open your company computers and watch your AI agents, in their own window."
+    "appDescription": "Open your company computers and watch your AI agents, in their own window.",
+    "docs": "Documentation",
+    "docsDescription": "How to add computers, connect servers, invite people and give AI agents a computer.",
+    "status": "System status"
   },
   "common": {
     "skipToContent": "Skip to content",
@@ -63,9 +66,6 @@
     "perPageLabel": "Rows per page",
     "prevPage": "Previous page",
     "nextPage": "Next page",
-    "pricePlaceholder": "To be announced",
-    "amountPlaceholder": "[AMOUNT]",
-    "totalPlaceholder": "[TOTAL]",
     "cannotUndo": "This can’t be undone",
     "appliesToOrg": "Applies to the whole company",
     "changePolicy": "Change policy",
@@ -208,7 +208,7 @@
       "sso_provider_unreachable": "Couldn’t reach your company’s sign-in provider. Try again in a minute.",
       "sso_unreachable": "Couldn’t reach your company’s sign-in provider. Try again in a minute.",
       "sso_insecure_url": "The provider address must start with https://.",
-      "sso_private_network": "The provider is on a private network that Private Compute can’t reach.",
+      "sso_private_network": "The provider is on a private network that compute.kong.ltd can’t reach.",
       "sso_invalid_url": "That provider address isn’t valid.",
       "sso_invalid_response": "Your sign-in provider sent an unexpected answer. Try again.",
       "sso_response_too_large": "Your sign-in provider sent an unexpected answer. Try again.",
@@ -287,12 +287,12 @@
       "not_offboarded": "This account isn’t locked.",
       "reactivate_window_expired": "More than 30 days have passed, so the account can’t be reopened.",
       "csrf": "This request was blocked for safety. Reload the page and try again.",
-      "signup_closed": "This Private Compute is invitation only. Ask your company’s admin for an invitation.",
-      "agent_missing": "The Private Compute app isn’t installed on this computer yet.",
+      "signup_closed": "compute.kong.ltd is invitation only. Ask your company’s admin for an invitation.",
+      "agent_missing": "The compute.kong.ltd app isn’t installed on this computer yet.",
       "not_physical": "Only office PCs can be given to another person here.",
       "host_offline": "The server that holds this computer is offline. Try again when it’s back.",
       "host_timeout": "The server took too long to answer. Try again.",
-      "gateway_unreachable": "Private Compute can’t reach your servers right now. Try again in a moment.",
+      "gateway_unreachable": "compute.kong.ltd can’t reach your servers right now. Try again in a moment.",
       "backup_missing": "That backup is no longer on the server.",
       "backup_unreadable": "The backup couldn’t be read right now. Try again, or choose another backup.",
       "backup_not_restorable": "This backup can’t be restored. Choose another one.",
@@ -372,11 +372,11 @@
       "badge": "For businesses that run their own servers",
       "title": "A private computer for every person and every AI agent, on your own servers.",
       "lead": "Connect your office server and provision computers in minutes. Employees open them in a browser. AI agents get their own identity and limits. Your data stays in your company.",
-      "demo": "See a sample admin console",
+      "demo": "See how it works",
       "clients": "Open computers in any browser, or install the web app on Windows, macOS, iPhone, iPad and Android."
     },
     "demo": {
-      "url": "minhan.privatecompute.example/computers",
+      "url": "Computers",
       "org": "Minh An Co.",
       "r1": "Lan’s computer",
       "r2": "Sales counter PC",
@@ -437,25 +437,25 @@
     },
     "price": {
       "eyebrow": "Pricing",
-      "title": "Pay for the people and AI you use.",
-      "lead": "Prices will be announced.",
+      "title": "No charge right now.",
+      "lead": "Usage is counted by people and AI agents. Prices are not set yet and will be shown here first.",
       "users": "Users",
-      "usersUnit": "per person per month",
+      "usersUnit": "Counted per active person",
       "usersD": "Computers on your servers, remote access, permissions and logs.",
       "agents": "AI agents",
-      "agentsUnit": "per agent per month",
+      "agentsUnit": "Counted per agent",
       "agentsD": "Identity, MCP endpoint, live view and a step-by-step log."
     },
     "faq": {
       "title": "Frequently asked questions",
       "q1": "What hardware do we need?",
       "a1": "A server or powerful computer you already have: at least 8 cores, 32 GB RAM, a 1 TB SSD and a wired network. Each employee uses about 4 to 8 GB of RAM.",
-      "q2": "Can Private Compute see our data?",
+      "q2": "Can compute.kong.ltd see our data?",
       "a2": "No. Computers and files live on your servers. Our operations team only sees health and usage numbers.",
       "q3": "Where do AI agents get data from?",
       "a3": "From the folders and websites you allow and, if you let it use the screen, from whatever is open there. What the AI processes follows the terms of the AI provider you choose.",
       "q4": "Where are backups stored?",
-      "a4": "In the backup storage of your own server. Put it on a NAS or another machine so a failed server doesn’t take the copies with it. Files on Ubuntu computers people add are encrypted and backed up daily.",
+      "a4": "In the backup storage of your own server. Put it on a NAS or another machine so a failed server doesn’t take the copies with it. Files on Ubuntu computers people add can be encrypted and backed up daily, once storage for them is set up.",
       "q5": "What if a server fails?",
       "a5": "You get an alert when it disconnects. Restore the computers from the latest copy on another server that can reach the same backup storage."
     },
@@ -464,14 +464,85 @@
       "lead": "Create your organization, connect a server, provision your first computer."
     },
     "footer": {
-      "copy": "© 2026 Private Compute",
+      "copy": "© 2026 compute.kong.ltd",
       "status": "System status"
     },
     "install": {
       "title": "Install it like an app",
-      "sub": "No separate download: Private Compute installs from the browser on Windows, macOS, iPhone, iPad and Android, with its own window and icon.",
+      "sub": "No separate download: compute.kong.ltd installs from the browser on Windows, macOS, iPhone, iPad and Android, with its own window and icon.",
       "link": "How to install the app"
     }
+  },
+  "docs": {
+    "title": "Documentation",
+    "lead": "From an empty account to a computer your team can open in a browser.",
+    "toc": "On this page",
+    "start": {
+      "t": "Create your organization",
+      "s1": "Choose Create organization and enter your work email. A 6-digit code arrives by email and works for 10 minutes.",
+      "s2": "Turn on two-step sign-in with a passkey (fingerprint or face) or an authenticator app.",
+      "s3": "Store the 10 recovery codes somewhere safe. They get you back in if you lose your phone.",
+      "s4": "Name the organization. You become its owner."
+    },
+    "pc": {
+      "t": "Add a computer you already have",
+      "d": "The quickest way to start. Works for a Windows 10 or 11 PC (Pro, Enterprise or Education) and for an Ubuntu 24.04 computer or VPS with at least 4 GB of memory.",
+      "s1": "Open Computers and choose Add a company computer. Pick who will use it.",
+      "s2": "Windows: download the installer on that PC and open it. Ubuntu: copy the command and run it on that computer as root.",
+      "s3": "Ubuntu prints a user name and password once, at the end. Write them down: they open the desktop.",
+      "s4": "The computer appears by itself. Open it from My computers. No firewall port is opened."
+    },
+    "host": {
+      "t": "Connect a server and provision computers",
+      "d": "For companies that want many virtual computers on their own hardware. The server needs Windows with Hyper-V or Linux with Proxmox VE. An ordinary VPS can’t do this: add it as a computer instead.",
+      "s1": "Open Servers and choose Connect server. Pick the system and copy the command.",
+      "s2": "Run the command on the server as an administrator. The code works once, for 24 hours.",
+      "s3": "Open Computers and choose Provision computer. Pick the person, the template and the server."
+    },
+    "people": {
+      "t": "Invite people",
+      "s1": "Open People, choose Invite people and enter their emails. Invitations last 7 days.",
+      "s2": "Each person opens the link in the email, sets up two-step sign-in, then sees only their own computers.",
+      "s3": "When someone leaves, open their page to lock the account and decide what happens to their computers."
+    },
+    "ai": {
+      "t": "Give an AI agent a computer",
+      "s1": "Open AI agents and choose Add AI agent. Pick where it runs and who is in charge.",
+      "s2": "Choose the folders, apps and websites it may use.",
+      "s3": "Paste the connection settings into your AI’s MCP configuration. The token is shown once.",
+      "s4": "Stop all on the AI agents page stops every agent at once."
+    },
+    "backup": {
+      "t": "Backups",
+      "s1": "Virtual computers on your servers are backed up every night. Set the time on the Backups page.",
+      "s2": "To restore, open the computer’s page and go to its backups. Take back one file or the whole computer.",
+      "s3": "Windows PCs you add yourself are not backed up. Files on added Ubuntu computers are backed up only when the Backups page says so. Keep important files somewhere else too."
+    },
+    "help": {
+      "t": "When something goes wrong",
+      "q1": "The sign-in code doesn’t arrive",
+      "a1": "Check the spam folder, then request a new code. The three latest codes work until they expire.",
+      "q2": "I lost my phone",
+      "a2": "Sign in with a recovery code. No codes left? An admin can reset your sign-in from your page under People.",
+      "q3": "A computer shows as disconnected",
+      "a3": "Make sure it is on, awake and online. It reconnects by itself.",
+      "q4": "The connection code has expired",
+      "a4": "Open the same window again to get a new code, then run the new command."
+    }
+  },
+  "status": {
+    "title": "System status",
+    "ok": "Everything is running",
+    "bad": "Part of the system isn’t responding",
+    "checked": "Checked at {time}",
+    "web": "Website and accounts",
+    "webD": "Signing in, managing people and computers",
+    "db": "Database",
+    "dbD": "Accounts, permissions and the activity log",
+    "gw": "Computer connections",
+    "gwD": "Opening screens, servers and AI agents",
+    "up": "Running",
+    "down": "Not responding"
   },
   "auth": {
     "email": "Email",
@@ -483,7 +554,7 @@
     "noOrg": "No organization yet?",
     "createNew": "Create one",
     "signup": {
-      "ssoExists": "{org} already uses Private Compute",
+      "ssoExists": "{org} already uses compute.kong.ltd",
       "ssoExistsD": "Sign in with {name} to join your colleagues, or create a separate organization.",
       "ssoAnyway": "Create a separate organization",
       "title": "Create your organization",
@@ -540,7 +611,8 @@
     },
     "login": {
       "title": "Sign in",
-      "sub": "Sign in to your company’s Private Compute.",
+      "sub": "Sign in to your company on compute.kong.ltd.",
+      "codeSub": "If {email} can sign in here, a 6-digit code arrives within a minute and expires in 10 minutes. Nothing yet? Check Spam. If you don’t have an account, create an organization below.",
       "mfaSub": "Finish signing in with your second step.",
       "emailCode": "Email me a sign-in code instead",
       "passkeyAsk": "Your browser is asking for your passkey. Confirm with your fingerprint or face.",
@@ -572,8 +644,8 @@
   "invite": {
     "title": "Your first day",
     "sub": "Follow these steps on your own device. About 2 minutes.",
-    "from": "From: Private Compute",
-    "subject": "You’re invited to your company on Private Compute",
+    "from": "From: compute.kong.ltd",
+    "subject": "You’re invited to your company on compute.kong.ltd",
     "to": "To: {email}",
     "subjectBy": "{who} invited you to {org}",
     "subjectOrg": "You’re invited to {org}",
@@ -709,6 +781,8 @@
     "searchPh": "Search by computer, user or server",
     "unit": "computers",
     "peopleCount": "{count, plural, one {# person} other {# people}}",
+    "noneT": "No computers yet",
+    "noneD": "Add an office PC or an Ubuntu VPS you already have, or provision one on a connected server.",
     "emptyT": "No computers match",
     "emptyD": "Try removing a filter or searching by the user’s name.",
     "col": {
@@ -861,7 +935,7 @@
       "resized": "Resizing. The computer will restart",
       "deleteT": "Delete computer",
       "deleteVm": "Deletes the virtual computer and its disk. This can’t be undone here; copies already in the server’s backup storage stay there.",
-      "deletePhys": "Removes the physical PC from Private Compute. The PC and its data stay intact.",
+      "deletePhys": "Removes the physical PC from compute.kong.ltd. The PC and its data stay intact.",
       "deleteLabel": "Type the computer name to confirm",
       "deleteBtn": "Delete computer",
       "deleted": "Deleted {name}"
@@ -1062,7 +1136,7 @@
       "disk": "Disk",
       "health": "Health checks",
       "lastCheck": "Last check {when}",
-      "hcConn": "Connection to Private Compute",
+      "hcConn": "Connection to compute.kong.ltd",
       "hcConnOk": "Reports every 30 seconds",
       "hcConnOff": "Not reporting",
       "hcVirt": "CPU virtualization",
@@ -1094,7 +1168,7 @@
       "diskAlert": "Alert when disk usage passes",
       "diskAlertD": "Emails the owner and admins",
       "removeT": "Remove server",
-      "removeD": "Removes this server from Private Compute. The hardware and data on it stay intact.",
+      "removeD": "Removes this server from compute.kong.ltd. The hardware and data on it stay intact.",
       "removeBlocked": "Move every computer to another server first. This server still has {count, plural, one {# computer} other {# computers}}, so it can’t be removed yet.",
       "removeLabel": "Type the server name to confirm",
       "removed": "Removed {name}"
@@ -1112,6 +1186,8 @@
         "fresh": "A new machine with nothing installed",
         "freshD": "Install Proxmox VE from its USB image, then run the command on the next step."
       },
+      "single": "Only have a VPS or an office PC? Add it as a computer instead.",
+      "singleGo": "Add a computer",
       "minimum": "At least 8 CPU cores, 32 GB RAM, a 1 TB SSD and a wired network. Each employee uses about 4 to 8 GB of RAM.",
       "cmdIntro": "Open {shell} on the server as an administrator and paste the command below. The code works once and expires in 24 hours.",
       "freshIntro": "After installing Proxmox VE, open its shell as root and paste the command below. The code works once and expires in 24 hours.",
@@ -1123,7 +1199,7 @@
       "waiting": "Waiting for the server",
       "waitingNote": "Waiting for the server to report in. This window moves on by itself once it connects.",
       "c": {
-        "connected": "Connected to Private Compute",
+        "connected": "Connected to compute.kong.ltd",
         "platform": "Platform",
         "cpuRam": "CPU, RAM and disk",
         "disk": "Free disk space",
@@ -1754,17 +1830,17 @@
       "d1": "Computers and files",
       "d1v": "On your company’s servers",
       "d3": "Accounts, permissions, logs",
-      "d3v": "Private Compute management service",
+      "d3v": "compute.kong.ltd management service",
       "d4": "What AI processes",
       "d4v": "Per the terms of the AI provider your company chooses",
       "supportT": "Support",
       "s1": "Contact support",
-      "s1d": "Replies within 4 business hours",
+      "s1d": "Write to the people who run this system",
       "s1b": "Email support",
       "s2": "Documentation",
       "s2d": "Connect servers, provision computers, attach AI, restore",
       "s3": "System status",
-      "s3d": "All services operating normally"
+      "s3d": "See whether each part is running"
     },
     "danger": {
       "transferT": "Transfer ownership",
@@ -1782,9 +1858,9 @@
       "transferDone": "{name} is now the owner",
       "transferOwnerOnly": "Only the owner can transfer ownership.",
       "deleteT": "Delete organization",
-      "deleteD": "Deletes accounts, virtual computers and logs. Your servers and the data on them stay.",
+      "deleteD": "Everyone loses access to this organization and its AI agents stop. Your servers and the data on them stay.",
       "deleteLabel": "Type the organization name to confirm",
-      "deleteFoot": "Can’t be undone. You have 14 days to cancel the request.",
+      "deleteFoot": "Takes effect immediately. You can’t undo this.",
       "deleteBtn": "Delete organization",
       "ownerOnly": "Only the owner can delete the organization."
     },
@@ -1836,7 +1912,7 @@
       "testedOk": "{name} works",
       "wizT": "Connect {provider}",
       "editT": "Edit {name}",
-      "s1": "Register Private Compute",
+      "s1": "Register compute.kong.ltd",
       "s2": "Paste the details",
       "s3": "Check the connection",
       "s4": "Verify your domain",
@@ -1867,8 +1943,8 @@
       "jitD": "People from a verified domain get an employee account at first sign-in, without an invitation.",
       "create": "Save and check",
       "checking": "Checking the connection with {name}…",
-      "checkOk": "Private Compute can reach {name} and read its signing keys.",
-      "checkFail": "Private Compute couldn’t use {name}.",
+      "checkOk": "compute.kong.ltd can reach {name} and read its signing keys.",
+      "checkFail": "compute.kong.ltd couldn’t use {name}.",
       "retry": "Check again",
       "fixDetails": "Fix the details",
       "enableNow": "Turn on company sign-in now",
@@ -1964,38 +2040,28 @@
     "billing": {
       "sub": "Only the owner can see billing.",
       "period": "This period",
-      "periodLine": "{from} – {to} · invoiced at the start of next month",
-      "notSet": "Prices not set",
+      "periodLine": "{from} – {to}",
+      "free": "No charge",
       "item": "Item",
       "qty": "Quantity",
-      "unit": "Unit price",
-      "amount": "Amount",
       "users": "Users",
-      "usersD": "Active accounts, pending invitations not included",
+      "usersD": "Active accounts, not counting pending invitations",
       "agents": "AI agents",
-      "agentsD": "Including agents on dedicated and employee computers",
-      "subtotal": "Subtotal, before VAT",
-      "pendingPrices": "Available once prices are set",
-      "payT": "Payment method",
-      "payTransfer": "Bank transfer by invoice",
-      "payTransferD": "Bank QR code printed on the invoice, due in 15 days",
-      "payCard": "Card, charged automatically each month",
-      "payCardD": "No card added",
-      "invoices": "Invoices",
-      "noInvoicesT": "No invoices yet",
-      "noInvoicesD": "Your first invoice appears here at the start of next month."
+      "agentsD": "Agents on their own computers and on employees’ computers",
+      "note": "You are not being charged. Prices are not set yet and will be shown here first."
     }
   },
   "me": {
     "hello": "Hi {name}",
-    "count": "You have {count, plural, =0 {no computers yet} one {# computer} other {# computers}}. Open it right in the browser, nothing to install.",
+    "count": "{count, plural, =0 {You have no computers yet.} one {You have # computer.} other {You have # computers.}} Open them right in the browser, nothing to install.",
     "emptyT": "No computer yet",
+    "emptyOwnD": "Add an office PC or an Ubuntu VPS with the button above, or provision one from the admin console.",
     "emptyD": "Your admin will provision one for you. You’ll get an email when it’s ready.",
     "openBrowser": "Open in browser",
     "openApp": "Open in the app",
     "sharedWith": "Shared with {count, plural, =0 {no one else} one {# other person} other {# other people}}",
     "mineFoot": "Only you use this computer",
-    "pcMissing": "Install the Private Compute app on this PC to open it from anywhere.",
+    "pcMissing": "Install the compute.kong.ltd app on this PC to open it from anywhere.",
     "pcOff": "This PC is off, asleep or not on the network. Turn it on to open it.",
     "physLock": "The office screen locks while you’re connected remotely",
     "consent": {
@@ -2060,20 +2126,20 @@
     },
     "apps": {
       "title": "Install the app",
-      "sub": "Install Private Compute like an app: its own window and icon, opening straight to your computers. Works on Windows, macOS, iPhone, iPad and Android.",
+      "sub": "Install compute.kong.ltd like an app: its own window and icon, opening straight to your computers. Works on Windows, macOS, iPhone, iPad and Android.",
       "install": "Install app",
-      "installed": "Installed. Open Private Compute from your apps or home screen.",
+      "installed": "Installed. Open compute.kong.ltd from your apps or home screen.",
       "running": "You’re using the installed app.",
       "dismissed": "Not installed. You can install it any time from here.",
       "howT": "How to install on your device",
-      "desktop": "Windows, macOS, Linux (Chrome or Edge): click the install icon at the right of the address bar, or open the ⋮ menu › “Install Private Compute”.",
+      "desktop": "Windows, macOS, Linux (Chrome or Edge): click the install icon at the right of the address bar, or open the ⋮ menu › “Install compute.kong.ltd”.",
       "mac": "Safari on Mac: File › “Add to Dock”.",
       "ios": "iPhone and iPad: open this page in Safari, tap Share, then “Add to Home Screen”.",
       "android": "Android: in Chrome, tap ⋮ then “Install app” (or “Add to Home screen”).",
       "note": "The app uses the same secure viewer as the browser. Your files stay on the company’s servers; only the app’s screens are kept on the device.",
       "here": "Your device",
       "offlineT": "You’re offline",
-      "offlineD": "Private Compute needs a connection to open your computers. Check the network and try again.",
+      "offlineD": "compute.kong.ltd needs a connection to open your computers. Check the network and try again.",
       "retry": "Try again"
     },
     "restore": {
@@ -2162,7 +2228,7 @@
     "end": "End",
     "drop": "Drop files here",
     "orPick": "or click to choose",
-    "uploadNote": "In Windows, files appear in This PC › Private Compute; in Linux, in the thinclient_drives folder of your home. Files you put in its Download folder are saved to this device. Company policy applies.",
+    "uploadNote": "In Windows, files appear in This PC › compute.kong.ltd; in Linux, in the thinclient_drives folder of your home. Files you put in its Download folder are saved to this device. Company policy applies.",
     "viewNote": "View only, no control.",
     "controlNote": "They’ll be able to use your mouse and keyboard.",
     "consentFine": "You see a red banner the whole time and can end it at any time. This session is logged.",
@@ -2173,7 +2239,7 @@
     },
     "err": {
       "HOST_OFFLINE": "This computer isn’t connected right now. Its server or the PC itself may be off or without internet.",
-      "AGENT_OLD": "The Private Compute software on that server needs an update before screens can open. Ask your admin.",
+      "AGENT_OLD": "The compute.kong.ltd software on that server needs an update before screens can open. Ask your admin.",
       "DESKTOP_OFF": "The computer is on, but its remote desktop doesn’t answer. Ask your admin to turn on Remote Desktop on it.",
       "NOT_READY": "The computer is still starting. Try again in a minute.",
       "TIMEOUT": "The computer took too long to answer. Try again.",
@@ -2185,7 +2251,7 @@
     },
     "cred": {
       "title": "Sign in to {name}",
-      "desc": "Use the account you sign in to that computer with. Private Compute does not store what you type here.",
+      "desc": "Use the account you sign in to that computer with. compute.kong.ltd does not store what you type here.",
       "user": "User name",
       "userHelp": "Windows company account: DOMAIN\\name",
       "password": "Password",
