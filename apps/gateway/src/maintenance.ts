@@ -6,6 +6,8 @@
  * Guarded twice: one run at a time in this process, and a PostgreSQL advisory lock so only one
  * gateway replica runs it at a time.
  */
+
+import type { ComputerBackupStore } from './computer-backups';
 import { type CoreAdapter, MAIL_LOCK, MAINTENANCE_LOCK, type MailReport, type MailTransport } from './core-adapter';
 import { errInfo, type Log } from './log';
 import type { Metrics } from './metrics';
@@ -25,7 +27,13 @@ export class Maintenance {
 
   constructor(
     private readonly core: CoreAdapter,
-    private readonly opts: { intervalMs: number; initialDelayMs?: number; log: Log; metrics: Metrics },
+    private readonly opts: {
+      intervalMs: number;
+      initialDelayMs?: number;
+      computerBackups?: ComputerBackupStore | null;
+      log: Log;
+      metrics: Metrics;
+    },
   ) {}
 
   start(): void {
@@ -88,6 +96,16 @@ export class Maintenance {
           }
         }
       });
+      if (this.core.computerBackups && ran) {
+        try {
+          const { jobs } = await this.core.computerBackups.start();
+          if (jobs) log.info({ jobs }, 'file backups of added computers started');
+        } catch (e) {
+          result.errors++;
+          log.error(errInfo(e), 'starting file backups failed');
+        }
+        void this.opts.computerBackups?.tidy(); // may take long
+      }
       result.ran = ran;
       metrics.inc('pc_gateway_maintenance_runs_total', 'Maintenance passes', {
         result: !ran ? 'skipped' : result.errors ? 'error' : 'ok',

@@ -89,7 +89,6 @@ export default async function SettingsSection({ params }: { params: Promise<{ lo
                       kind: 'switch',
                     },
                     { key: 'totp', label: t('settings.sec.totp'), desc: t('settings.sec.totpD'), kind: 'switch' },
-                    { key: 'sms', label: t('settings.sec.sms'), desc: t('settings.sec.smsD'), kind: 'switch' },
                     {
                       key: 'sessionHours',
                       label: t('settings.sec.expiry'),
@@ -187,44 +186,25 @@ export default async function SettingsSection({ params }: { params: Promise<{ lo
             ) : null}
 
             {key === 'remote' ? (
-              <>
-                <PolicyCard
-                  section="remote"
-                  title={t('settings.rem.title')}
-                  sub={t('settings.rem.sub')}
-                  foot={t('settings.rem.foot')}
-                  canEdit={false}
-                  values={p.remote as unknown as Record<string, unknown>}
-                  rows={[
-                    {
-                      key: 'alwaysAsk',
-                      label: t('settings.rem.ask'),
-                      desc: t('settings.rem.askD'),
-                      locked: true,
-                      kind: 'switch',
-                    },
-                    { key: 'banner', label: t('settings.rem.banner'), locked: true, kind: 'switch' },
-                    { key: 'audit', label: t('settings.rem.audit'), locked: true, kind: 'switch' },
-                  ]}
-                />
-                <section className="card" aria-labelledby="vs-h">
-                  <div className="set">
-                    <div>
-                      <div id="vs-h" className="t1">
-                        {t('settings.rem.vendor')}
-                      </div>
-                      <div className="t2">
-                        {p.remote.vendorSupportUntil
-                          ? t('settings.rem.vendorOn', { when: fmt.dateTime(p.remote.vendorSupportUntil) })
-                          : t('settings.rem.vendorD')}
-                      </div>
-                    </div>
-                    <span className={`badge ${p.remote.vendorSupportUntil ? 'b-amber' : ''}`}>
-                      {p.remote.vendorSupportUntil ? t('common.on') : t('common.off')}
-                    </span>
-                  </div>
-                </section>
-              </>
+              <PolicyCard
+                section="remote"
+                title={t('settings.rem.title')}
+                sub={t('settings.rem.sub')}
+                foot={t('settings.rem.foot')}
+                canEdit={false}
+                values={p.remote as unknown as Record<string, unknown>}
+                rows={[
+                  {
+                    key: 'alwaysAsk',
+                    label: t('settings.rem.ask'),
+                    desc: t('settings.rem.askD'),
+                    locked: true,
+                    kind: 'switch',
+                  },
+                  { key: 'banner', label: t('settings.rem.banner'), locked: true, kind: 'switch' },
+                  { key: 'audit', label: t('settings.rem.audit'), locked: true, kind: 'switch' },
+                ]}
+              />
             ) : null}
 
             {key === 'ai' ? (
@@ -248,19 +228,6 @@ export default async function SettingsSection({ params }: { params: Promise<{ lo
                     kind: 'select',
                     width: 100,
                     options: ['1', '2', '3'].map((n) => ({ value: n, label: n })),
-                  },
-                  { key: 'keepOn', label: t('settings.ai.keepOn'), desc: t('settings.ai.keepOnD'), kind: 'switch' },
-                  { key: 'blockWeb', label: t('settings.ai.blockWeb'), locked: true, kind: 'switch' },
-                  {
-                    key: 'recordDays',
-                    label: t('settings.ai.record'),
-                    desc: t('settings.ai.recordD'),
-                    kind: 'select',
-                    width: 140,
-                    options: [
-                      { value: '30', label: t('settings.ai.record30') },
-                      { value: '0', label: t('common.off') },
-                    ],
                   },
                 ]}
               />

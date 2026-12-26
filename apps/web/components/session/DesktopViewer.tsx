@@ -26,6 +26,7 @@ const REASONS = [
   'TIMEOUT',
   'NOT_IN_USE',
   'ENDED',
+  'IDLE',
   'SERVICE_DOWN',
   'BUSY',
 ] as const;
@@ -93,6 +94,8 @@ export function DesktopViewer({
   const answer = useRef<((c: Credentials) => void) | null>(null);
   const [savedAs, setSavedAs] = useState<string | null>(null);
   const clipboard = useRef('');
+  /** The account the system has for this computer did not work: let the person type one. */
+  const askSignIn = useRef(false);
   const onStatusRef = useLatest(onStatus);
   useEffect(() => {
     onStatusRef.current?.(conn, errorCode);
@@ -134,13 +137,15 @@ export function DesktopViewer({
         g = await post<DesktopGrant>(`/machines/${machineId}/desktop`, {
           ...(viewRequestId ? { viewRequestId } : {}),
           ...(mode ? { mode } : {}),
+          ...(askSignIn.current ? { askSignIn: true } : {}),
         });
       } catch (e) {
         if (!alive) return;
         setConn('error');
         const code = e instanceof ApiError ? e.code : 'UNKNOWN';
         setErrorCode(code);
-        lost(code === 'NETWORK' || (e instanceof ApiError && e.details?.reason === 'host_offline'));
+        // No connection, or a server that is just being restarted or replaced by another one.
+        lost(e instanceof ApiError && (e.status === 0 || e.status >= 500 || e.details?.reason === 'host_offline'));
         setError(errRef.current(e));
         return;
       }
@@ -193,6 +198,7 @@ export function DesktopViewer({
         if (status.code === 0x0301 || status.code === 0x0303) {
           creds.current = null;
           answer.current = null;
+          askSignIn.current = true;
           setAsk({ wrong: sentCreds });
           return;
         }

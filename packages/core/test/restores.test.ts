@@ -13,7 +13,15 @@ import {
   verifyInternalToken,
 } from '../src/index';
 import { one, rows } from '../src/lib/sql';
-import { auditRows, createHost, createTestDb, type SeededOrg, seedOrg, type TestDb } from '../src/testing';
+import {
+  auditRows,
+  createHost,
+  createMachine,
+  createTestDb,
+  type SeededOrg,
+  seedOrg,
+  type TestDb,
+} from '../src/testing';
 import { expectCode } from './helpers/expect';
 
 let t: TestDb;
@@ -63,6 +71,58 @@ afterEach(() => {
 afterAll(async () => {
   setBackupBrowser(null);
   await t?.drop();
+});
+
+describe('files of added computers', () => {
+  afterEach(() => {
+    delete process.env.PC_BACKUP_REMOTE;
+  });
+  const uid = (ctx: SeededOrg['ctx']['member']) => (ctx.actor as { userId: string }).userId;
+  const computer = (orgId: string, name: string, ownerUserId: string, os = 'Ubuntu 24.04.3 LTS') =>
+    createMachine(t.db, orgId, { name, kind: 'physical', os, ownerUserId });
+
+  it('are restored on the same computer or another Ubuntu computer the person may use', async () => {
+    const mine = await computer(o.orgId, 'VPS cũ', uid(o.ctx.member));
+    const next = await computer(o.orgId, 'VPS mới', uid(o.ctx.member));
+    const bosses = await computer(o.orgId, 'VPS của sếp', uid(o.ctx.owner));
+    const windows = await computer(o.orgId, 'PC Windows', uid(o.ctx.member), 'Windows 11 Pro');
+    const foreign = await computer(other.orgId, 'VPS công ty khác', uid(other.ctx.member));
+    const copy = await addBackup(mine, o.orgId, { location: 'a1b2c3d4' });
+    const restore = (targetMachineId?: string, ctx = o.ctx.member) =>
+      restores.restoreFile(ctx, mine, { backupId: copy, path: '/home/pc/Documents', targetMachineId });
+    const jobOf = async (jobId: string) =>
+      one<{ machineId: string; from: string | null }>(
+        t.db,
+        sql`select machine_id as "machineId", payload->>'sourceMachineId' as "from" from jobs where id = ${jobId}`,
+      );
+    expect(await jobOf((await restore()).jobId)).toEqual({ machineId: mine, from: null });
+    expect(await jobOf((await restore(next)).jobId)).toEqual({ machineId: next, from: mine });
+    expect(await jobOf((await restore(bosses, o.ctx.admin)).jobId)).toEqual({ machineId: bosses, from: mine });
+    await expectCode(restore(bosses), 'NOT_FOUND');
+    await expectCode(restore(foreign, o.ctx.admin), 'NOT_FOUND');
+    await expectCode(restore(windows), 'VALIDATION');
+    await expectCode(restore(o.machineIds.member as string), 'VALIDATION');
+    await expectCode(
+      restores.restoreMachine(o.ctx.admin, mine, { mode: 'in_place', backupId: copy, confirmName: 'VPS cũ' }),
+      'VALIDATION',
+      'physical',
+    );
+  });
+
+  it('are backed up only when the installation has storage, and a computer whose agent is away shows as off', async () => {
+    const id = await computer(o.orgId, 'VPS sao lưu', uid(o.ctx.member));
+    const windows = await computer(o.orgId, 'PC Windows 2', uid(o.ctx.member), 'Windows 11 Pro');
+    expect((await machines.getMachine(o.ctx.admin, id)).backupMode).toBe('na');
+    await expectCode(machines.backupNow(o.ctx.admin, [id]), 'VALIDATION');
+    process.env.PC_BACKUP_REMOTE = 'offsite:files';
+    expect(await machines.getMachine(o.ctx.admin, id)).toMatchObject({ backupMode: 'files', status: 'running' });
+    expect((await machines.getMachine(o.ctx.admin, windows)).backupMode).toBe('na');
+    expect((await machines.backupNow(o.ctx.admin, [id])).jobIds).toHaveLength(1);
+    await t.db.execute(
+      sql`update hosts set status = 'offline' where id = (select host_id from machines where id = ${id})`,
+    );
+    expect((await machines.getMachine(o.ctx.admin, id)).status).toBe('stopped');
+  });
 });
 
 describe('backup paths', () => {

@@ -19,11 +19,12 @@ import { env } from '../lib/env';
 import { notFound, parse } from '../lib/errors';
 import { signInternalToken } from '../lib/internal-token';
 import { isAdmin, isStaff, orgOf, userOf } from '../lib/rbac';
+import { encryptSecret, SECRET_CONTEXT } from '../lib/secret-box';
 import { arr, one, rows } from '../lib/sql';
 import { cleanName } from '../lib/text';
 import { inTx } from '../lib/tx';
 import { recordAudit } from './audit';
-import { createJobs, lockHostCapacity } from './machines';
+import { aiCapable, createJobs, guestAccount, lockHostCapacity } from './machines';
 import { loadOrg } from './orgs';
 
 export const BACKUP_LIST_AUDIENCE = 'backup_list';
@@ -219,8 +220,8 @@ async function loadForRestore(
       });
     throw notFound('Machine');
   }
-  if (m.kind === 'physical')
-    throw new AppError('VALIDATION', 'Physical PCs are not backed up as a whole', { reason: 'physical' });
+  if (m.kind === 'physical' && need === 'machine')
+    throw new AppError('VALIDATION', 'Only the files of added computers are backed up', { reason: 'physical' });
   if (!backupId) return { m, b: null };
   const b = await one<RestoreBackup>(
     ctx.db,
@@ -280,7 +281,10 @@ export const restores: RestoreService = {
   },
 
   async restoreFile(ctx, machineId, input) {
-    const p = parse(z.object({ backupId: idSchema, path: pathSchema.min(1) }), input ?? {});
+    const p = parse(
+      z.object({ backupId: idSchema, path: pathSchema.min(1), targetMachineId: idSchema.optional() }),
+      input ?? {},
+    );
     const target = normalizeBackupPath(p.path);
     if (target === '/' || WIN_ROOT.test(target))
       throw new AppError('VALIDATION', 'Pick a file or a folder inside the backup', {
@@ -289,9 +293,16 @@ export const restores: RestoreService = {
       });
     const orgId = orgOf(ctx);
     return inTx(ctx, async (c) => {
-      const { m, b } = await loadForRestore(c, machineId, p.backupId, 'file', true);
+      const { m: source, b } = await loadForRestore(c, machineId, p.backupId, 'file', true);
       if (!b?.location)
         throw new AppError('CONFLICT', 'This backup cannot be restored', { reason: 'backup_not_restorable' });
+      let m = source;
+      if (p.targetMachineId && p.targetMachineId !== source.id) {
+        // Files of a lost computer go to another one of the same person (or, for admins, of anyone).
+        m = (await loadForRestore(c, p.targetMachineId, null, 'file', true)).m;
+        if (source.kind !== 'physical' || !aiCapable(m) || m.kind !== 'physical')
+          throw new AppError('VALIDATION', 'Choose another added Ubuntu computer', { field: 'targetMachineId' });
+      }
       if (!m.hostId || !m.externalRef)
         throw new AppError('CONFLICT', 'The machine has no server', { reason: 'machine_no_host' });
       if (m.status !== 'running')
@@ -315,6 +326,7 @@ export const restores: RestoreService = {
             location: b.location,
             path: target,
             folderName,
+            ...(m === source ? {} : { sourceMachineId: source.id }),
           },
           createdBy: actorId(c),
         },
@@ -330,6 +342,7 @@ export const restores: RestoreService = {
           path: target,
           folderName,
           jobId,
+          ...(m === source ? {} : { from: source.name }),
           byOwner: ctx.actor.type === 'user' && ctx.actor.userId === m.ownerUserId,
         },
       });
@@ -417,10 +430,12 @@ export const restores: RestoreService = {
       const suffix = org.locale === 'en' ? ' (restored)' : ' (khôi phục)';
       const name = p.name ?? cleanName(`${m.name.slice(0, 40 - suffix.length)}${suffix}`);
       const newMachineId = newId('mch');
+      const account = await guestAccount(c.db, m.id); // the copied disk has the same account
       await c.db.execute(
-        sql`insert into machines (id, org_id, name, kind, host_id, template_id, owner_user_id, os, vcpu, ram_mb, disk_gb, status, backup_mode, meta)
+        sql`insert into machines (id, org_id, name, kind, host_id, template_id, owner_user_id, os, vcpu, ram_mb, disk_gb, status, backup_mode, guest_password, meta)
             values (${newMachineId}, ${orgId}, ${name}, ${m.kind}::machine_kind, ${cap.id}, ${m.templateId}, ${m.ownerUserId}, ${m.os},
                     ${m.vcpu}, ${m.ramMb}, ${m.diskGb}, 'creating', ${m.backupMode === 'none' ? 'local' : m.backupMode}::backup_mode,
+                    ${account && encryptSecret(account.password, SECRET_CONTEXT.guestPassword(newMachineId))},
                     ${JSON.stringify({ restoredFrom: { machineId: m.id, backupId: b.id, backupAt } })}::jsonb)`,
       );
       if (m.kind === 'shared') {

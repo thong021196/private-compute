@@ -18,7 +18,7 @@ trình duyệt nào. Máy và dữ liệu nằm trên phần cứng của công 
 | **Nhân viên hỗ trợ** | Xem trạng thái máy, khởi động lại máy, và xem màn hình của nhân viên **chỉ khi nhân viên đó đồng ý**. |
 | **Nhân viên** (`/me`) | Mở máy của mình trên trình duyệt hoặc ứng dụng cài được. Thêm máy tính văn phòng của mình. Gắn AI agent vào máy của mình để làm việc 24/7, rồi xem, tạm dừng, giành quyền điều khiển hoặc dừng hẳn. |
 | **AI agent** (MCP) | Làm việc trên máy riêng của nó qua cổng MCP, chỉ trong phạm vi quyền con người đã cấp. Mọi lệnh đều được kiểm tra và ghi nhật ký. |
-| **Đơn vị vận hành nền tảng** (`/ops`) | Sức khỏe toàn hệ thống, SLO, triển khai dần phiên bản host agent, danh sách tổ chức. Không có quyền xem màn hình hay tệp của khách hàng. |
+| **Đơn vị vận hành nền tảng** (`/ops`) | Sức khỏe toàn hệ thống và danh sách tổ chức. Không có quyền xem màn hình hay tệp của khách hàng. |
 
 Không có hàng chờ duyệt nào. Bước đồng ý duy nhất là nhân viên chấp nhận yêu cầu xem màn hình trên máy của mình.
 Đăng nhập luôn có hai bước: passkey, ứng dụng xác thực hoặc SSO, kèm mã khôi phục.
@@ -109,16 +109,18 @@ bash scripts/ci.sh --scale           # + thử tải 3.000 doanh nghiệp / 10.0
 
 ## Giới hạn đã biết
 
-- Hyper-V và Proxmox VE được kiểm thử với trình giả lập đúng giao thức và dữ liệu mẫu, chưa chạy trên máy ảo
-  hóa thật (xem [docs/testing.md](docs/testing.md)). Cần chạy host agent trên một máy chủ thật trước khi đưa vào dùng.
+- Chưa có máy chủ Proxmox VE hay Hyper-V thật để thử. Phần Proxmox đã chạy máy ảo thật đứng sau một bản thay thế nhỏ của
+  Proxmox VE; Hyper-V được kiểm thử qua các lệnh nó sinh ra; chưa khởi động máy ảo Windows nào
+  (xem [docs/testing.md](docs/testing.md)). Cần thử trên một máy chủ thật trước khi đưa vào dùng.
 - Màn hình được kiểm thử với guacd thật và máy chủ RDP thật trên Linux. Bộ cài Windows được kiểm thử bằng Wine, chưa
   chạy trên Windows thật. Không dùng được Windows Home vì bản này không cho kết nối màn hình từ xa.
 - `PrivateCompute-Setup.exe` chưa có chữ ký số cho tới khi bạn build bằng chứng thư ký mã của mình, nên Windows sẽ cảnh báo.
 - Host agent không tự cập nhật: chạy lại bộ cài.
 - SSO dùng OpenID Connect (Google, Microsoft Entra ID, mọi nhà cung cấp OIDC). Chưa có SAML và công tắc "bắt buộc SSO".
-- Giá là chỗ trống (`[GIÁ]`).
-- Máy ảo được sao lưu trên máy chủ của chính nó. Máy thật và VPS do người dùng tự thêm không được sao lưu.
-- Chạy nhiều gateway cần giữ mỗi host agent ở một gateway. Phiên MCP không giữ trạng thái.
+- Chưa có giá: trang web ghi "Công bố sau".
+- Máy ảo được sao lưu trên máy chủ của chính nó. File trên máy Ubuntu tự thêm được sao lưu khi đã đặt `PC_BACKUP_REMOTE`; PC Windows chưa được sao lưu. AI agent chỉ dùng máy Ubuntu.
+- Chạy được nhiều máy chủ sau bộ cân bằng tải (deploy/README.vi.md); database PostgreSQL và bộ cân bằng tải do bạn lo dự phòng.
+  Màn hình đang mở trên máy chủ hỏng tự hiện lại sau khoảng 10 giây.
 - Khôi phục một tệp trên Proxmox cần kho Proxmox Backup Server.
 
 ## Giấy phép

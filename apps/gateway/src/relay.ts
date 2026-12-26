@@ -9,7 +9,7 @@ import { randomBytes } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import net from 'node:net';
 import type { Duplex } from 'node:stream';
-import { AGENT_FEATURES, type DesktopService } from '@pc/protocol';
+import { AGENT_FEATURES } from '@pc/protocol';
 import { createWebSocketStream, type WebSocket, type WebSocketServer } from 'ws';
 import { ActionError, type Hub } from './hub';
 import { errInfo, type Log } from './log';
@@ -57,10 +57,7 @@ export class RelayManager {
   }
 
   /** `guacd` is the live connection to guacd: its two ends tell where guacd can reach us and who may connect. */
-  async open(
-    target: { hostId: string; orgId: string; machineRef: string; service: DesktopService },
-    guacd: net.Socket,
-  ): Promise<SessionRelay> {
+  async open(target: { hostId: string; orgId: string; machineRef: string }, guacd: net.Socket): Promise<SessionRelay> {
     this.assertReady(target.hostId, target.orgId);
     const allowed = plainIp(guacd.remoteAddress);
     const bind = plainIp(guacd.localAddress) || '127.0.0.1';
@@ -102,10 +99,7 @@ export class RelayManager {
   }
 
   /** Asks the agent for one connection to the computer and joins it to guacd's connection. */
-  private async link(
-    t: { hostId: string; machineRef: string; service: DesktopService },
-    tcp: net.Socket,
-  ): Promise<{ close(): void }> {
+  private async link(t: { hostId: string; machineRef: string }, tcp: net.Socket): Promise<{ close(): void }> {
     const relayId = randomBytes(24).toString('base64url');
     const timeoutMs = this.o.timeoutMs ?? 15_000;
     let timer: NodeJS.Timeout | undefined;
@@ -120,7 +114,7 @@ export class RelayManager {
         t.hostId,
         t.machineRef,
         'desktop_connect',
-        { relayId, service: t.service },
+        { relayId, service: 'rdp' },
         timeoutMs,
       );
       if (!r.ok) {

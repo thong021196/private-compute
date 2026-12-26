@@ -14,7 +14,7 @@ import { one, rows, searchWhere, where } from '../lib/sql';
 import { cleanName, slugify } from '../lib/text';
 import { inTx } from '../lib/tx';
 import { recordAudit, writeAudit } from './audit';
-import { provisionMachines } from './machines';
+import { aiCapable, linuxOs, provisionMachines } from './machines';
 import { loadPolicies } from './orgs';
 
 export const AGENT_TOKEN_PREFIX = 'pc_live_';
@@ -44,7 +44,8 @@ const agentFrom = sql`from ai_agents a join users u on u.id = a.owner_user_id le
 export const agentSelect = sql`select ${agentColumns} ${agentFrom}`;
 
 export function readScopes(s: Partial<AgentScopes> | null | undefined): AgentScopes {
-  return { ...DEFAULT_SCOPES, ...(s ?? {}) };
+  const { folders, web, hours, screen, shell } = { ...DEFAULT_SCOPES, ...s };
+  return { folders, web, hours, screen, shell };
 }
 
 export function toAgentDto(r: AgentRow): AgentDto & { tokenCreatedAt: string } {
@@ -71,17 +72,15 @@ const folderSchema = z.object({
   path: z
     .string()
     .max(1024)
-    .refine((p) => normalizeAgentPath(p) !== null, 'Use an absolute folder path like D:\\KeToan or /home/agent/work'),
+    .refine((p) => normalizeAgentPath(p) !== null, 'Use an absolute folder path like D:\\KeToan or ~/Documents'),
   mode: z.enum(['read', 'write']),
 });
 
 export const scopesPatchSchema = z.strictObject({
   folders: z.array(folderSchema).max(50).optional(),
   web: z.array(z.string().trim().min(1).max(253)).max(100).optional(),
-  apps: z.array(z.string().trim().min(1).max(100)).max(50).optional(),
-  trashOnly: z.boolean().optional(),
   hours: z.enum(['always', 'office']).optional(),
-  emailExternal: z.boolean().optional(),
+  screen: z.boolean().optional(),
   shell: z.boolean().optional(),
 });
 
@@ -90,7 +89,6 @@ function normalizeScopes(s: z.infer<typeof scopesPatchSchema>): Partial<AgentSco
   if (s.folders)
     out.folders = s.folders.map((f) => ({ path: normalizeAgentPath(f.path)?.norm ?? f.path, mode: f.mode }));
   if (s.web) out.web = [...new Set(s.web.map((w) => w.toLowerCase()))];
-  if (s.apps) out.apps = [...new Set(s.apps)];
   return out;
 }
 
@@ -199,7 +197,7 @@ export const agents: AgentService = {
         name: z.string().transform(cleanName).pipe(z.string().min(1).max(60)),
         tool: z.string().transform(cleanName).pipe(z.string().min(1).max(40)),
         ownerUserId: idSchema,
-        placement: z.enum(['new_machine', 'connect_only', 'employee_machine']),
+        placement: z.enum(['new_machine', 'employee_machine']),
         machineId: idSchema.optional(),
         hostId: idSchema.optional(),
         templateId: idSchema.optional(),
@@ -233,13 +231,19 @@ export const agents: AgentService = {
         let machineId: string | null = null;
         if (p.placement === 'employee_machine') {
           if (!p.machineId) throw new AppError('VALIDATION', 'Choose the machine', { field: 'machineId' });
-          const m = await one<{ id: string; kind: string; ownerUserId: string | null }>(
+          const m = await one<{ id: string; kind: string; os: string; ownerUserId: string | null }>(
             c.db,
-            sql`select id, kind, owner_user_id as "ownerUserId" from machines where id = ${p.machineId} and org_id = ${orgId} for update`,
+            sql`select id, kind, os, owner_user_id as "ownerUserId" from machines where id = ${p.machineId} and org_id = ${orgId} for update`,
           );
           if (!m || (!isStaff(u.role) && m.ownerUserId !== u.userId)) throw notFound('Machine');
           if ((m.kind !== 'employee' && m.kind !== 'physical') || m.ownerUserId !== p.ownerUserId) {
             throw new AppError('VALIDATION', "The AI must run on its owner's own machine", { field: 'machineId' });
+          }
+          if (!aiCapable(m)) {
+            throw new AppError('VALIDATION', 'AI agents can use Ubuntu computers only', {
+              field: 'machineId',
+              reason: 'needs_ubuntu',
+            });
           }
           const onIt = await one<{ n: number }>(
             c.db,
@@ -264,9 +268,14 @@ export const agents: AgentService = {
           if (!templateId) {
             const t = await one<{ id: string }>(
               c.db,
-              sql`select id from templates where org_id = ${orgId} and for_agents order by created_at asc, name asc limit 1`,
+              sql`select t.id from templates t join host_templates ht on ht.template_id = t.id
+                  where t.org_id = ${orgId} and ht.host_id = ${p.hostId} and ${linuxOs(sql`t.os`)} order by t.created_at, t.name limit 1`,
             );
-            if (!t) throw new AppError('VALIDATION', 'Create an AI agent template first', { field: 'templateId' });
+            if (!t)
+              throw new AppError('VALIDATION', 'This server has no Ubuntu template', {
+                field: 'templateId',
+                reason: 'needs_ubuntu',
+              });
             templateId = t.id;
           }
           const res = await provisionMachines(c, {
@@ -466,7 +475,6 @@ export const agents: AgentService = {
         tool: z.string().min(1).max(64),
         path: z.string().max(2048).optional(),
         url: z.string().max(4096).optional(),
-        app: z.string().max(200).optional(),
       }),
       action,
     );
@@ -493,7 +501,7 @@ export const agents: AgentService = {
           act,
         )
       : { allowed: false as const, reason: 'agent_not_found' };
-    const target = act.path ?? act.url ?? act.app ?? act.tool;
+    const target = act.path ?? act.url ?? act.tool;
     await writeAudit(ctx.db, [
       {
         orgId,
@@ -501,7 +509,7 @@ export const agents: AgentService = {
         actorId: agentId,
         actorLabel: a?.name ?? ctx.actor.label,
         action: 'agent.action',
-        targetType: act.path ? 'file' : act.url ? 'url' : act.app ? 'app' : 'tool',
+        targetType: act.path ? 'file' : act.url ? 'url' : 'tool',
         targetId: agentId,
         targetLabel: target.slice(0, 500),
         result: decision.allowed ? 'ok' : 'blocked',

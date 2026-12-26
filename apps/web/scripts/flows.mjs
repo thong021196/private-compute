@@ -175,8 +175,21 @@ const main = async () => {
     await shot(page, `flow-host-new-${L}`);
   });
 
+  const waitFor = async (what, fn, ms = 30000) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      const v = fn();
+      if (v) return v;
+      if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+      await sleep(300);
+    }
+  };
+
   await step('provision wizard: one person → template → host fit → person → review → job completes', async () => {
     if (!newHostId) throw new Error('no host');
+    await waitFor('the server’s templates', () =>
+      psql(`select 1 from host_templates where host_id='${newHostId}' limit 1`),
+    );
     await page.goto(`${BASE}/${L}/app/machines?new=1&host=${newHostId}`);
     await page.waitForSelector('[role="dialog"] [role="radio"]');
     const next = page.locator('[role="dialog"] .m-f .btn-primary');
@@ -316,15 +329,14 @@ const main = async () => {
   });
 
   let newAgentId = null;
-  await step('add AI agent wizard (connect only) shows the token once; rotate + scopes save', async () => {
+  await step('add AI agent wizard (a new computer) shows the token once; rotate + scopes save', async () => {
     await page.goto(`${BASE}/${L}/app/agents?new=1`);
     await page.waitForSelector('[role="dialog"]');
     await page.fill('[role="dialog"] input[data-autofocus]', `Trợ lý Nhân sự ${Date.now() % 1000}`);
     const next = page.locator('[role="dialog"] .m-f .btn-primary');
     await next.click();
-    await page.locator('[role="dialog"] [role="radio"]').nth(1).click(); // connect only
-    await next.click();
-    await page.fill('[role="dialog"] input.mono >> nth=0', 'D:\\NhanSu');
+    await next.click(); // a computer of its own
+    await page.fill('[role="dialog"] input.mono >> nth=0', '~/NhanSu');
     await next.click(); // create
     await page.waitForSelector('[role="dialog"] .code');
     const cfg = await page.locator('[role="dialog"] .code').innerText();
@@ -400,7 +412,6 @@ const main = async () => {
     if (await attach.count()) {
       await attach.click();
       const n2 = p.locator('[role="dialog"] .m-f .btn-primary');
-      await n2.click();
       await n2.click();
       await n2.click(); // attach
       await p.waitForSelector('[role="dialog"] .code');
@@ -619,12 +630,6 @@ const main = async () => {
       await a.click('button[type=submit]');
       await a.locator('.note', { hasText: /Private Compute/ }).waitFor();
       await shot(a, `flow-sso-signup-exists-${L}`);
-      // "Continue with Google" on signup for a company without it explains the next step.
-      await a.goto(`${BASE}/${L}/signup`);
-      await a.fill('input[type=email]', `owner@newco-${Date.now() % 1e5}.vn`);
-      await a.locator('button', { hasText: /Google/ }).click();
-      await a.locator('.note.err', { hasText: /Google/ }).waitFor();
-      await shot(a, `flow-signup-google-${L}`);
       await anon.close();
 
       // Remove the connection (also keeps the shared demo clean).
@@ -685,16 +690,6 @@ const main = async () => {
     if (!id || !ref) throw new Error('no machine on the new host');
     return { id, ref, name };
   };
-  const waitFor = async (what, fn, ms = 30000) => {
-    const end = Date.now() + ms;
-    for (;;) {
-      const v = fn();
-      if (v) return v;
-      if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
-      await sleep(300);
-    }
-  };
-
   await step(
     'restore a file: back up → browse the backup → restore into a dated folder (never overwrites)',
     async () => {

@@ -11,13 +11,13 @@ import {
   type BackupListResult,
   type BackupResult,
   type Capacity,
-  type DesktopService,
   type InventoryItem,
   normalizeAgentPath,
   PROVISION_STEPS,
   RESTORE_STEPS,
   type RestoreFileResult,
   type RestoreVmResult,
+  type TemplateItem,
   type ToolName,
 } from '@pc/protocol';
 import { renderDesktop } from '../png';
@@ -48,7 +48,7 @@ interface MockVm {
   ramMb: number;
   diskGb: number;
   ip: string;
-  users: string[];
+  account: string | null;
   browserUrl: string | null;
   lastClick: { x: number; y: number } | null;
   typed: string;
@@ -181,8 +181,16 @@ export class MockDriver implements Driver {
     return [...this.vms.values()].map((vm) => ({ externalRef: vm.ref, status: vm.status, ip: vm.ip }));
   }
 
+  async templates(): Promise<TemplateItem[]> {
+    return [
+      { ref: 'mock-office', name: 'Office', os: 'Windows 11', apps: 'Office, Zalo, Chrome' },
+      { ref: 'mock-accounting', name: 'Accounting', os: 'Windows 11', apps: 'MISA, Excel' },
+      { ref: 'mock-ubuntu', name: 'Ubuntu', os: 'Ubuntu', apps: 'Chrome, LibreOffice' },
+    ];
+  }
+
   /** The mock has no guest OS: with `desktop` ("host:port") every running VM shows that real desktop. */
-  async desktopTarget(ref: string, _service: DesktopService) {
+  async desktopTarget(ref: string) {
     await this.load();
     const vm = this.vms.get(ref);
     if (!vm) throw new DriverError('NOT_FOUND', 'machine not found');
@@ -232,7 +240,7 @@ export class MockDriver implements Driver {
       ramMb: spec.ramMb,
       diskGb: spec.diskGb,
       ip: `10.20.${Math.floor(this.seq / 250) % 250}.${(this.seq % 250) + 2}`,
-      users: [],
+      account: null,
       browserUrl: null,
       lastClick: null,
       typed: '',
@@ -246,7 +254,7 @@ export class MockDriver implements Driver {
       vm.status = 'running';
       // 4. user account
       await this.step(user.key, user.progress, onProgress);
-      if (spec.userEmail) vm.users.push(spec.userEmail);
+      vm.account = spec.account?.username ?? null;
       await this.save();
     } catch (e) {
       this.vms.delete(ref);
@@ -459,7 +467,7 @@ export class MockDriver implements Driver {
       ramMb: input.ramMb,
       diskGb: input.diskGb,
       ip: `10.20.${Math.floor(this.seq / 250) % 250}.${(this.seq % 250) + 2}`,
-      users: [],
+      account: null,
       browserUrl: null,
       lastClick: null,
       typed: '',

@@ -52,6 +52,11 @@ Every one of the 72,000 requests returned 200.
 Rerun on 24 December 2026 (constant arrivals, after the screen relay): p95 **11 ms** and p99 24 ms at peak, p95 22 ms and
 p99 54 ms at 2×, 36,000 requests, no errors. The table above keeps the slower day.
 
+Rerun on 26 December 2026 (new computers' accounts, templates from servers, several gateways): the test machine was slower that
+day, so the version of 25 December was measured next to the new one. Peak passes for both, with p95 between 62 and 129 ms (new)
+and 70 and 85 ms (old), and no errors. **At 2× peak both were overloaded** (p95 7 to 23 s new, 7 to 9 s old, still no errors): on a
+machine of this size do not plan for more than the peak, and add a second server for headroom.
+
 **Run-to-run spread.** The same test was run 7 times during the day, on the same server code:
 
 - Peak (200 req/s): p95 was always between 17 and 44 ms, and p99 between 32 and 96 ms.

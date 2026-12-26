@@ -18,7 +18,6 @@ import { one, rows } from './lib/sql';
 import { dbTx } from './lib/tx';
 import { runMigrations } from './migrations';
 import { type AuditEntry, writeAudit } from './services/audit';
-import { starterTemplates } from './services/orgs';
 
 export const DEMO_ORG_SLUG = 'minh-an';
 export const DEMO_TOTP_SECRET = 'PCDEMOMINHANTOTPSECRETKEYABCDEFG';
@@ -179,20 +178,25 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
             values (${orgId}, ${uid[p.key]}, ${p.role}::role, ${p.status}::member_status, ${vn(p.joined, '09:00', now)}, ${seen})`,
       );
     }
-    const tplRefs = ['tpl-office-w11', 'tpl-accounting-w11', 'tpl-sales-w11', 'tpl-agent-w11', 'tpl-agent-ubuntu2404'];
+    // The same three that the mock server reports when it connects.
+    const DEMO_TEMPLATES = [
+      { ref: 'mock-office', name: 'Office', os: 'Windows 11', apps: 'Office, Zalo, Chrome' },
+      { ref: 'mock-accounting', name: 'Accounting', os: 'Windows 11', apps: 'MISA, Excel' },
+      { ref: 'mock-ubuntu', name: 'Ubuntu', os: 'Ubuntu', apps: 'Chrome, LibreOffice' },
+    ];
     const tpl: string[] = [];
-    for (const [i, t] of starterTemplates('vi').entries()) {
+    for (const [i, t] of DEMO_TEMPLATES.entries()) {
       const id = newId('tpl');
       tpl.push(id);
       await tx.execute(
-        sql`insert into templates (id, org_id, name, os, apps, for_agents, source_ref, created_at)
-            values (${id}, ${orgId}, ${t.name}, ${t.os}, ${t.apps}, ${t.forAgents}, ${tplRefs[i] ?? ''}, ${vn(-47, `08:3${i}`, now)})`,
+        sql`insert into templates (id, org_id, name, os, apps, created_at)
+            values (${id}, ${orgId}, ${t.name}, ${t.os}, ${t.apps}, ${vn(-47, `08:3${i}`, now)})`,
       );
     }
-    const [tOffice, tAcc, tSales, tAgentWin, tAgentLinux] = tpl as [string, string, string, string, string];
+    const [tOffice, tAcc, tUbuntu] = tpl as [string, string, string];
     const groups: [string, string, Key[]][] = [
       ['Kế toán', tAcc, ['lan', 'khoa']],
-      ['Bán hàng', tSales, ['thu', 'nam', 'ha']],
+      ['Bán hàng', tOffice, ['thu', 'nam', 'ha']],
       ['Kỹ thuật', tOffice, ['hoang', 'khoa']],
       ['Ban giám đốc', tOffice, ['minh']],
     ];
@@ -247,6 +251,10 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
             values (${h.id}, ${orgId}, ${h.name}, ${h.location}, 'mock', 'online', ${h.os}, ${h.cores}, ${h.ram}, ${h.disk}, ${h.used}, ${h.cpu}, '2.4.1',
                     ${h.ip}, ${sha256(token)}, now(), ${vn(h.since, '10:00', now)})`,
       );
+      for (const [i, t] of DEMO_TEMPLATES.entries())
+        await tx.execute(
+          sql`insert into host_templates (host_id, template_id, source_ref) values (${h.id}, ${tpl[i]}, ${t.ref})`,
+        );
     }
 
     // ---- machines (13: 9 on Hà Nội, 3 on kế toán, 1 physical) ----
@@ -364,7 +372,7 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
         kind: 'shared',
         host: hHN,
         owner: null,
-        tpl: tSales,
+        tpl: tOffice,
         vcpu: 2,
         ram: 4096,
         disk: 80,
@@ -380,13 +388,13 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
         kind: 'agent',
         host: hHN,
         owner: null,
-        tpl: tAgentWin,
+        tpl: tUbuntu,
         vcpu: 2,
         ram: 4096,
         disk: 80,
         status: 'running',
         backup: 'local',
-        os: W,
+        os: 'Ubuntu',
         created: -30,
       },
       {
@@ -395,7 +403,7 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
         kind: 'agent',
         host: hHN,
         owner: null,
-        tpl: tAgentLinux,
+        tpl: tUbuntu,
         vcpu: 2,
         ram: 4096,
         disk: 80,
@@ -441,13 +449,13 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
         kind: 'agent',
         host: hKT,
         owner: null,
-        tpl: tAgentWin,
+        tpl: tUbuntu,
         vcpu: 2,
         ram: 4096,
         disk: 80,
         status: 'running',
         backup: 'local',
-        os: W,
+        os: 'Ubuntu',
         created: -44,
       },
       {
@@ -509,10 +517,8 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
             { path: 'D:\\KeToan\\MauBieu', mode: 'read' },
           ],
           web: ['hoadondientu.gdt.gov.vn', '*.minhan.vn'],
-          apps: ['File Explorer', 'Excel', 'MISA', 'Trình duyệt'],
-          trashOnly: true,
           hours: 'always',
-          emailExternal: false,
+          screen: true,
           shell: false,
         },
       },
@@ -529,10 +535,8 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
         scopes: {
           folders: [{ path: 'D:\\DonHang', mode: 'write' }],
           web: ['*.minhan.vn'],
-          apps: ['Excel', 'Trình duyệt'],
-          trashOnly: true,
           hours: 'office',
-          emailExternal: true,
+          screen: true,
           shell: false,
         },
       },
@@ -552,10 +556,8 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
             { path: '/srv/data', mode: 'read' },
           ],
           web: [],
-          apps: [],
-          trashOnly: true,
           hours: 'always',
-          emailExternal: false,
+          screen: true,
           shell: true,
         },
       },
@@ -572,10 +574,8 @@ export async function seedDemo(db: Db, opts: { reset?: boolean } = {}): Promise<
         scopes: {
           folders: [{ path: 'C:\\Users\\hoang\\scripts', mode: 'write' }],
           web: ['*.minhan.vn'],
-          apps: ['PowerShell', 'VS Code'],
-          trashOnly: true,
           hours: 'always',
-          emailExternal: false,
+          screen: true,
           shell: true,
         },
       },

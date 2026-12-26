@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { dnsName, ProxmoxDriver, parseDiskSizeGb, toQemuKeys, upidNode } from '../src/drivers/proxmox';
-import { DriverError, type VmSpec } from '../src/drivers/types';
+import { dnsName, ProxmoxDriver, parseDiskSizeGb, upidNode } from '../src/drivers/proxmox';
+import type { VmSpec } from '../src/drivers/types';
 import { FakePve } from './fakes/fake-pve';
 
+const account = { username: 'pc', password: 'A1-long-enough-password' };
 const spec = (over: Partial<VmSpec> = {}): VmSpec => ({
   machineId: 'mch_7f3k92qd',
   name: 'Máy của Lan',
@@ -11,9 +12,7 @@ const spec = (over: Partial<VmSpec> = {}): VmSpec => ({
   ramMb: 8192,
   diskGb: 120,
   templateRef: '9001',
-  kind: 'employee',
-  userEmail: 'lan@minhan.vn',
-  userName: 'Trần Lan',
+  account,
   ...over,
 });
 
@@ -44,10 +43,6 @@ describe('Proxmox helpers', () => {
     expect(parseDiskSizeGb('local:105/vm-105-disk-0.qcow2,iothread=1,size=1T')).toBe(1024);
     expect(parseDiskSizeGb('local-lvm:vm-105-disk-0,size=512M')).toBe(0.5);
     expect(parseDiskSizeGb(undefined)).toBeNull();
-    expect(toQemuKeys(['Ctrl', 'Alt', 'Delete'])).toBe('ctrl-alt-delete');
-    expect(toQemuKeys(['enter'])).toBe('ret');
-    expect(toQemuKeys(['win', 'r'])).toBe('meta_l-r');
-    expect(() => toQemuKeys(['ctrl', '; rm -rf /'])).toThrow(DriverError);
     expect(dnsName('pc-', 'Máy của Lan Đức')).toBe('pc-may-cua-lan-duc');
     expect(dnsName('pc-', 'mch_7f3k92qd')).toBe('pc-mch-7f3k92qd');
   });
@@ -76,7 +71,7 @@ describe('ProxmoxDriver against the fake PVE API', () => {
   it('provisions: clone template → config → grow disk → start → guest agent → add user', async () => {
     const steps: string[] = [];
     const res = await driver.createVm(spec(), (s) => steps.push(s));
-    expect(steps).toEqual(['reserve_resources', 'create_disk', 'boot_install_connector', 'create_user']);
+    expect(steps).toEqual(['reserve_resources', 'create_disk', 'start_computer', 'create_user']);
     expect(res.externalRef).toBe('100');
     expect(res.ip).toBe('10.10.0.110');
     const vm = pve.vms.get(100);
@@ -94,11 +89,7 @@ describe('ProxmoxDriver against the fake PVE API', () => {
     const polls = pve.requests.filter((r) => r.path.includes('/tasks/'));
     expect(polls.length).toBeGreaterThanOrEqual(4 * 3);
     expect(polls[0]?.path).toMatch(/^\/nodes\/pve1\/tasks\/UPID%3Apve1%3A/);
-    // user account created through the in-guest connector with array-encoded command
-    expect(pve.execs).toContainEqual({
-      vmid: 100,
-      command: ['/usr/local/bin/pc-connector', 'add-user', '--email', 'lan@minhan.vn', '--name', 'Trần Lan'],
-    });
+    expect(pve.accounts).toEqual([{ vmid: 100, ...account }]);
     // inventory only reports pc- machines, not templates
     expect(await driver.inventory()).toEqual([{ externalRef: '100', status: 'running', ip: '10.10.0.110' }]);
   });
@@ -115,7 +106,7 @@ describe('ProxmoxDriver against the fake PVE API', () => {
       pollMs: 5,
       guestAgentTimeoutMs: 2000,
     });
-    const res = await d.createVm(spec({ userEmail: null }), () => {});
+    const res = await d.createVm(spec(), () => {});
     expect(res.externalRef).toBe('100');
     const slow = new ProxmoxDriver({
       baseUrl: pve.url,
@@ -152,7 +143,7 @@ describe('ProxmoxDriver against the fake PVE API', () => {
   });
 
   it('powers, resizes (stop → config → grow → start), backs up and deletes', async () => {
-    const { externalRef: ref } = await driver.createVm(spec({ userEmail: null }), () => {});
+    const { externalRef: ref } = await driver.createVm(spec(), () => {});
     await driver.stop(ref);
     expect(pve.vms.get(100)?.status).toBe('stopped');
     expect(pve.requests.find((r) => r.path.endsWith('/status/shutdown'))?.params).toMatchObject({
@@ -191,61 +182,36 @@ describe('ProxmoxDriver against the fake PVE API', () => {
     await driver.delete(ref); // idempotent
   });
 
-  it('runs agent actions through the guest agent and sendkey', async () => {
-    const { externalRef: ref } = await driver.createVm(spec({ userEmail: null }), () => {});
-    const vm = pve.vms.get(Number(ref));
-    if (!vm) throw new Error('vm missing');
-    await driver.action(ref, 'write_file', { path: '/home/agent/Documents/a.txt', content: 'xin chào' });
-    expect(vm.fs.get('/home/agent/Documents/a.txt')).toBe('xin chào');
-    expect(await driver.action(ref, 'read_file', { path: '/home/agent/Documents/a.txt' })).toMatchObject({
-      content: 'xin chào',
-    });
-    const big = 'b'.repeat(70 * 1024);
-    await driver.action(ref, 'write_file', { path: '/home/agent/big.txt', content: big });
-    expect(vm.fs.get('/home/agent/big.txt')).toBe(big); // streamed through the connector
-    const list = (await driver.action(ref, 'list_files', { path: '/home/agent/Documents' })) as {
-      entries: { name: string; type: string; size: number }[];
-    };
-    expect(list.entries).toEqual([
-      { name: 'a.txt', type: 'file', size: Buffer.byteLength('xin chào'), modifiedAt: '2024-12-19T00:24:50.500Z' },
-    ]);
-    await driver.action(ref, 'move_to_trash', { path: '/home/agent/Documents/a.txt' });
-    expect(vm.fs.has('/home/agent/Documents/a.txt')).toBe(false);
-    await expect(driver.action(ref, 'move_to_trash', { path: '/home/agent/Documents/a.txt' })).rejects.toThrow(
-      /No such file/,
-    );
-    expect(await driver.action(ref, 'run_command', { command: 'echo ok' })).toEqual({
-      exitCode: 0,
-      stdout: 'ok\n',
-      stderr: '',
-    });
-    await driver.action(ref, 'press_keys', { keys: ['ctrl', 's'] });
-    expect(pve.sentKeys).toEqual([{ vmid: 100, key: 'ctrl-s' }]);
-    await driver.action(ref, 'open_url', { url: 'https://crm.minhan.vn/?a=1&b=2' });
-    expect(pve.execs.at(-1)?.command).toEqual(['xdg-open', 'https://crm.minhan.vn/?a=1&b=2']);
-    await driver.action(ref, 'type_text', { text: 'Xin chào' });
-    expect(pve.execs.at(-1)).toMatchObject({
-      command: ['/usr/local/bin/pc-connector', 'type', '--stdin'],
-      input: 'Xin chào',
-    });
-    expect(await driver.action(ref, 'screenshot', {})).toEqual({ mimeType: 'image/png', data: 'iVBORw0KGgo=' });
+  it('passes what an AI agent does on to the service inside an Ubuntu computer, whatever its size or language', async () => {
+    const { externalRef: ref } = await driver.createVm(spec(), () => {});
+    pve.onAction = (_tool, args) => ({ echo: args });
+    for (const text of ['Xin chào', 'ộ'.repeat(70 * 1024)])
+      expect(await driver.action(ref, 'type_text', { text })).toEqual({ echo: { text } });
+    expect(pve.actions.map((a) => a.tool)).toEqual(['type_text', 'type_text']);
     await driver.stop(ref);
     await expect(driver.action(ref, 'screenshot', {})).rejects.toMatchObject({ code: 'NOT_RUNNING' });
   });
 
-  it('uses Windows-safe commands on Windows guests', async () => {
-    const { externalRef: ref } = await driver.createVm(
-      spec({ templateRef: '9000', os: 'Windows 11', userEmail: null }),
-      () => {},
-    );
-    await driver.action(ref, 'open_url', { url: 'https://x.vn/?a=1&calc' });
-    expect(pve.execs.at(-1)?.command).toEqual([
-      'rundll32.exe',
-      'url.dll,FileProtocolHandler',
-      'https://x.vn/?a=1&calc',
+  it('sets up a Windows computer with PowerShell and keeps AI agents to Ubuntu', async () => {
+    const sent: { script: string; input: string }[] = [];
+    pve.powershell = (script, input) => {
+      sent.push({ script, input });
+      return '';
+    };
+    const { externalRef: ref } = await driver.createVm(spec({ templateRef: '9000', os: 'Windows 11' }), () => {});
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.script).toContain('New-LocalUser');
+    expect(sent[0]?.script).not.toContain(account.password);
+    expect(JSON.parse(sent[0]?.input ?? '')).toEqual(account);
+    await expect(driver.action(ref, 'screenshot', {})).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+  });
+
+  it('offers the templates that new computers can be made from', async () => {
+    pve.addVm({ vmid: 9002, name: 'no-guest-agent', template: true });
+    expect(await driver.templates()).toEqual([
+      { ref: '9000', name: 'tpl-win11', os: 'Windows 11', apps: '' },
+      { ref: '9001', name: 'tpl-ubuntu', os: 'Ubuntu', apps: 'Chrome, LibreOffice' },
     ]);
-    await driver.action(ref, 'run_command', { command: 'dir' }).catch(() => undefined);
-    expect(pve.execs.at(-1)?.command).toEqual(['cmd.exe', '/d', '/c', 'dir']);
   });
 
   it('validates vmids before building URLs', async () => {

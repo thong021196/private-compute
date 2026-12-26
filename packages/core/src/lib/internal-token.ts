@@ -38,8 +38,11 @@ export function signInternalToken(
 export function verifyInternalToken(
   token: string,
   aud: string,
-  key: Buffer = internalKey(),
-  now = Date.now(),
+  {
+    key = internalKey(),
+    now = Date.now(),
+    maxTtlMs = 5 * 60_000,
+  }: { key?: Buffer; now?: number; maxTtlMs?: number } = {},
 ): InternalTokenPayload | null {
   if (typeof token !== 'string' || token.length > 8192) return null;
   const dot = token.indexOf('.');
@@ -57,6 +60,6 @@ export function verifyInternalToken(
   if (!p || typeof p !== 'object') return null;
   const o = p as Record<string, unknown>;
   if (o.aud !== aud || typeof o.orgId !== 'string' || typeof o.hostId !== 'string') return null;
-  if (typeof o.exp !== 'number' || o.exp <= now || o.exp > now + 5 * 60_000) return null;
+  if (typeof o.exp !== 'number' || o.exp <= now || o.exp > now + maxTtlMs) return null;
   return o as InternalTokenPayload;
 }

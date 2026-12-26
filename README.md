@@ -18,7 +18,7 @@ Machines and data stay on the company's hardware, and a full audit log records w
 | **Support staff** | See machine status, restart machines, and view an employee's screen **only after that employee accepts**. |
 | **Employees** (`/me`) | Open their own computers in the browser or as an installable app. Add their office PC. Attach an AI agent to their own machine to work 24/7, then watch, pause, take over or stop it. |
 | **AI agents** (MCP) | Work on their own machine through an MCP endpoint, limited to the scopes a human granted. Every tool call is checked and logged. |
-| **Platform operator** (`/ops`) | Fleet health, SLOs, staged host-agent rollout and the list of organisations. No access to customer screens or files. |
+| **Platform operator** (`/ops`) | Fleet health and the list of organisations. No access to customer screens or files. |
 
 There are no approval queues. The only consent step is an employee accepting a screen-view request on their own
 machine. Sign-in always uses two steps: a passkey, an authenticator app or SSO, plus recovery codes.
@@ -109,16 +109,18 @@ bash scripts/ci.sh --scale           # + 3,000 orgs / 10,000 users, 4,200 hosts 
 
 ## Known limits
 
-- Hyper-V and Proxmox VE are tested against protocol-faithful emulators and fixtures, not real hypervisors
-  (see [docs/testing.md](docs/testing.md)). Run the host agent on a real server before going live.
+- No real Proxmox VE or Hyper-V server was available. The Proxmox driver runs real virtual machines behind a small stand-in for
+  Proxmox VE; Hyper-V is tested through the commands it generates; no Windows virtual computer was ever started
+  (see [docs/testing.md](docs/testing.md)). Try the host agent on a real server before going live.
 - Screens are tested with real guacd and a real RDP server on Linux. The Windows installer is tested under Wine, not
   yet on real Windows. Windows Home cannot be used: it has no Remote Desktop host.
 - `PrivateCompute-Setup.exe` is unsigned until you build it with your code-signing certificate, so Windows warns.
 - Host agents do not update themselves: run the installer again.
 - SSO is OpenID Connect (Google, Microsoft Entra ID, any OIDC provider). SAML and a "require SSO" switch are not built.
-- Prices are placeholders (`[PRICE]`).
-- Virtual computers are backed up on their own server. PCs and VPSs that people add themselves are not backed up.
-- Several gateways need host affinity (each host agent stays on one gateway). MCP sessions are stateless.
+- Prices are not set: the site says "to be announced".
+- Virtual computers are backed up on their own server. Files on added Ubuntu computers are backed up when `PC_BACKUP_REMOTE` is set; Windows PCs are not backed up. AI agents work on Ubuntu computers only.
+- Several servers can run behind a load balancer (deploy/README.md); the PostgreSQL database and the load balancer are yours to
+  keep available. A screen that was open on the failed server comes back after some 10 seconds.
 - Single-file restore on Proxmox needs a Proxmox Backup Server storage.
 
 ## License

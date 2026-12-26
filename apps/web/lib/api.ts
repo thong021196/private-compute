@@ -176,6 +176,13 @@ function json(data: unknown, status = 200, headers: Record<string, string> = {})
   });
 }
 
+/** A failed query's own message lists its values (addresses, hashes): log what the database said instead. */
+function describe(e: unknown): unknown {
+  if (!(e instanceof Error)) return e;
+  const frames = e.stack?.match(/^ {4}at .*$/gm)?.join('\n') ?? '';
+  return `${e.cause instanceof Error ? e.cause.message : e.message}\n${frames}`;
+}
+
 export function errorResponse(e: unknown, req?: Request): Response {
   if (isAppError(e)) {
     const headers: Record<string, string> = {};
@@ -189,7 +196,7 @@ export function errorResponse(e: unknown, req?: Request): Response {
     return json(new AppError('VALIDATION', 'Invalid value').toJSON(), 400);
   // Never log request bodies or headers (may contain codes / tokens).
   const where = req ? `${req.method} ${new URL(req.url).pathname}` : '';
-  console.error(`[api] ${where} failed:`, e instanceof Error ? (e.stack ?? e.message) : e);
+  console.error(`[api] ${where} failed:`, describe(e));
   return json(new AppError('INTERNAL', 'Something went wrong').toJSON(), 500);
 }
 

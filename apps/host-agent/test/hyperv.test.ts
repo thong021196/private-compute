@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { HyperVDriver, virtualKeyCode } from '../src/drivers/hyperv';
+import { HyperVDriver } from '../src/drivers/hyperv';
 import { encodeCommand, jsonArray, type PsExecutor, psInt, psQuote, psVmName } from '../src/drivers/powershell';
 import type { VmSpec } from '../src/drivers/types';
 
@@ -68,6 +68,7 @@ function fakeExec(rules: [RegExp, string | ((s: string) => string)][]) {
   return { exec, scripts };
 }
 
+const account = { username: 'pc', password: "A1-it's-long-enough" };
 const spec = (over: Partial<VmSpec> = {}): VmSpec => ({
   machineId: 'mch_7f3k92qd',
   name: 'Máy của Lan',
@@ -76,9 +77,7 @@ const spec = (over: Partial<VmSpec> = {}): VmSpec => ({
   ramMb: 8192,
   diskGb: 120,
   templateRef: 'D:\\PC\\Templates\\office-standard.vhdx',
-  kind: 'employee',
-  userEmail: 'lan@minhan.vn',
-  userName: 'Trần Lan',
+  account,
   ...over,
 });
 
@@ -102,13 +101,6 @@ describe('PowerShell quoting', () => {
     expect(jsonArray('{"a":1}')).toEqual([{ a: 1 }]);
     expect(jsonArray('[{"a":1},{"a":2}]')).toHaveLength(2);
   });
-
-  it('maps keys to Windows virtual-key codes', () => {
-    expect(['ctrl', 'shift', 'a', '7', 'f5', 'enter', 'win'].map(virtualKeyCode)).toEqual([
-      0x11, 0x10, 0x41, 0x37, 0x74, 0x0d, 0x5b,
-    ]);
-    expect(() => virtualKeyCode('ctrl;calc')).toThrow(/unsupported key/);
-  });
 });
 
 describe('HyperVDriver', () => {
@@ -129,6 +121,13 @@ describe('HyperVDriver', () => {
     ]);
     expect(scripts.at(-1)).toContain("$_.Notes -like 'pc:*'");
     expect(await d.describeOs()).toBe('Microsoft Windows Server 2022 Datacenter');
+  });
+
+  it('offers every disk in the templates folder as a template', async () => {
+    const one = { ref: 'C:\\ProgramData\\PrivateCompute\\Templates\\Kế toán.vhdx', name: 'Kế toán', apps: 'MISA\r\n' };
+    const d = new HyperVDriver({ executor: fakeExec([[/Filter \*\.vhdx/, JSON.stringify(one)]]).exec });
+    expect(await d.templates()).toEqual([{ ...one, os: 'Windows', apps: 'MISA' }]);
+    expect(await new HyperVDriver({ executor: fakeExec([]).exec }).templates()).toEqual([]);
   });
 
   it('parses a single-VM inventory and ignores link-local addresses', async () => {
@@ -152,7 +151,7 @@ describe('HyperVDriver', () => {
     });
     const steps: string[] = [];
     const res = await d.createVm(spec(), (s) => steps.push(s));
-    expect(steps).toEqual(['reserve_resources', 'create_disk', 'boot_install_connector', 'create_user']);
+    expect(steps).toEqual(['reserve_resources', 'create_disk', 'start_computer', 'create_user']);
     expect(res).toEqual({ externalRef: 'pc-mch-7f3k92qd', ip: '10.0.5.23' });
     const create = scripts.find((s) => s.includes('New-VM')) ?? '';
     const lines = create.split('\n');
@@ -171,25 +170,18 @@ describe('HyperVDriver', () => {
     expect(lines[5]).toContain("-SecureBootTemplate 'MicrosoftWindows'");
     expect(lines[6]).toContain("-Notes 'pc:mch_7f3k92qd'");
     expect(scripts).toContain("Start-VM -Name 'pc-mch-7f3k92qd'");
-    const user = scripts.find((s) => s.includes('add-user')) ?? '';
+    const user = scripts.find((s) => s.includes('New-LocalUser')) ?? '';
     expect(user).toMatch(
       /^Invoke-Command -VMName 'pc-mch-7f3k92qd' -Credential \(Import-Clixml -LiteralPath '.+guest-credential\.xml'\)/,
     );
-    expect(tokenize(user).literals.slice(-3)).toEqual([
-      'C:\\Program Files\\PrivateCompute\\pc-connector.exe',
-      'lan@minhan.vn',
-      'Trần Lan',
-    ]);
+    expect(JSON.parse(tokenize(user).literals.at(-1) ?? '')).toEqual(account);
   });
 
-  it('uses the Linux secure boot template for Linux guests and refuses when capacity is short', async () => {
+  it('refuses when capacity is short', async () => {
     const { exec, scripts } = fakeExec([[/FreePhysicalMemory/, '{"freeRamMb":2048,"freeDiskGb":3000}']]);
     const d = new HyperVDriver({ executor: exec });
     await expect(d.createVm(spec(), () => {})).rejects.toMatchObject({ code: 'CAPACITY' });
     expect(scripts.some((s) => s.includes('New-VM'))).toBe(false);
-    expect(d.createVmScript('pc-x', spec({ os: 'Ubuntu 24.04' }), 'D:\\t.vhdx')).toContain(
-      "'MicrosoftUEFICertificateAuthority'",
-    );
     await expect(
       new HyperVDriver({ executor: exec }).createVm(spec({ templateRef: null }), () => {}),
     ).rejects.toMatchObject({ code: 'INVALID' });
@@ -248,71 +240,6 @@ describe('HyperVDriver', () => {
     await expect(
       new HyperVDriver({ executor: exec }).resize('pc-a', { vcpu: 2, ramMb: 4096, diskGb: 10 }),
     ).rejects.toMatchObject({ code: 'INVALID' });
-  });
-
-  it('builds agent actions with every argument as an inert literal', async () => {
-    const d = new HyperVDriver({ executor: fakeExec([]).exec });
-    const evil = "C:\\Users\\agent\\a'; Remove-Item -Recurse -Force C:\\ ; $(Stop-Computer) '\u2019.txt";
-    for (const tool of ['list_files', 'read_file', 'move_to_trash'] as const) {
-      const s = d.actionScript('pc-a', tool, { path: evil });
-      const { code, literals } = tokenize(s);
-      expect(literals.at(-1)).toBe(evil);
-      expect(code).not.toContain('Remove-Item -Recurse -Force C:');
-      expect(code).not.toContain('Stop-Computer');
-    }
-    const w = tokenize(d.actionScript('pc-a', 'write_file', { path: 'C:\\a.txt', content: "x'); calc; ('" }));
-    expect(w.literals.slice(-2)).toEqual(['C:\\a.txt', "x'); calc; ('"]);
-    const run = tokenize(d.actionScript('pc-a', 'run_command', { command: 'dir & whoami' }));
-    expect(run.literals.at(-1)).toBe('dir & whoami');
-    const url = tokenize(d.actionScript('pc-a', 'open_url', { url: "https://x.vn/?q=';calc;'" }));
-    expect(url.literals.at(-1)).toBe("https://x.vn/?q=';calc;'");
-    const typed = tokenize(d.actionScript('pc-a', 'type_text', { text: "hello 'world'" }));
-    expect(typed.code).toContain('MethodName TypeText');
-    expect(typed.literals.at(-1)).toBe("hello 'world'");
-    const unicode = d.actionScript('pc-a', 'type_text', { text: 'Xin chào' });
-    expect(unicode).toContain('Invoke-Command'); // non-ASCII goes through the connector
-    const keys = d.actionScript('pc-a', 'press_keys', { keys: ['ctrl', 'shift', 'esc'] });
-    expect(keys.match(/PressKey/g)).toHaveLength(3);
-    expect(
-      keys.indexOf('keyCode = [int32]27 } | Out-Null\nInvoke-CimMethod -InputObject $kb -MethodName ReleaseKey'),
-    ).toBeGreaterThan(0);
-    const click = d.actionScript('pc-a', 'click', { x: 10, y: 20, button: 'right', double: true });
-    expect(click).toContain('horizontalPosition = [int32]10; verticalPosition = [int32]20');
-    expect(click).toContain('1..2 |');
-    expect(click).toContain('buttonIndex = [int32]2');
-    expect(() => d.actionScript('pc-a', 'click', { x: '1; calc', y: 2 })).toThrow();
-    const shot = d.actionScript('pc-a', 'screenshot', {});
-    expect(shot).toContain("-Filter 'ElementName=''pc-a'''");
-    expect(shot).toContain('GetVirtualSystemThumbnailImage');
-  });
-
-  it('parses action outputs (list, read, run, screenshot RGB565 → PNG)', async () => {
-    const thumb = Buffer.alloc(4 * 2 * 2, 0xff).toString('base64'); // 4x2 white RGB565
-    const { exec } = fakeExec([
-      [/Get-ChildItem -LiteralPath \$p/, fixture('list.json')],
-      [/ReadAllText/, 'line 1\r\nline 2  \r\n'],
-      [/cmd\.exe/, fixture('run.json')],
-      [/GetVirtualSystemThumbnailImage/, `${thumb}\r\n`],
-      [/WriteAllText/, '11\r\n'],
-    ]);
-    const d = new HyperVDriver({ executor: exec, screenshotSize: { width: 4, height: 2 } });
-    const list = (await d.action('pc-a', 'list_files', { path: 'C:\\Users\\agent\\Documents' })) as {
-      entries: unknown[];
-    };
-    expect(list.entries).toHaveLength(2);
-    expect(await d.action('pc-a', 'read_file', { path: 'C:\\a.txt' })).toEqual({
-      path: 'C:\\a.txt',
-      content: 'line 1\r\nline 2  ',
-      size: 16,
-    });
-    expect(await d.action('pc-a', 'run_command', { command: 'dir' })).toMatchObject({ exitCode: 0 });
-    expect(await d.action('pc-a', 'write_file', { path: 'C:\\a.txt', content: 'hello world' })).toEqual({
-      path: 'C:\\a.txt',
-      bytes: 11,
-    });
-    const shot = (await d.action('pc-a', 'screenshot', {})) as { data: string; width: number };
-    expect(shot.width).toBe(4);
-    expect(Buffer.from(shot.data, 'base64').subarray(1, 4).toString()).toBe('PNG');
   });
 
   it('maps "VM not found" errors to NOT_FOUND', async () => {
@@ -465,7 +392,7 @@ describe('HyperVDriver restore (command builder + fixtures)', () => {
       .catch((e: unknown) => e);
     expect(errorCodeOf(e2)).toBe('DISK_FULL');
     const e3 = await fail('Invoke-Command : Access is denied.')
-      .action('pc-x', 'list_files', { path: 'C:\\' })
+      .start('pc-x')
       .catch((e: unknown) => e);
     expect(errorCodeOf(e3)).toBe('AUTH_FAILED');
   });
@@ -475,17 +402,17 @@ describe('desktopTarget (where the screen relay connects)', () => {
   const at = (vm: unknown) => new HyperVDriver({ executor: fakeExec([[/Get-VM/, JSON.stringify(vm)]]).exec });
   it('uses the live address Windows reports, never a link-local one', async () => {
     const d = at({ state: 'Running', ips: ['fe80::1', '169.254.3.4', '10.0.5.21'] });
-    expect(await d.desktopTarget('pc-lan', 'rdp')).toEqual({ host: '10.0.5.21', port: 3389 });
-    expect(await at({ state: 'Running', ips: '10.0.5.22' }).desktopTarget('pc-lan', 'ssh')).toEqual({
+    expect(await d.desktopTarget('pc-lan')).toEqual({ host: '10.0.5.21', port: 3389 });
+    expect(await at({ state: 'Running', ips: '10.0.5.22' }).desktopTarget('pc-lan')).toEqual({
       host: '10.0.5.22',
-      port: 22,
+      port: 3389,
     });
   });
   it('says so when the computer is off or still starting', async () => {
-    await expect(at({ state: 'Off', ips: [] }).desktopTarget('pc-lan', 'rdp')).rejects.toMatchObject({
+    await expect(at({ state: 'Off', ips: [] }).desktopTarget('pc-lan')).rejects.toMatchObject({
       code: 'NOT_RUNNING',
     });
-    await expect(at({ state: 'Running', ips: null }).desktopTarget('pc-lan', 'rdp')).rejects.toMatchObject({
+    await expect(at({ state: 'Running', ips: null }).desktopTarget('pc-lan')).rejects.toMatchObject({
       code: 'TIMEOUT',
     });
   });

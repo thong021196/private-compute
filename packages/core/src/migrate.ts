@@ -8,9 +8,11 @@ runMigrations(db)
   .then(async () => {
     console.log('migrations applied');
     const r = await reencryptSecrets(db);
-    const n = r.totp + r.ssoClientSecrets;
+    const n = r.totp + r.ssoClientSecrets + r.backupPasswords;
     if (n > 0 || r.failed > 0) {
-      console.log(`secrets re-encrypted: ${n} (totp ${r.totp}, sso ${r.ssoClientSecrets}), failed ${r.failed}`);
+      console.log(
+        `secrets re-encrypted: ${n} (totp ${r.totp}, sso ${r.ssoClientSecrets}, backups ${r.backupPasswords}), failed ${r.failed}`,
+      );
     }
     return db.$client.end();
   })

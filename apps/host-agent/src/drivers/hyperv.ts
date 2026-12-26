@@ -5,8 +5,8 @@
  * - Disks: differencing VHDX on the template's parent VHDX (`New-VHD -Differencing`), grown with Resize-VHD.
  * - VMs: `New-VM -Generation 2`, `Set-VMProcessor`, `Set-VMMemory`, notes tag `pc:<machineId>`.
  * - Backups: `Checkpoint-VM` (production checkpoint) + `Export-VM`, then the checkpoint is merged.
- * - Agent actions: screen/mouse/keyboard through Msvm_* CIM classes on the host; files and
- *   commands through PowerShell Direct (`Invoke-Command -VMName`) with a DPAPI-protected guest credential.
+ * - Inside the VM: PowerShell Direct (`Invoke-Command -VMName`) with a DPAPI-protected guest credential.
+ * It makes Windows computers only: PowerShell Direct does not reach other systems.
  */
 import os from 'node:os';
 import path from 'node:path';
@@ -14,74 +14,33 @@ import {
   type BackupListResult,
   type BackupResult,
   type Capacity,
-  DESKTOP_PORTS,
-  type DesktopService,
   type InventoryItem,
-  MAX_FILE_CONTENT,
   PROVISION_STEPS,
+  RDP_PORT,
   RESTORE_STEPS,
   type RestoreFileResult,
   type RestoreVmResult,
-  type ToolName,
+  type TemplateItem,
 } from '@pc/protocol';
-import { encodePng, rgb565ToRgb } from '../png';
 import { createPowerShellExecutor, jsonArray, type PsExecutor, psInt, psQuote, psVmName } from './powershell';
 import { dnsName } from './proxmox';
 import { type Driver, DriverError, type ProgressFn, type RestoreVmInput, sleep, type VmSpec } from './types';
+import { windowsAccountScript } from './windows-guest';
 
 export interface HyperVOptions {
   vmPath?: string; // where VM configs live
   vhdPath?: string; // where differencing disks are created
   switchName?: string;
   backupPath?: string;
-  defaultTemplate?: string; // parent VHDX path used when the job carries none
+  templatePath?: string; // folder with the .vhdx disks new computers are made from
   guestCredentialPath?: string; // Export-Clixml'd PSCredential (DPAPI, machine/user bound)
-  connectorPath?: string; // in-guest connector
   executor?: PsExecutor;
   pollMs?: number;
   bootTimeoutMs?: number;
-  screenshotSize?: { width: number; height: number };
 }
 
-const VK: Record<string, number> = {
-  ctrl: 0x11,
-  control: 0x11,
-  shift: 0x10,
-  alt: 0x12,
-  win: 0x5b,
-  meta: 0x5b,
-  cmd: 0x5b,
-  super: 0x5b,
-  enter: 0x0d,
-  return: 0x0d,
-  esc: 0x1b,
-  escape: 0x1b,
-  tab: 0x09,
-  space: 0x20,
-  backspace: 0x08,
-  delete: 0x2e,
-  del: 0x2e,
-  insert: 0x2d,
-  home: 0x24,
-  end: 0x23,
-  pageup: 0x21,
-  pagedown: 0x22,
-  left: 0x25,
-  up: 0x26,
-  right: 0x27,
-  down: 0x28,
-};
-
-export function virtualKeyCode(key: string): number {
-  const l = key.toLowerCase();
-  const known = VK[l];
-  if (known !== undefined) return known;
-  if (/^[a-z]$/.test(l)) return l.toUpperCase().charCodeAt(0);
-  if (/^[0-9]$/.test(l)) return l.charCodeAt(0);
-  const f = /^f([1-9]|1[0-2])$/.exec(l);
-  if (f) return 0x6f + Number(f[1]);
-  throw new DriverError('INVALID', `unsupported key "${key}"`);
-}
+/** windowsAccountScript takes its input from a pipe; PowerShell Direct passes arguments. */
+const accountBlock = `param($json) ${windowsAccountScript.replace('[Console]::In.ReadToEnd()', '$json')}`;
 
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
@@ -89,8 +48,7 @@ const MB = 1024 ** 2;
 export class HyperVDriver implements Driver {
   readonly platform = 'hyperv' as const;
   private readonly exec: PsExecutor;
-  private readonly o: Required<Omit<HyperVOptions, 'executor' | 'defaultTemplate'>> &
-    Pick<HyperVOptions, 'defaultTemplate'>;
+  private readonly o: Required<Omit<HyperVOptions, 'executor'>>;
 
   constructor(opts: HyperVOptions = {}) {
     this.exec = opts.executor ?? createPowerShellExecutor();
@@ -100,10 +58,9 @@ export class HyperVDriver implements Driver {
       switchName: 'Default Switch',
       backupPath: 'C:\\ProgramData\\PrivateCompute\\Backups',
       guestCredentialPath: 'C:\\ProgramData\\PrivateCompute\\guest-credential.xml',
-      connectorPath: 'C:\\Program Files\\PrivateCompute\\pc-connector.exe',
+      templatePath: 'C:\\ProgramData\\PrivateCompute\\Templates',
       pollMs: 2000,
       bootTimeoutMs: 5 * 60_000,
-      screenshotSize: { width: 640, height: 480 },
       ...opts,
     };
   }
@@ -140,10 +97,6 @@ export class HyperVDriver implements Driver {
       `Invoke-Command -VMName ${this.vmName(ref)} -Credential (Import-Clixml -LiteralPath ${psQuote(this.o.guestCredentialPath)}) ` +
       `-ScriptBlock { ${scriptBlock} } -ArgumentList ${args.length ? args.map(psQuote).join(', ') : '@()'}`
     );
-  }
-
-  private cimVm(ref: string) {
-    return `$vm = Get-CimInstance -Namespace root\\virtualization\\v2 -ClassName Msvm_ComputerSystem -Filter ${psQuote(`ElementName='${ref}'`)}; if (-not $vm) { throw 'virtual machine not found' }`;
   }
 
   // ---------- host ----------
@@ -184,7 +137,20 @@ export class HyperVDriver implements Driver {
     });
   }
 
-  async desktopTarget(ref: string, service: DesktopService) {
+  /** Every .vhdx in the templates folder. Its name is the template's name; a .txt beside it can list the software. */
+  async templates(): Promise<TemplateItem[]> {
+    const out = await this.run(
+      `Get-ChildItem -LiteralPath ${psQuote(this.o.templatePath)} -Filter *.vhdx -File -ErrorAction SilentlyContinue | ForEach-Object { $t = [IO.Path]::ChangeExtension($_.FullName, 'txt'); [pscustomobject]@{ ref = $_.FullName; name = $_.BaseName; apps = $(if (Test-Path -LiteralPath $t) { [string](Get-Content -LiteralPath $t -TotalCount 1 -Encoding UTF8) } else { '' }) } } | ConvertTo-Json -Compress`,
+    );
+    return jsonArray<{ ref: string; name: string; apps: string }>(out).map((t) => ({
+      ref: t.ref,
+      name: t.name.slice(0, 100),
+      os: 'Windows',
+      apps: t.apps.trim().slice(0, 200),
+    }));
+  }
+
+  async desktopTarget(ref: string) {
     const n = this.vmName(ref);
     const out = await this.run(
       `$vm = Get-VM -Name ${n}; [pscustomobject]@{ state = $vm.State.ToString(); ips = @($vm.NetworkAdapters | ForEach-Object { $_.IPAddresses }) } | ConvertTo-Json -Compress`,
@@ -194,13 +160,12 @@ export class HyperVDriver implements Driver {
     const ips = Array.isArray(vm.ips) ? vm.ips : vm.ips ? [vm.ips] : [];
     const ip = ips.find((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a) && !a.startsWith('169.254.'));
     if (!ip) throw new DriverError('TIMEOUT', 'The computer has no network address yet. It may still be starting.');
-    return { host: ip, port: DESKTOP_PORTS[service] };
+    return { host: ip, port: RDP_PORT };
   }
 
   // ---------- lifecycle ----------
   createVmScript(name: string, spec: VmSpec, parent: string): string {
     const vhd = path.win32.join(this.o.vhdPath, `${name}.vhdx`);
-    const linux = !/windows/i.test(spec.os);
     const n = this.vmName(name);
     return [
       `New-VHD -Path ${psQuote(vhd)} -ParentPath ${psQuote(parent)} -Differencing | Out-Null`,
@@ -208,7 +173,7 @@ export class HyperVDriver implements Driver {
       `New-VM -Name ${n} -Generation 2 -MemoryStartupBytes ${psInt(spec.ramMb * MB)} -VHDPath ${psQuote(vhd)} -Path ${psQuote(this.o.vmPath)} -SwitchName ${psQuote(this.o.switchName)} | Out-Null`,
       `Set-VMProcessor -VMName ${n} -Count ${psInt(spec.vcpu)}`,
       `Set-VMMemory -VMName ${n} -DynamicMemoryEnabled $false -StartupBytes ${psInt(spec.ramMb * MB)}`,
-      `Set-VMFirmware -VMName ${n} -EnableSecureBoot On -SecureBootTemplate ${psQuote(linux ? 'MicrosoftUEFICertificateAuthority' : 'MicrosoftWindows')}`,
+      `Set-VMFirmware -VMName ${n} -EnableSecureBoot On -SecureBootTemplate 'MicrosoftWindows'`,
       `Set-VM -Name ${n} -Notes ${psQuote(`pc:${spec.machineId ?? name}`)} -AutomaticStartAction Start -AutomaticStopAction ShutDown -CheckpointType Production`,
       `Enable-VMIntegrationService -VMName ${n} -Name 'Guest Service Interface'`,
     ].join('\n');
@@ -216,9 +181,9 @@ export class HyperVDriver implements Driver {
 
   async createVm(spec: VmSpec, onProgress: ProgressFn) {
     const [reserve, disk, boot, user] = PROVISION_STEPS;
-    const parent = spec.templateRef && /\.vhdx?$/i.test(spec.templateRef) ? spec.templateRef : this.o.defaultTemplate;
-    if (!parent)
-      throw new DriverError('INVALID', 'no Hyper-V template disk configured for this machine', 'TEMPLATE_MISSING');
+    const parent = spec.templateRef ?? '';
+    if (!/\.vhdx$/i.test(parent))
+      throw new DriverError('INVALID', 'this template is not a Hyper-V disk', 'TEMPLATE_MISSING');
 
     onProgress(reserve.key, reserve.progress);
     const free = JSON.parse(
@@ -240,15 +205,7 @@ export class HyperVDriver implements Driver {
       const ip = await this.waitForBoot(name);
 
       onProgress(user.key, user.progress);
-      if (spec.userEmail) {
-        await this.run(
-          this.guest(
-            'param($exe, $email, $name) & $exe add-user --email $email --name $name; if ($LASTEXITCODE -ne 0) { throw "connector exit code $LASTEXITCODE" }',
-            [this.o.connectorPath, spec.userEmail, spec.userName ?? spec.userEmail],
-            name,
-          ),
-        );
-      }
+      if (spec.account) await this.run(this.guest(accountBlock, [JSON.stringify(spec.account)], name));
       return { externalRef: name, ...(ip ? { ip } : {}) };
     } catch (e) {
       await this.delete(name).catch(() => undefined);
@@ -551,133 +508,9 @@ export class HyperVDriver implements Driver {
     }
   }
 
-  // ---------- agent actions ----------
-  actionScript(ref: string, tool: ToolName, args: Record<string, unknown>): string {
-    const conn = this.o.connectorPath;
-    switch (tool) {
-      case 'screenshot': {
-        const { width, height } = this.o.screenshotSize;
-        return [
-          this.cimVm(ref),
-          '$svc = Get-CimInstance -Namespace root\\virtualization\\v2 -ClassName Msvm_VirtualSystemManagementService',
-          "$vssd = Get-CimAssociatedInstance -InputObject $vm -ResultClassName Msvm_VirtualSystemSettingData | Where-Object { $_.VirtualSystemType -eq 'Microsoft:Hyper-V:System:Realized' }",
-          `$r = Invoke-CimMethod -InputObject $svc -MethodName GetVirtualSystemThumbnailImage -Arguments @{ TargetSystem = $vssd; WidthPixels = [uint16]${psInt(width)}; HeightPixels = [uint16]${psInt(height)} }`,
-          '[Convert]::ToBase64String([byte[]]$r.ImageData)',
-        ].join('\n');
-      }
-      case 'click': {
-        const button = args.button === 'right' ? 2 : args.button === 'middle' ? 3 : 1;
-        const clicks = args.double ? 2 : 1;
-        return [
-          this.cimVm(ref),
-          '$mouse = Get-CimAssociatedInstance -InputObject $vm -ResultClassName Msvm_SyntheticMouse',
-          `Invoke-CimMethod -InputObject $mouse -MethodName SetAbsolutePosition -Arguments @{ horizontalPosition = [int32]${psInt(Number(args.x))}; verticalPosition = [int32]${psInt(Number(args.y))} } | Out-Null`,
-          `1..${psInt(clicks)} | ForEach-Object { Invoke-CimMethod -InputObject $mouse -MethodName ClickButton -Arguments @{ buttonIndex = [int32]${psInt(button)} } | Out-Null }`,
-        ].join('\n');
-      }
-      case 'type_text': {
-        const text = String(args.text);
-        // Msvm_Keyboard.TypeText only handles ASCII; Unicode (e.g. Vietnamese) goes through the connector.
-        if (/^[\x20-\x7e\r\n\t]*$/.test(text)) {
-          return [
-            this.cimVm(ref),
-            '$kb = Get-CimAssociatedInstance -InputObject $vm -ResultClassName Msvm_Keyboard',
-            `Invoke-CimMethod -InputObject $kb -MethodName TypeText -Arguments @{ asciiText = ${psQuote(text)} } | Out-Null`,
-          ].join('\n');
-        }
-        return this.guest('param($exe, $t) $t | & $exe type --stdin', [conn, text], ref);
-      }
-      case 'press_keys': {
-        const codes = (args.keys as string[]).map(virtualKeyCode);
-        return [
-          this.cimVm(ref),
-          '$kb = Get-CimAssociatedInstance -InputObject $vm -ResultClassName Msvm_Keyboard',
-          ...codes.map(
-            (c) =>
-              `Invoke-CimMethod -InputObject $kb -MethodName PressKey -Arguments @{ keyCode = [int32]${psInt(c)} } | Out-Null`,
-          ),
-          ...[...codes]
-            .reverse()
-            .map(
-              (c) =>
-                `Invoke-CimMethod -InputObject $kb -MethodName ReleaseKey -Arguments @{ keyCode = [int32]${psInt(c)} } | Out-Null`,
-            ),
-        ].join('\n');
-      }
-      case 'list_files':
-        return this.guest(
-          "param($p) Get-ChildItem -LiteralPath $p -Force | ForEach-Object { [pscustomobject]@{ name = $_.Name; type = $(if ($_.PSIsContainer) { 'dir' } else { 'file' }); size = $(if ($_.PSIsContainer) { 0 } else { $_.Length }); modifiedAt = $_.LastWriteTimeUtc.ToString('o') } } | ConvertTo-Json -Compress",
-          [String(args.path)],
-          ref,
-        );
-      case 'read_file':
-        return this.guest(
-          `param($p) $i = Get-Item -LiteralPath $p; if ($i.PSIsContainer) { throw 'not a file' }; if ($i.Length -gt ${psInt(MAX_FILE_CONTENT)}) { throw 'file is larger than 1 MiB' }; [IO.File]::ReadAllText($p)`,
-          [String(args.path)],
-          ref,
-        );
-      case 'write_file':
-        return this.guest(
-          'param($p, $c) [IO.File]::WriteAllText($p, $c, [Text.UTF8Encoding]::new($false)); [Text.Encoding]::UTF8.GetByteCount($c)',
-          [String(args.path), String(args.content)],
-          ref,
-        );
-      case 'move_to_trash':
-        return this.guest(
-          "param($p) Add-Type -AssemblyName Microsoft.VisualBasic; if (Test-Path -LiteralPath $p -PathType Container) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($p, 'OnlyErrorDialogs', 'SendToRecycleBin') } else { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p, 'OnlyErrorDialogs', 'SendToRecycleBin') }",
-          [String(args.path)],
-          ref,
-        );
-      case 'run_command':
-        return this.guest(
-          "param($c) $o = & cmd.exe /d /c $c 2>&1 | Out-String; [pscustomobject]@{ exitCode = $LASTEXITCODE; stdout = $o; stderr = '' } | ConvertTo-Json -Compress",
-          [String(args.command)],
-          ref,
-        );
-      case 'open_url':
-        return this.guest('param($exe, $u) & $exe open-url $u', [conn, String(args.url)], ref);
-      default:
-        throw new DriverError('UNSUPPORTED', `unknown tool ${String(tool)}`);
-    }
-  }
-
-  async action(ref: string, tool: ToolName, args: Record<string, unknown>): Promise<unknown> {
-    const timeout = tool === 'run_command' ? (Number(args.timeoutSec) || 30) * 1000 + 5000 : 60_000;
-    const raw = await this.run(this.actionScript(ref, tool, args), timeout, { raw: true });
-    const out = tool === 'read_file' ? raw.replace(/\r?\n$/, '') : raw.trim();
-    switch (tool) {
-      case 'screenshot': {
-        const { width, height } = this.o.screenshotSize;
-        const img = Buffer.from(out, 'base64');
-        if (img.length !== width * height * 2) throw new DriverError('BACKEND', 'unexpected thumbnail size');
-        return {
-          mimeType: 'image/png',
-          width,
-          height,
-          data: encodePng(width, height, rgb565ToRgb(img)).toString('base64'),
-        };
-      }
-      case 'click':
-        return { clicked: { x: args.x, y: args.y, button: args.button ?? 'left' } };
-      case 'type_text':
-        return { typed: String(args.text).length };
-      case 'press_keys':
-        return { pressed: args.keys };
-      case 'list_files':
-        return { path: args.path, entries: jsonArray(out) };
-      case 'read_file':
-        return { path: args.path, content: out, size: Buffer.byteLength(out) };
-      case 'write_file':
-        return { path: args.path, bytes: Number(out) || Buffer.byteLength(String(args.content)) };
-      case 'move_to_trash':
-        return { path: args.path, trashed: true };
-      case 'run_command':
-        return JSON.parse(out);
-      case 'open_url':
-        return { opened: args.url };
-      default:
-        return out;
-    }
+  /** AI agents need an Ubuntu computer, and this driver makes Windows computers. */
+  async action(): Promise<never> {
+    throw new DriverError('UNSUPPORTED', 'AI agents can use Ubuntu computers only');
   }
 }
 

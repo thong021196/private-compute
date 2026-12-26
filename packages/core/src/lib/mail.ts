@@ -112,6 +112,22 @@ export const MAIL = {
           footer: FOOTER.vi,
         });
   },
+  machineReady: (l: string, orgName: string, machine: string, url: string): MailContent => {
+    const lang = mailLang(l);
+    return lang === 'en'
+      ? build(lang, `Your computer at ${orgName} is ready`, {
+          title: `“${machine}” is ready`,
+          lines: ['Open it in any browser, on any device. There is nothing to install and no password to remember.'],
+          action: { label: 'Open my computers', url },
+          footer: FOOTER.en,
+        })
+      : build(lang, `Máy tính của bạn ở ${orgName} đã sẵn sàng`, {
+          title: `“${machine}” đã sẵn sàng`,
+          lines: ['Mở máy bằng trình duyệt trên bất kỳ thiết bị nào. Không cần cài gì, không phải nhớ mật khẩu máy.'],
+          action: { label: 'Mở máy của tôi', url },
+          footer: FOOTER.vi,
+        });
+  },
   viewRequest: (
     l: string,
     p: { requester: string; machine: string; mode: 'view' | 'control'; reason: string; url: string },

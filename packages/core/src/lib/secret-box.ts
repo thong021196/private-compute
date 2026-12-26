@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 
 /**
- * Encryption at rest for secrets that must be reversible (TOTP seeds, SSO client secrets, S3 secret keys).
+ * Encryption at rest for secrets that must be reversible (TOTP seeds, SSO client secrets, backup passwords).
  *
  * Envelope encryption with AES-256-GCM:
  *   - a fresh 256-bit data key (DEK) encrypts each value (AAD binds it to a caller-supplied context, e.g.
@@ -232,5 +232,7 @@ export function openSecret(stored: string, context: string): { plaintext: string
 export const SECRET_CONTEXT = {
   totp: (userId: string) => `totp:${userId}`,
   ssoClientSecret: (connectionId: string) => `sso_client_secret:${connectionId}`,
+  guestPassword: (machineId: string) => `guest_password:${machineId}`,
+  computerBackup: (machineId: string) => `computer_backup:${machineId}`,
   ssoCodeVerifier: (stateId: string) => `sso_pkce:${stateId}`,
 } as const;

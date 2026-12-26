@@ -64,6 +64,19 @@ RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY=...
 
 Thử ngay: `systemctl start private-compute-backup && journalctl -u private-compute-backup -n 5`.
 
+**File trên máy Ubuntu mà mọi người tự thêm** không nằm trong bản sao lưu trên. Muốn sao lưu cả chúng, khai báo nơi lưu trong
+cùng tệp đó rồi chạy lại `setup.sh`:
+
+```sh
+PC_BACKUP_REMOTE=offsite:ten-bucket/computers
+PC_BACKUP_QUOTA_GB=50
+```
+
+Phần này dùng chung các dòng `RCLONE_CONFIG_…`. Mỗi ngày một lần, khi máy bật, máy tải lên phần vừa thay đổi, đã mã hoá bằng mật
+khẩu riêng. Máy chỉ thêm được bản sao, không xoá được. Máy chủ dọn bản cũ hằng tuần, giữ 7 ngày, 5 tuần và 6 tháng. Khôi phục
+file ngay trong ứng dụng, vào chính máy đó hoặc máy thay thế. Mật khẩu nằm trong cơ sở dữ liệu nên khoá khôi phục ở trên cũng
+mở được các bản này. Bản sao của máy đã xoá sẽ bị xoá sau 30 ngày.
+
 **Khôi phục**, trên máy cũ hoặc một VPS mới đã chạy `setup.sh` với cùng tên miền:
 
 ```sh
@@ -71,6 +84,27 @@ sudo bash /opt/private-compute/app/deploy/backup.sh restore ban-sao-luu.tar.age 
 ```
 
 Phần này chỉ gồm dữ liệu của hệ (tài khoản, công ty, phân quyền, nhật ký), không gồm máy tính của nhân viên.
+
+### Nhiều máy chủ
+
+Có từ hai máy chủ trở lên thì một máy hỏng hay khởi động lại, mọi người vẫn làm việc bình thường. Cần, tất cả trong cùng một
+mạng riêng:
+
+- một cơ sở dữ liệu PostgreSQL 16 có máy dự phòng riêng, ví dụ dịch vụ database có sẵn của nhà cung cấp. Nó dừng là cả hệ dừng;
+- một bộ cân bằng tải giữ chứng chỉ HTTPS của tên miền, có gửi `X-Forwarded-For` và chuyển được WebSocket;
+- các máy chủ, cài như sau:
+
+```sh
+# máy đầu tiên hỏi thông tin một lần
+sudo bash deploy/setup.sh --database-url 'postgres://user:password@10.0.0.10/pc' --node-address 10.0.0.2
+# mỗi máy sau: chép /etc/private-compute/env từ máy đầu sang, rồi chạy
+sudo bash deploy/setup.sh --node-address 10.0.0.3
+```
+
+Bộ cân bằng tải gửi tới cổng 80 của từng máy và kiểm tra `/api/v1/health`. Không cần giữ phiên cố định: yêu cầu tới máy nào thì
+máy đó tự chuyển cho máy đang giữ kết nối. Khi một máy chủ dừng, phần mềm trên các máy tính tự nối sang máy khác sau vài giây,
+màn hình đang mở tự kết nối lại. **Chỉ bộ cân bằng tải và các máy chủ được vào cổng 80 và 4000**: dùng mạng riêng và tường lửa
+của nhà cung cấp. Khi nâng cấp, làm lần lượt từng máy.
 
 ## 2. Chạy bằng Docker Compose
 
@@ -177,7 +211,7 @@ Bộ cài sẽ:
 
 Tuỳ chọn: `--server URL`, `--name TÊN`, `--platform proxmox|pc|mock`, `--pve-token-id ID --pve-token-secret SECRET`
 (dùng token có sẵn), `--pve-node`, `--pve-storage` (mặc định `local-lvm`), `--pve-backup-storage` (mặc định `local`),
-`--pve-template VMID`, `--no-service`, `--uninstall [--purge]`. Chạy lại bộ cài để nâng cấp agent.
+`--pve-bridge` (mặc định `vmbr0`), `--no-service`, `--uninstall [--purge]`. Chạy lại bộ cài để nâng cấp agent.
 
 Thao tác hằng ngày:
 
@@ -186,6 +220,27 @@ pc-host status                 # trạng thái kết nối, heartbeat gần nh�
 journalctl -u pc-host -f       # log (JSON)
 systemctl restart pc-host
 ```
+
+#### Mẫu máy
+
+Máy mới được chép từ một mẫu. Máy chủ có mẫu nào thì mẫu đó tự hiện trong **Máy tính › Mẫu máy**.
+
+**Ubuntu**, làm sẵn (10 đến 30 phút):
+
+```sh
+curl -fsSL https://gw.example.com/install/linux | sudo sh -s -- --ubuntu-template
+```
+
+Lệnh tải bản Ubuntu 24.04 cho máy ảo (có kiểm tra checksum), cài màn hình Xfce, Google Chrome và dịch vụ của Private Compute vào
+đó, rồi đăng ký thành mẫu `ubuntu-desktop` trong Proxmox VE. Chạy lại để có bản mới. `--pve-storage` và `--pve-bridge` chọn ổ và
+mạng cho các máy tạo ra.
+
+**Windows**, dùng bản quyền và phần mềm của bạn: dựng một máy ảo Windows bản Pro, cài QEMU guest agent từ đĩa VirtIO, bật *QEMU
+Guest Agent* trong phần Options, chạy Sysprep với tệp trả lời để bỏ qua các câu hỏi lần đầu, rồi chuyển thành mẫu. Dòng đầu của
+phần ghi chú được hiện làm danh sách phần mềm.
+
+Khi tạo máy, tài khoản `pc` trên máy nhận một mật khẩu ngẫu nhiên chỉ hệ thống biết, lưu dạng mã hoá: người dùng mở máy không
+phải gõ mật khẩu. Máy cần nhận được địa chỉ qua DHCP, và máy chủ phải vào được cổng 3389 của nó. AI agent chỉ dùng máy Ubuntu.
 
 ### Windows Server / Hyper-V
 
@@ -207,11 +262,14 @@ Restart-Service pc-host
 Uninstall-PcHost            # thêm -Purge để xoá cấu hình
 ```
 
-Các thao tác tệp và lệnh của AI agent trên Hyper-V dùng PowerShell Direct, cần một thông tin đăng nhập quản trị của máy
-khách mà tài khoản dịch vụ (LocalSystem) đọc được. Tạo một lần trong ngữ cảnh SYSTEM, ví dụ:
+Hyper-V tạo máy Windows từ các ổ `.vhdx` trong `C:\ProgramData\PrivateCompute\Templates` (đổi thư mục bằng `--template-path`).
+Mỗi ổ là một mẫu; tệp `.txt` cùng tên ghi phần mềm có sẵn. Chuẩn bị ổ bằng Sysprep như trên.
+
+Việc tạo tài khoản trong máy mới dùng PowerShell Direct, cần một thông tin đăng nhập quản trị của máy khách mà tài khoản dịch vụ
+(LocalSystem) đọc được. Tạo một lần trong ngữ cảnh SYSTEM, ví dụ:
 
 ```powershell
-$cred = Get-Credential   # tài khoản quản trị trong mẫu máy dành cho AI agent
+$cred = Get-Credential   # tài khoản quản trị bên trong các mẫu máy
 $xml = 'C:\ProgramData\PrivateCompute\guest-credential.xml'
 $tmp = "$env:TEMP\pc-cred.xml"; $cred | Export-Clixml $tmp   # tạm thời, mã hoá theo người dùng hiện tại
 # Xuất lại bằng SYSTEM để DPAPI gắn với tài khoản dịch vụ:
@@ -260,8 +318,9 @@ kết quả ở `tests/load/results/gateway-scale.json`.
 ## 5. Đã kiểm chứng ở đâu
 
 - Gateway, host agent, driver và giao thức: kiểm thử đơn vị + tích hợp (PostgreSQL thật, WebSocket thật, client MCP SDK).
-- Driver Proxmox: chạy với bản giả lập REST API của Proxmox VE trong tiến trình. Driver Hyper-V: kiểm tra lệnh PowerShell
-  sinh ra và phân tích dữ liệu mẫu. Chưa chạy trên phần cứng thật trong CI.
+- Driver Proxmox: chạy với bản giả lập REST API của Proxmox VE, và với máy ảo QEMU thật đứng sau một bản thay thế nhỏ của API
+  đó (`tests/e2e/pve-lab`). Driver Hyper-V: kiểm tra lệnh PowerShell sinh ra và phân tích dữ liệu mẫu. Cả hai chưa chạy trên
+  máy chủ Proxmox VE hay Hyper-V thật, và chưa khởi động máy ảo Windows nào.
 - `install-host-agent.sh`: chạy trọn vẹn trong kiểm thử (tải về, kiểm tra checksum, trình bao, đăng ký bằng người dùng
   không đặc quyền, agent kết nối, nâng cấp, gỡ cài đặt) với `--no-service`; unit systemd được rà soát.
 - `install-host-agent.ps1`, các Dockerfile và `docker-compose.yml`: rà soát và kiểm tra cú pháp (đã phân tích YAML);

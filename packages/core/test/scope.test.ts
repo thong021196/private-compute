@@ -93,10 +93,8 @@ describe('decideAction', () => {
   const scopes: AgentScopes = {
     folders,
     web: ['*.minhan.vn'],
-    apps: ['Excel'],
-    trashOnly: true,
     hours: 'always',
-    emailExternal: false,
+    screen: true,
     shell: false,
   };
   const base = {
@@ -116,9 +114,10 @@ describe('decideAction', () => {
     expect(decideAction(base, { tool: 'move_to_trash', path: 'D:\\KeToan\\2025\\dup.xlsx' })).toEqual({
       allowed: true,
     });
-    expect(decideAction(base, { tool: 'delete_file', path: 'D:\\KeToan\\2025\\dup.xlsx' })).toEqual({
+    expect(decideAction(base, { tool: 'click' })).toEqual({ allowed: true });
+    expect(decideAction({ ...base, scopes: { ...scopes, screen: false } }, { tool: 'click' })).toEqual({
       allowed: false,
-      reason: 'trash_only',
+      reason: 'screen_not_allowed',
     });
     expect(decideAction(base, { tool: 'read_file' })).toEqual({ allowed: false, reason: 'path_required' });
     expect(decideAction(base, { tool: 'run_command' })).toEqual({ allowed: false, reason: 'shell_not_allowed' });
@@ -130,8 +129,6 @@ describe('decideAction', () => {
       allowed: false,
       reason: 'url_not_in_allowlist',
     });
-    expect(decideAction(base, { tool: 'click', app: 'excel' })).toEqual({ allowed: true });
-    expect(decideAction(base, { tool: 'click', app: 'Zalo' })).toEqual({ allowed: false, reason: 'app_not_allowed' });
     expect(decideAction(base, { tool: 'format_disk' })).toEqual({ allowed: false, reason: 'unknown_tool' });
   });
   it('blocks paused, stopped and org-halted agents', () => {

@@ -231,7 +231,7 @@ describe('host agent WebSocket (/v1/agent)', () => {
     expect(j1.updates.map((u) => u.step)).toEqual([
       'reserve_resources',
       'create_disk',
-      'boot_install_connector',
+      'start_computer',
       'create_user',
       'notify',
     ]);

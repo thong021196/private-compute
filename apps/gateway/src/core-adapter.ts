@@ -8,11 +8,13 @@ import type {
   AgentService,
   AuditService,
   AuthService,
+  ComputerBackups,
   Ctx,
   Db,
   HostService,
   MachineService,
 } from '@pc/core';
+import type { TemplateItem } from '@pc/protocol';
 import type { OpenDesktop } from './desktop';
 
 export interface HostAuth {
@@ -112,6 +114,9 @@ export interface CoreAdapter {
   recordHeartbeats(beats: Beat[]): Promise<void>;
   /** Host said hello: store its current hardware (core audits host.capacity_change when something changed). */
   updateCapacity(hostId: string, input: CapacityInput): Promise<{ changed: string[] }>;
+  /** What the host can make new computers from. */
+  syncTemplates(hostId: string, items: TemplateItem[]): Promise<void>;
+  guestAccount(machineId: string): Promise<{ username: string; password: string } | null>;
   markStaleHostsOffline(olderThanMs: number): Promise<HostAuth[]>;
   /** Writes the `host.offline` audit event for a host the sweeper marked offline. */
   auditHostOffline(host: HostAuth): Promise<void>;
@@ -135,7 +140,13 @@ export interface CoreAdapter {
     action: { tool: string; path?: string; url?: string },
     ip: string | null,
   ): Promise<{ allowed: boolean; reason?: string }>;
+  /** Which gateway a server's agent is connected to (see peers.ts). */
+  hostGateway(of: { hostId: string } | { agentId: string }): Promise<string | null>;
+  setHostGateway(hostId: string, url: string): Promise<void>;
+  clearHostGateway(hostId: string, url: string): Promise<void>;
   locateMachine(orgId: string, machineId: string): Promise<MachineLocation | null>;
+  /** File backups of added computers (core's computer-backup.ts). Optional. */
+  computerBackups?: ComputerBackups;
   /** Starts due nightly backups (policy backup.schedule, org timezone). Optional. */
   runBackupSchedule?(): Promise<{ started: number; jobs: number }>;
   /**
@@ -160,6 +171,8 @@ export interface CoreServices {
   audit: AuditService;
   /** core's deliverOutbox(db, transport). */
   deliverOutbox: (db: Db, transport: MailTransport) => Promise<MailReport>;
+  /** core's computerBackups(db), when the installation has storage for them. */
+  computerBackups?: ComputerBackups;
   /** core's runScheduledBackups(db) (optional: older cores have no schedule). */
   runScheduledBackups?: (db: Db) => Promise<{ started: number; jobs: number }>;
 }
@@ -185,6 +198,8 @@ export function createCoreAdapter(db: Db, svc: CoreServices, opts: CoreAdapterOp
     authenticateHost: (token) => svc.hosts.authenticateHost(db, token),
     recordHeartbeats: (beats) => svc.hosts.recordHeartbeats(db, beats),
     updateCapacity: (hostId, input) => svc.hosts.updateCapacity(db, hostId, input),
+    syncTemplates: (hostId, items) => svc.hosts.syncTemplates(db, hostId, items),
+    guestAccount: (machineId) => svc.machines.guestAccount(db, machineId),
     markStaleHostsOffline: (ms) => svc.hosts.markStaleHostsOffline(db, ms),
     async auditHostOffline(host) {
       if (!auditOffline) return;
@@ -197,7 +212,11 @@ export function createCoreAdapter(db: Db, svc: CoreServices, opts: CoreAdapterOp
         meta: { reason: 'no heartbeat' },
       });
     },
-    claimJobsForHost: (hostId, limit) => svc.machines.claimJobsForHost(db, hostId, limit),
+    async claimJobsForHost(hostId, limit) {
+      const jobs = await svc.machines.claimJobsForHost(db, hostId, limit);
+      return svc.computerBackups ? svc.computerBackups.addPass(hostId, jobs) : jobs;
+    },
+    computerBackups: svc.computerBackups,
     async hostsWithQueuedJobs(hostIds) {
       if (hostIds.length === 0) return [];
       const r = await db.$client.query<{ host_id: string }>(
@@ -238,6 +257,24 @@ export function createCoreAdapter(db: Db, svc: CoreServices, opts: CoreAdapterOp
         actor: { type: 'agent', agentId: agent.agentId, orgId: agent.orgId, label: agent.label },
       };
       return svc.agents.authorizeAction(ctx, action);
+    },
+    async hostGateway(of) {
+      const [query, id] =
+        'hostId' in of
+          ? ['select gateway_url from hosts where id = $1', of.hostId]
+          : [
+              `select h.gateway_url from ai_agents a join machines m on m.id = a.machine_id join hosts h on h.id = m.host_id
+               where a.id = $1`,
+              of.agentId,
+            ];
+      const r = await db.$client.query<{ gateway_url: string | null }>(query, [id]);
+      return r.rows[0]?.gateway_url ?? null;
+    },
+    async setHostGateway(hostId, url) {
+      await db.$client.query('update hosts set gateway_url = $2 where id = $1', [hostId, url]);
+    },
+    async clearHostGateway(hostId, url) {
+      await db.$client.query('update hosts set gateway_url = null where id = $1 and gateway_url = $2', [hostId, url]);
     },
     async locateMachine(orgId, machineId) {
       const r = await db.$client.query<{ host_id: string | null; external_ref: string | null; status: string }>(

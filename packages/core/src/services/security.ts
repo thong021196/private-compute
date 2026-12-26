@@ -36,6 +36,8 @@ export function assertSecurityConfig(): { dataKeyId: string; devKeys: string[] }
 export interface ReencryptReport {
   totp: number;
   ssoClientSecrets: number;
+  backupPasswords: number;
+  guestPasswords: number;
   /** Rows that could not be decrypted with any configured key (left untouched; investigate). */
   failed: number;
 }
@@ -46,7 +48,7 @@ export interface ReencryptReport {
  * compare-and-set on the old value, so concurrent lazy re-encryption on read never conflicts.
  */
 export async function reencryptSecrets(db: Db, batch = 500): Promise<ReencryptReport> {
-  const report: ReencryptReport = { totp: 0, ssoClientSecrets: 0, failed: 0 };
+  const report: ReencryptReport = { totp: 0, ssoClientSecrets: 0, backupPasswords: 0, guestPasswords: 0, failed: 0 };
   const prefix = `${dataKeyring().currentId}:`;
   const rewrapOrNull = (stored: string, context: string): string | null => {
     try {
@@ -88,6 +90,32 @@ export async function reencryptSecrets(db: Db, batch = 500): Promise<ReencryptRe
       sql`update sso_connections set client_secret_enc = ${rewrap} where id = ${r.id} and client_secret_enc = ${r.enc}`,
     );
     report.ssoClientSecrets++;
+  }
+
+  const repositories = await rows<{ id: string; password: string }>(
+    db,
+    sql`select machine_id as id, password from computer_backups where left(password, ${prefix.length}) <> ${prefix}`,
+  );
+  for (const r of repositories) {
+    const rewrap = rewrapOrNull(r.password, SECRET_CONTEXT.computerBackup(r.id));
+    if (!rewrap) continue;
+    await db.execute(
+      sql`update computer_backups set password = ${rewrap} where machine_id = ${r.id} and password = ${r.password}`,
+    );
+    report.backupPasswords++;
+  }
+
+  const guests = await rows<{ id: string; password: string }>(
+    db,
+    sql`select id, guest_password as password from machines where left(guest_password, ${prefix.length}) <> ${prefix}`,
+  );
+  for (const r of guests) {
+    const rewrap = rewrapOrNull(r.password, SECRET_CONTEXT.guestPassword(r.id));
+    if (!rewrap) continue;
+    await db.execute(
+      sql`update machines set guest_password = ${rewrap} where id = ${r.id} and guest_password = ${r.password}`,
+    );
+    report.guestPasswords++;
   }
 
   return report;

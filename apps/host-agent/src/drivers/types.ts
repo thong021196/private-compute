@@ -1,17 +1,23 @@
 import type {
   BackupListResult,
+  BackupRepository,
   BackupResult,
   Capacity,
   CreateVmResult,
-  DesktopService,
   InventoryItem,
   JobErrorCode,
   RestoreFileResult,
   RestoreVmResult,
+  TemplateItem,
   ToolName,
 } from '@pc/protocol';
 
 export type Platform = 'mock' | 'proxmox' | 'hyperv' | 'pc';
+
+export interface GuestAccount {
+  username: string;
+  password: string;
+}
 
 export interface VmSpec {
   machineId: string | null;
@@ -20,11 +26,10 @@ export interface VmSpec {
   vcpu: number;
   ramMb: number;
   diskGb: number;
-  /** Driver-specific template reference: Proxmox template vmid, Hyper-V parent VHDX path, mock template name. */
+  /** `ref` of one of templates(). */
   templateRef: string | null;
-  kind: string;
-  userEmail: string | null;
-  userName: string | null;
+  /** The account the person's browser signs in with. */
+  account: GuestAccount | null;
 }
 
 export type ProgressFn = (step: string, progress: number) => void;
@@ -102,26 +107,29 @@ export interface Driver {
   capacity(): Promise<Capacity>;
   cpuPct(): Promise<number>;
   inventory(): Promise<InventoryItem[]>;
+  /** What new computers can be made from. */
+  templates(): Promise<TemplateItem[]>;
   createVm(spec: VmSpec, onProgress: ProgressFn): Promise<CreateVmResult>;
   start(ref: string): Promise<void>;
   stop(ref: string): Promise<void>;
   restart(ref: string): Promise<void>;
   resize(ref: string, size: { vcpu: number; ramMb: number; diskGb: number }): Promise<void>;
   delete(ref: string): Promise<void>;
-  backup(ref: string): Promise<BackupResult>;
+  /** `repository`: where an added computer keeps its file backups. */
+  backup(ref: string, repository?: BackupRepository): Promise<BackupResult>;
   /** Lists one folder inside a backup archive (`location` as returned by backup()). '/' lists the drives/roots. */
   listBackupFiles(ref: string, q: { location: string; path: string }): Promise<BackupListResult>;
   /** Copies a file or folder from a backup into `<parent of path>/<folderName>/` on the running machine. */
   restoreFile(
     ref: string,
-    input: { location: string; path: string; folderName: string },
+    input: { location: string; path: string; folderName: string; repository?: BackupRepository },
     onProgress: ProgressFn,
   ): Promise<RestoreFileResult>;
   /** Restores a whole machine from a backup: replace its disk in place, or create a new machine (copy). */
   restoreVm(input: RestoreVmInput, onProgress: ProgressFn): Promise<RestoreVmResult>;
   action(ref: string, tool: ToolName, args: Record<string, unknown>): Promise<unknown>;
   /** Where this machine's remote desktop service listens, as seen from this server. Never taken from the gateway. */
-  desktopTarget(ref: string, service: DesktopService): Promise<{ host: string; port: number }>;
+  desktopTarget(ref: string): Promise<{ host: string; port: number }>;
   close?(): Promise<void>;
 }
 

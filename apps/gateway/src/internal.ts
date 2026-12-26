@@ -8,13 +8,15 @@
  * the `backup_browse` capability, then asks the host agent to list the folder (`backup_list` system tool).
  * Errors carry a stable `error.code` (HOST_OFFLINE, TIMEOUT, NOT_FOUND, UNSUPPORTED, …) that core maps to reasons.
  */
-import { internalKey, verifyInternalToken } from '@pc/core';
+import { internalKey, PC_REF, verifyInternalToken } from '@pc/core';
 import { AGENT_FEATURES, normalizeJobErrorCode } from '@pc/protocol';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { ComputerBackupStore } from './computer-backups';
 import { ActionError, type Hub } from './hub';
 import type { FailureLimiter } from './limits';
 import { errInfo, type Log } from './log';
 import type { Metrics } from './metrics';
+import type { Peers } from './peers';
 
 export const BACKUP_LIST_AUDIENCE = 'backup_list';
 
@@ -32,6 +34,9 @@ export function registerInternalRoutes(
   app: FastifyInstance,
   deps: {
     hub: Hub;
+    peers: Peers;
+    /** File backups of added computers are read here: the computer itself may be gone. */
+    computerBackups: ComputerBackupStore | null;
     log: Log;
     metrics: Metrics;
     /** DESKTOP_TOKEN_KEY (shared with web); null disables the internal API. */
@@ -43,12 +48,20 @@ export function registerInternalRoutes(
   const key = deps.desktopTokenKey ? internalKey(deps.desktopTokenKey) : null;
   const fail = (code: string, message: string) => ({ error: { code, message, details: null } });
 
-  app.post('/v1/internal/backup-files', async (req, reply) => {
+  const tokenOf = (req: FastifyRequest) => {
+    const token = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '')?.[1]?.trim() ?? '';
+    return key && token ? verifyInternalToken(token, BACKUP_LIST_AUDIENCE, { key }) : null;
+  };
+  const onRequest = async (req: FastifyRequest, reply: FastifyReply) => {
+    const t = tokenOf(req);
+    if (t) await deps.peers.passOn({ hostId: t.hostId }, req, reply);
+  };
+
+  app.post('/v1/internal/backup-files', { onRequest }, async (req, reply) => {
     if (!key) return reply.code(503).send(fail('UNAVAILABLE', 'Internal API disabled'));
     const ip = req.ip ?? 'unknown';
     if (deps.authFailures.blocked(ip)) return reply.code(429).send(fail('RATE_LIMITED', 'Too many attempts'));
-    const token = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '')?.[1]?.trim() ?? '';
-    const t = token ? verifyInternalToken(token, BACKUP_LIST_AUDIENCE, key) : null;
+    const t = tokenOf(req);
     if (!t) {
       deps.authFailures.fail(ip);
       deps.metrics.inc('pc_gateway_internal_auth_failures_total', 'Internal API requests with a bad token');
@@ -58,6 +71,11 @@ export function registerInternalRoutes(
     const location = typeof t.location === 'string' ? t.location : '';
     const path = typeof t.path === 'string' ? t.path : '/';
     if (!externalRef || !location) return reply.code(400).send(fail('INVALID_REQUEST', 'Incomplete request'));
+    if (externalRef === PC_REF) {
+      const entries =
+        deps.computerBackups && (await deps.computerBackups.list(t.orgId, String(t.machineId), location, path));
+      return entries ? reply.send({ path, entries }) : reply.code(404).send(fail('NOT_FOUND', 'No such backup'));
+    }
     const conn = deps.hub.get(t.hostId);
     // A host of another org can never be addressed, even with a valid token (defence in depth).
     if (!conn?.ready || conn.orgId !== t.orgId)

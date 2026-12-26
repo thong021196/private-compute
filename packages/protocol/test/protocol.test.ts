@@ -220,7 +220,7 @@ describe('job payloads and steps', () => {
     expect(PROVISION_STEPS.map((s) => s.key)).toEqual([
       'reserve_resources',
       'create_disk',
-      'boot_install_connector',
+      'start_computer',
       'create_user',
       'notify',
     ]);

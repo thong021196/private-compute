@@ -20,7 +20,6 @@ M = {
   'opHealth': ('Platform health', 'Sức khoẻ hệ thống'),
   'opOrgs': ('Organizations', 'Doanh nghiệp'),
   'opFleet': ('Customer servers', 'Máy chủ khách'),
-  'opRollout': ('Releases', 'Phát hành'),
   'switchOrg': ('Switch organization', 'Đổi doanh nghiệp'),
   'yourOrgs': ('Your organizations', 'Doanh nghiệp của bạn'),
   'createOrg': ('Create organization', 'Tạo doanh nghiệp'),

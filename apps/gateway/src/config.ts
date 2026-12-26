@@ -30,6 +30,10 @@ export interface GatewayConfig {
   guacdDriveDir: string;
   /** How often open desktops are checked against the database, besides the instant notices. */
   desktopRecheckMs: number;
+  /** Storage for file backups of added computers, an rclone path (null → off), and the local server in front of it. */
+  computerBackups: { remote: string; storeUrl: string } | null;
+  /** This gateway's address for the other gateways, e.g. http://10.0.0.2:4000 (null: it is the only one). */
+  nodeUrl: string | null;
   trustProxy: boolean;
   logLevel: string;
   /** Max MCP requests per agent per minute. */
@@ -86,6 +90,10 @@ export function loadConfig(
     relayHost: env.DESKTOP_RELAY_HOST || null,
     guacdDriveDir: env.GUACD_DRIVE_DIR ?? '/tmp',
     desktopRecheckMs: num(env.GATEWAY_DESKTOP_RECHECK_MS, 60_000, 100),
+    computerBackups: env.PC_BACKUP_REMOTE
+      ? { remote: env.PC_BACKUP_REMOTE, storeUrl: env.PC_BACKUP_STORE_URL || 'http://127.0.0.1:4100' }
+      : null,
+    nodeUrl: env.GATEWAY_NODE_URL || null,
     trustProxy: env.GATEWAY_TRUST_PROXY === '1' || env.GATEWAY_TRUST_PROXY === 'true',
     logLevel: env.LOG_LEVEL ?? (env.NODE_ENV === 'test' ? 'silent' : 'info'),
     mcpRateLimitPerMin: num(env.GATEWAY_MCP_RATE_PER_MIN, 600, 1),

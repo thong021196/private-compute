@@ -9,6 +9,7 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions, LogController
 import { WebSocketServer } from 'ws';
 import { z } from 'zod';
 import { handleHostSocket } from './agent-socket';
+import { ComputerBackupStore } from './computer-backups';
 import type { GatewayConfig } from './config';
 import type { CoreAdapter, MailTransport } from './core-adapter';
 import { createDesktopTunnel, type DesktopTunnel } from './desktop';
@@ -22,6 +23,7 @@ import { errInfo, type Log, redactUrl } from './log';
 import { Maintenance, OutboxDelivery } from './maintenance';
 import { registerMcpRoutes } from './mcp';
 import { Metrics } from './metrics';
+import { Peers } from './peers';
 import { RelayManager } from './relay';
 import { OfflineSweeper } from './sweeper';
 
@@ -119,6 +121,7 @@ export async function createGateway(deps: {
   const log: Log = app.log;
   const metrics = new Metrics();
   const hub = new Hub(log, metrics);
+  const peers = new Peers({ self: config.nodeUrl, core, hub, log });
   const coalescer = new HeartbeatCoalescer((beats) => core.recordHeartbeats(beats), {
     intervalMs: config.flushIntervalMs,
     log,
@@ -154,7 +157,16 @@ export async function createGateway(deps: {
     log,
     metrics,
   });
-  const maintenance = new Maintenance(core, { intervalMs: config.maintenanceIntervalMs, log, metrics });
+  const computerBackups =
+    config.computerBackups && core.computerBackups
+      ? new ComputerBackupStore(core.computerBackups, config.computerBackups, log, metrics)
+      : null;
+  const maintenance = new Maintenance(core, {
+    intervalMs: config.maintenanceIntervalMs,
+    computerBackups,
+    log,
+    metrics,
+  });
   const mail = new OutboxDelivery(core, {
     transport: deps.mailTransport ?? null,
     intervalMs: config.mailIntervalMs,
@@ -167,6 +179,7 @@ export async function createGateway(deps: {
         key: config.desktopTokenKey,
         guacd: config.guacd,
         relays,
+        accountOf: (machineId) => core.guestAccount(machineId),
         driveDir: config.guacdDriveDir,
         log,
         metrics,
@@ -273,8 +286,12 @@ export async function createGateway(deps: {
 
   registerDownloadRoutes(app, config.downloads);
 
+  computerBackups?.registerRoutes(app);
+
   registerInternalRoutes(app, {
     hub,
+    peers,
+    computerBackups,
     log,
     metrics,
     desktopTokenKey: config.desktopTokenKey,
@@ -285,6 +302,7 @@ export async function createGateway(deps: {
   registerMcpRoutes(app, {
     core,
     hub,
+    peers,
     metrics,
     log,
     actionTimeoutMs: config.actionTimeoutMs,
@@ -321,7 +339,11 @@ export async function createGateway(deps: {
           }
           if (closing || socket.destroyed) return refuse(socket, 503, 'Service Unavailable');
           if (pathname === RELAY_PATH) {
-            if (!relays.accept(relayWss, auth.hostId, req, socket, head)) refuse(socket, 404, 'Not Found');
+            if (relays.accept(relayWss, auth.hostId, req, socket, head)) return;
+            peers.other(req, auth).then(
+              (node) => (node ? peers.passUpgrade(node, req, socket, head) : refuse(socket, 404, 'Not Found')),
+              () => refuse(socket, 503, 'Service Unavailable'),
+            );
             return;
           }
           wss.handleUpgrade(req, socket, head, (ws) => {
@@ -330,6 +352,7 @@ export async function createGateway(deps: {
               hub,
               coalescer,
               dispatcher,
+              peers,
               metrics,
               log,
               heartbeatSec: config.heartbeatSec,
@@ -346,7 +369,14 @@ export async function createGateway(deps: {
     }
     if (pathname === '/v1/desktop') {
       if (!desktop) return refuse(socket, 503, 'Service Unavailable');
-      return desktop.handleUpgrade(req, socket, head, ip);
+      const hostId = desktop.hostOf(req);
+      const here = () => desktop.handleUpgrade(req, socket, head, ip);
+      if (!hostId) return here();
+      peers.other(req, { hostId }).then(
+        (node) => (node ? peers.passUpgrade(node, req, socket, head) : here()),
+        () => refuse(socket, 503, 'Service Unavailable'),
+      );
+      return;
     }
     refuse(socket, 404, 'Not Found');
   };

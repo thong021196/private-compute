@@ -6,7 +6,11 @@ import { handler, reply } from '@/lib/api';
 export const POST = handler(
   {
     auth: 'mfa',
-    body: z.object({ name: z.string().max(120), slug: z.string().max(60), locale: z.enum(['en', 'vi']).optional() }),
+    body: z.object({
+      name: z.string().max(120),
+      slug: z.string().max(60).optional(),
+      locale: z.enum(['en', 'vi']).optional(),
+    }),
   },
   async ({ db, session, body }) => {
     const who = await auth.whoami(db, session.token);

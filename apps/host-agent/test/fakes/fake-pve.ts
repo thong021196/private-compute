@@ -4,8 +4,14 @@
  * repeated keys for arrays, `{ data }` envelopes, async operations returning a UPID that is polled
  * at /nodes/{node}/tasks/{upid}/status (running → stopped + exitstatus).
  */
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import fs from 'node:fs/promises';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { answerGuest, type GuestRequest } from '../../src/desktop/guest';
 
 export interface FakeVm {
   vmid: number;
@@ -50,7 +56,12 @@ export class FakePve {
   readonly tasks = new Map<string, Task>();
   readonly requests: RecordedRequest[] = [];
   readonly execs: { vmid: number; command: string[]; input?: string }[] = [];
-  readonly sentKeys: { vmid: number; key: string }[] = [];
+  readonly accounts: { vmid: number; username: string; password: string }[] = [];
+  readonly actions: { vmid: number; tool: string; args: unknown }[] = [];
+  /** What the desktop inside an Ubuntu computer answers. */
+  onAction: (tool: string, args: unknown) => unknown = () => ({});
+  /** Answers a PowerShell script run in a Windows computer. */
+  powershell: (script: string, input: string) => string = () => '';
   readonly backups: {
     volid: string;
     size: number;
@@ -85,13 +96,26 @@ export class FakePve {
       vmid: 9000,
       name: 'tpl-win11',
       template: true,
-      config: { ostype: 'win11', cores: 2, memory: 4096, scsi0: 'local-lvm:base-9000-disk-0,size=64G' },
+      config: {
+        ostype: 'win11',
+        agent: 'enabled=1,fstrim_cloned_disks=1',
+        cores: 2,
+        memory: 4096,
+        scsi0: 'local-lvm:base-9000-disk-0,size=64G',
+      },
     });
     this.addVm({
       vmid: 9001,
       name: 'tpl-ubuntu',
       template: true,
-      config: { ostype: 'l26', cores: 2, memory: 2048, scsi0: 'local-lvm:base-9001-disk-0,size=32G' },
+      config: {
+        ostype: 'l26',
+        agent: '1',
+        description: 'Chrome, LibreOffice\nmade with --ubuntu-template',
+        cores: 2,
+        memory: 2048,
+        scsi0: 'local-lvm:base-9001-disk-0,size=32G',
+      },
     });
   }
 
@@ -178,7 +202,7 @@ export class FakePve {
       return this.send(res, 401, { data: null, message: 'authentication failure' });
     }
     try {
-      const out = this.route(method, decodeURIComponent(p), params);
+      const out = await this.route(method, decodeURIComponent(p), params);
       if (Buffer.isBuffer(out)) return this.sendRaw(res, 200, out);
       if (out && typeof out === 'object' && 'status' in out && 'error' in out) {
         return this.send(res, out.status as number, { data: null, ...(out.error as object) });
@@ -197,7 +221,7 @@ export class FakePve {
     return Array.isArray(v) ? v[0] : v;
   }
 
-  private route(method: string, p: string, q: Record<string, string | string[]>): unknown {
+  private async route(method: string, p: string, q: Record<string, string | string[]>): Promise<unknown> {
     const n = this.node;
     if (method === 'GET' && p === '/version') return { version: '8.2.4', release: '8.2', repoid: 'faa83925' };
     if (method === 'GET' && p === '/cluster/nextid') {
@@ -406,7 +430,7 @@ export class FakePve {
         const input = this.one(q['input-data']);
         this.execs.push({ vmid, command, ...(input !== undefined ? { input } : {}) });
         const pid = ++this.pidSeq;
-        this.execResults.set(pid, this.simulateExec(vm, command, input));
+        this.execResults.set(pid, await this.simulateExec(vm, command, input));
         return { pid };
       }
       if (cmd === 'exec-status' && method === 'GET') {
@@ -419,25 +443,6 @@ export class FakePve {
           ...(r.err ? { 'err-data': r.err } : {}),
         };
       }
-      if (cmd === 'file-read' && method === 'GET') {
-        const f = this.one(q.file) ?? '';
-        const c = vm.fs.get(f);
-        if (c === undefined) return this.err(500, { message: `can't open file: No such file or directory` });
-        return { content: c, bytes: Buffer.byteLength(c) };
-      }
-      if (cmd === 'file-write' && method === 'POST') {
-        const content = this.one(q.content) ?? '';
-        if (Buffer.byteLength(content) > 61440)
-          return this.err(400, { errors: { content: 'value may only be 61440 characters long' } });
-        vm.fs.set(this.one(q.file) ?? '', content);
-        return null;
-      }
-    }
-    if (sub === 'sendkey' && method === 'PUT') {
-      const key = this.one(q.key) ?? '';
-      if (!/^[a-z0-9_-]+$/.test(key)) return this.err(400, { errors: { key: 'invalid format' } });
-      this.sentKeys.push({ vmid, key });
-      return null;
     }
     return this.err(501, { message: `Method '${method} /nodes/${n}/qemu/${vmid}/${sub}' not implemented` });
   }
@@ -470,79 +475,57 @@ export class FakePve {
     return [...out.values()];
   }
 
-  /** file-restore/download?tar=1: a fake "tar" (JSON of relative path → content) of a file or folder. */
-  private fileDownload(
-    files: Map<string, string>,
-    fp: string,
-  ): Buffer | { status: number; error: Record<string, unknown> } {
-    const entries: Record<string, string> = {};
+  /** file-restore/download?tar=1 */
+  private fileDownload(files: Map<string, string>, fp: string) {
     const base = fp.replace(/\/$/, '');
-    const parent = base.slice(0, base.lastIndexOf('/'));
-    for (const [guest, content] of files) {
-      const full = `${this.fileRestoreRoot}${guest}`;
-      if (full === base || full.startsWith(`${base}/`)) entries[full.slice(parent.length + 1)] = content;
+    const found = [...files].filter(
+      ([g]) => `${this.fileRestoreRoot}${g}` === base || `${this.fileRestoreRoot}${g}`.startsWith(`${base}/`),
+    );
+    if (found.length === 0) return this.err(500, { message: `path '${fp}' not found in archive` });
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'pve-tar-'));
+    const parent = path.posix.dirname(base).slice(this.fileRestoreRoot.length);
+    for (const [guest, content] of found) {
+      const p = path.join(dir, guest.slice(parent.length));
+      mkdirSync(path.dirname(p), { recursive: true });
+      writeFileSync(p, content);
     }
-    if (Object.keys(entries).length === 0) return this.err(500, { message: `path '${fp}' not found in archive` });
-    return Buffer.from(`FAKETAR${JSON.stringify(entries)}`, 'utf8');
+    const tar = execFileSync('tar', ['-cf', '-', '-C', dir, path.basename(base)]);
+    rmSync(dir, { recursive: true });
+    return tar;
   }
 
-  private simulateExec(vm: FakeVm, command: string[], input?: string): { exitcode: number; out: string; err: string } {
+  /** What the QEMU guest agent runs. In Ubuntu computers `pc-host guest` is the real code; its files are in `fs`. */
+  private async simulateExec(vm: FakeVm, command: string[], input = '') {
+    const done = (out = '') => ({ exitcode: 0, out, err: '' });
     const [exe, ...args] = command;
-    if (exe?.endsWith('pc-connector') || exe?.endsWith('pc-connector.exe')) {
-      if (args[0] === 'add-user') return { exitcode: 0, out: 'user created\n', err: '' };
-      if (args[0] === 'append-file' && args[1] === '--base64') {
-        const f = args[2] ?? '';
-        const prev = Buffer.from(vm.fs.get(f) ?? '', 'base64');
-        vm.fs.set(f, Buffer.concat([prev, Buffer.from(input ?? '', 'base64')]).toString('base64'));
-        return { exitcode: 0, out: '', err: '' };
-      }
-      if (args[0] === 'restore-archive') {
-        const opt = (k: string) => args[args.indexOf(k) + 1] ?? '';
-        const archive = Buffer.from(vm.fs.get(opt('--archive')) ?? '', 'base64').toString('utf8');
-        if (!archive.startsWith('FAKETAR')) return { exitcode: 2, out: '', err: 'not an archive\n' };
-        vm.fs.delete(opt('--archive'));
-        const entries = JSON.parse(archive.slice(7)) as Record<string, string>;
-        const source = opt('--source');
-        const guestParent = source.slice(this.fileRestoreRoot.length, source.lastIndexOf('/')) || '/';
-        let folder = `${guestParent.replace(/\/$/, '')}/${opt('--folder')}`;
-        for (let i = 2; [...vm.fs.keys()].some((k) => k.startsWith(`${folder}/`)); i++)
-          folder = `${guestParent.replace(/\/$/, '')}/${opt('--folder')} (${i})`;
-        let bytes = 0;
-        for (const [rel, content] of Object.entries(entries)) {
-          vm.fs.set(`${folder}/${rel}`, content);
-          bytes += Buffer.byteLength(content);
-        }
-        const restoredTo = `${folder}/${source.slice(source.lastIndexOf('/') + 1)}`;
-        return { exitcode: 0, out: JSON.stringify({ restoredTo, bytes, items: Object.keys(entries).length }), err: '' };
-      }
-      if (args[0] === 'screenshot') return { exitcode: 0, out: 'iVBORw0KGgo=\n', err: '' };
-      if (args[0] === 'write') {
-        vm.fs.set(args[1] ?? '', input ?? '');
-        return { exitcode: 0, out: '', err: '' };
-      }
-      return { exitcode: 0, out: '', err: '' };
+    if (exe === 'powershell.exe')
+      return done(this.powershell(Buffer.from(args.at(-1) ?? '', 'base64').toString('utf16le'), input));
+    if (/^win/.test(String(vm.config.ostype))) return { exitcode: 127, out: '', err: `${exe}: not found\n` };
+    if (exe === '/bin/sh' && args[1] === 'umask 077; cat >>"$0"') {
+      vm.fs.set(args[2] ?? '', (vm.fs.get(args[2] ?? '') ?? '') + input);
+      return done();
     }
-    if (exe === 'find') {
-      const dir = (args[0] ?? '').replace(/\/$/, '');
-      const lines: string[] = [];
-      for (const [f, c] of vm.fs) {
-        if (f.startsWith(`${dir}/`) && !f.slice(dir.length + 1).includes('/'))
-          lines.push(`f\t${Buffer.byteLength(c)}\t1734567890.5\t${f.slice(dir.length + 1)}`);
-      }
-      return { exitcode: 0, out: lines.length ? `${lines.join('\n')}\n` : '', err: '' };
+    const file =
+      exe === '/bin/sh' && args[1]?.startsWith('/usr/local/bin/pc-host guest <"$0"') ? (args[2] ?? '') : null;
+    if (file === null && command.join(' ') !== '/usr/local/bin/pc-host guest')
+      return { exitcode: 127, out: '', err: `${exe}: not found\n` };
+    if (!/^[\x20-\x7e]*$/.test(input)) throw new Error('Proxmox VE dies on characters outside ASCII');
+    return done(`${await this.guest(vm, file === null ? input : (vm.fs.get(file) ?? ''))}\n`);
+  }
+
+  private async guest(vm: FakeVm, input: string): Promise<string> {
+    const request = JSON.parse(Buffer.from(input, 'base64').toString('utf8')) as GuestRequest;
+    const back = (data: unknown) => Buffer.from(JSON.stringify({ ok: true, data })).toString('base64');
+    if (request.do === 'account') {
+      this.accounts.push({ vmid: vm.vmid, username: request.username, password: request.password });
+      return back(null);
     }
-    if (exe === 'gio' && args[0] === 'trash') {
-      const f = args[2] ?? '';
-      if (!vm.fs.delete(f)) return { exitcode: 1, out: '', err: `gio: file://${f}: No such file or directory\n` };
-      return { exitcode: 0, out: '', err: '' };
+    if (request.do === 'action') {
+      this.actions.push({ vmid: vm.vmid, tool: request.tool, args: request.args });
+      return back(this.onAction(request.tool, request.args));
     }
-    if (exe === '/bin/sh' && args[0] === '-c') {
-      const c = args[1] ?? '';
-      if (c.startsWith('echo ')) return { exitcode: 0, out: `${c.slice(5)}\n`, err: '' };
-      return { exitcode: 127, out: '', err: `sh: 1: ${c.split(' ')[0]}: not found\n` };
-    }
-    if (exe === 'xdg-open' || exe === 'rundll32.exe') return { exitcode: 0, out: '', err: '' };
-    if (exe === 'cmd.exe') return { exitcode: 0, out: ' Volume in drive C has no label.\r\n', err: '' };
-    return { exitcode: 127, out: '', err: `${exe}: not found\n` };
+    const file = path.join(os.tmpdir(), path.basename(request.file));
+    await fs.writeFile(file, vm.fs.get(request.file) ?? '');
+    return answerGuest(Buffer.from(JSON.stringify({ ...request, file })).toString('base64'));
   }
 }

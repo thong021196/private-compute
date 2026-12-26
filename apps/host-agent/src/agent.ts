@@ -21,7 +21,9 @@ import {
   type JobSpec,
   type JobUpdate,
   SYSTEM_TOOLS,
+  type TemplateItem,
   toolSchemas,
+  toolTimeoutMs,
   type WithoutVersion,
 } from '@pc/protocol';
 import WebSocket, { type ClientOptions } from 'ws';
@@ -92,8 +94,14 @@ export class HostAgent extends EventEmitter {
   private heartbeatBusy = false;
   private lastInventoryKey = '';
   private lastInventoryAt = 0;
-  private cachedState: { at: number; cap: Awaited<ReturnType<Driver['capacity']>>; inventory: InventoryItem[] } | null =
-    null;
+  /** What the gateway knows of this server's templates, on this connection. */
+  private lastTemplatesKey = '';
+  private cachedState: {
+    at: number;
+    cap: Awaited<ReturnType<Driver['capacity']>>;
+    inventory: InventoryItem[];
+    templates: TemplateItem[] | null;
+  } | null = null;
   private stateDirty = true;
   /** Grows with every finished job. */
   private epoch = 0;
@@ -288,6 +296,7 @@ export class HostAgent extends EventEmitter {
         this.osDescription = await this.o.driver.describeOs().catch(() => '');
       }
       this.rememberInventory(inventory);
+      this.lastTemplatesKey = '';
       this.send({
         type: 'hello',
         hostId: this.o.hostId,
@@ -337,12 +346,21 @@ export class HostAgent extends EventEmitter {
         this.o.driver.cpuPct(),
         fresh && this.cachedState
           ? Promise.resolve(this.cachedState)
-          : Promise.all([this.o.driver.capacity(), this.o.driver.inventory()]).then(([cap, inv]) => {
-              this.cachedState = { at: Date.now(), cap, inventory: inv };
+          : Promise.all([
+              this.o.driver.capacity(),
+              this.o.driver.inventory(),
+              this.o.driver.templates().catch((e) => {
+                this.log.warn('could not read the templates', { error: errorMessage(e) });
+                return null;
+              }),
+            ]).then(([cap, inventory, templates]) => {
+              this.cachedState = { at: Date.now(), cap, inventory, templates };
               return this.cachedState;
             }),
       ]);
-      const { cap, inventory } = state;
+      const { cap, inventory, templates } = state;
+      const templatesKey = JSON.stringify(templates);
+      const includeTemplates = templates !== null && templatesKey !== this.lastTemplatesKey;
       const key = JSON.stringify(inventory);
       // Read before a job changed something: that report would undo the job's result. The next beat has the truth.
       const includeInventory =
@@ -354,9 +372,11 @@ export class HostAgent extends EventEmitter {
           cpuPct,
           diskUsedGb: cap.diskUsedGb,
           ...(includeInventory ? { inventory } : {}),
+          ...(includeTemplates ? { templates } : {}),
         })
       ) {
         if (includeInventory) this.rememberInventory(inventory);
+        if (includeTemplates) this.lastTemplatesKey = templatesKey;
         this.setStatus({ lastHeartbeatAt: new Date().toISOString() });
         this.emit('heartbeat');
       }
@@ -417,6 +437,7 @@ export class HostAgent extends EventEmitter {
     const reply = (r: { ok: true; data: unknown } | { ok: false; error: string; errorCode?: string }) =>
       this.send({ type: 'action_result', reqId: msg.reqId, ...r });
     let run: () => Promise<unknown>;
+    let limitMs = this.o.actionTimeoutMs;
     if (isSystemTool(msg.tool)) {
       // Gateway-only system tools (never reachable from MCP): read backup archives for the restore browser.
       const parsed = SYSTEM_TOOLS[msg.tool].safeParse(msg.args);
@@ -434,6 +455,7 @@ export class HostAgent extends EventEmitter {
       const tool = msg.tool;
       const parsed = toolSchemas[tool].safeParse(msg.args);
       if (!parsed.success) return reply({ ok: false, error: 'invalid arguments', errorCode: 'INVALID_REQUEST' });
+      limitMs = toolTimeoutMs(tool, parsed.data, limitMs);
       run = () => this.o.driver.action(msg.machineRef, tool, parsed.data as Record<string, unknown>);
     }
     let timer: NodeJS.Timeout | undefined;
@@ -441,7 +463,7 @@ export class HostAgent extends EventEmitter {
       const data = await Promise.race([
         run(),
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new DriverError('TIMEOUT', 'action timed out')), this.o.actionTimeoutMs);
+          timer = setTimeout(() => reject(new DriverError('TIMEOUT', 'action timed out')), limitMs);
         }),
       ]);
       reply({ ok: true, data });
@@ -455,7 +477,7 @@ export class HostAgent extends EventEmitter {
   /** Opens the computer's screen towards the gateway (see relay.ts). The address always comes from the driver. */
   private async connectDesktop(ref: string, a: DesktopConnectArgs): Promise<{ connected: true }> {
     if (this.relays.size >= MAX_RELAYS) throw new DriverError('BACKEND', 'too many open screens on this server');
-    const target = await this.o.driver.desktopTarget(ref, a.service);
+    const target = await this.o.driver.desktopTarget(ref);
     const relay = await openRelay({
       server: this.o.server,
       token: this.o.token,

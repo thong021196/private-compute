@@ -103,7 +103,7 @@ describe('provision', () => {
       vcpu: 4,
       ramMb: 8192,
       diskGb: 120,
-      os: 'Windows 11 Pro',
+      os: 'Windows 11',
     });
     const job = await one<{ type: string; status: string; batchId: string; payload: Record<string, unknown> }>(
       t.db,
@@ -138,7 +138,7 @@ describe('provision', () => {
       hostId: host(),
     });
     const am = await machines.getMachine(o.ctx.admin, a.machineIds[0] as string);
-    expect(am).toMatchObject({ kind: 'agent', name: 'AI-Bot báo cáo', agent: { id: ag.agentId }, os: 'Ubuntu 24.04' });
+    expect(am).toMatchObject({ kind: 'agent', name: 'AI-Bot báo cáo', agent: { id: ag.agentId }, os: 'Ubuntu' });
     await expectCode(
       machines.provision(o.ctx.owner, {
         target: { type: 'agent', agentId: ag.agentId },
@@ -469,26 +469,55 @@ describe('power / resize / rename / remove', () => {
 });
 
 describe('templates and physical PCs', () => {
-  it('templates: list with usedBy for everyone, create for admins', async () => {
-    const list = await machines.listTemplates(o.ctx.member);
-    expect(list.length).toBeGreaterThanOrEqual(5);
-    expect(list.find((x) => x.id === tpl(0))?.usedBy).toBeGreaterThanOrEqual(2);
-    const c = await machines.createTemplate(o.ctx.admin, {
-      name: 'Thiết kế',
-      os: 'Windows 11 Pro',
-      apps: 'Photoshop',
-      forAgents: false,
-      sourceRef: 'vhdx://design',
+  it('templates are what the servers report, shared by name between servers', async () => {
+    const x = await seedOrg(t.db, { hosts: [{}, {}] });
+    const [h1, h2] = x.hostIds as [string, string];
+    const names = async () => (await machines.listTemplates(x.ctx.member)).map((m) => m.name);
+    expect(await names()).toHaveLength(5);
+    expect((await machines.listTemplates(x.ctx.member)).find((m) => m.name === 'Ubuntu')).toMatchObject({
+      id: x.templateIds[4],
+      aiCapable: true,
+      hostIds: expect.arrayContaining([h1, h2]),
     });
-    expect(c).toMatchObject({ name: 'Thiết kế', usedBy: 0 });
+    await hosts.syncTemplates(t.db, h1, [{ ref: '9000', name: 'Thiết kế', os: 'Windows 11', apps: 'Photoshop' }]);
+    expect(await names()).toHaveLength(6); // the other server still has the five
+    const design = (await machines.listTemplates(x.ctx.member)).find((m) => m.name === 'Thiết kế');
+    expect(design).toMatchObject({ apps: 'Photoshop', aiCapable: false, hostIds: [h1], usedBy: 0 });
+    const target = { type: 'user' as const, userId: x.member.userId };
     await expectCode(
-      machines.createTemplate(o.ctx.member, { name: 'x', os: 'y', apps: '', forAgents: false, sourceRef: '' }),
-      'FORBIDDEN',
-    );
-    await expectCode(
-      machines.createTemplate(o.ctx.admin, { name: '', os: 'y', apps: '', forAgents: false, sourceRef: '' }),
+      machines.provision(x.ctx.admin, { target, templateId: design?.id as string, size: 'small', hostId: h2 }),
       'VALIDATION',
     );
+    await hosts.syncTemplates(t.db, h2, []);
+    expect(await names()).toEqual(['Thiết kế']);
+  });
+
+  it('a created computer gets an account whose password only the server and the gateway receive', async () => {
+    const x = await seedOrg(t.db, {});
+    const hostId = x.hostIds[0] as string;
+    const target = { type: 'user' as const, userId: x.member.userId };
+    const templateId = x.templateIds[0] as string;
+    const { machineIds } = await machines.provision(x.ctx.admin, { target, templateId, size: 'small', hostId });
+    const account = await machines.guestAccount(t.db, machineIds[0] as string);
+    expect(account).toEqual({ username: 'pc', password: expect.stringMatching(/^Pc1-.{32}$/) });
+    const [job] = await machines.claimJobsForHost(t.db, hostId, 1);
+    expect(job?.payload).toMatchObject({ templateRef: 'ref-Kho', account });
+    const dump = await rows<{ x: string }>(
+      t.db,
+      sql`select payload::text as x from jobs union all select to_jsonb(m)::text from machines m`,
+    );
+    expect(dump.some((r) => r.x.includes(account?.password as string))).toBe(false);
+  });
+
+  it('refuses an AI agent on a Windows template', async () => {
+    const x = await seedOrg(t.db, {});
+    const p = {
+      target: { type: 'agent' as const, name: 'AI' },
+      size: 'small' as const,
+      hostId: x.hostIds[0] as string,
+    };
+    await expectCode(machines.provision(x.ctx.admin, { ...p, templateId: x.templateIds[0] as string }), 'VALIDATION');
+    await machines.provision(x.ctx.admin, { ...p, templateId: x.templateIds[4] as string });
   });
 });
 
@@ -737,15 +766,6 @@ describe('desktop access and consent', () => {
       status: 'stopped',
     });
     await expectCode(machines.grantDesktop(o.ctx.member, stopped), 'CONFLICT', 'machine_stopped');
-    const linux = await createMachine(t.db, o.orgId, {
-      name: 'Bot',
-      kind: 'agent',
-      hostId: host(),
-      os: 'Ubuntu 24.04',
-    });
-    expect(
-      decryptDesktopToken<DesktopTokenPayload>((await machines.grantDesktop(o.ctx.admin, linux)).token).connection.type,
-    ).toBe('ssh');
   });
 });
 

@@ -20,7 +20,7 @@ import type { Metrics } from './metrics';
 import { RelayError, type RelayFailure, type RelayManager, type SessionRelay } from './relay';
 
 export interface DesktopTokenPayload {
-  connection: { type: 'rdp' | 'vnc' | 'ssh'; settings: Record<string, unknown> };
+  connection: { type: 'rdp'; settings: Record<string, unknown> };
   machineId?: string;
   machineRef?: string;
   hostId?: string | null;
@@ -30,7 +30,9 @@ export interface DesktopTokenPayload {
   sid?: string | null;
   viewRequestId?: string | null;
   until?: number | null;
+  idleMinutes?: number | null;
   joinOnly?: boolean;
+  askSignIn?: boolean;
   expiresAt?: string | number;
   exp?: number;
   [k: string]: unknown;
@@ -91,7 +93,7 @@ export function validateDesktopToken(token: string | null, key: Buffer, now = Da
     return { ok: false, reason: 'invalid token' };
   }
   const type = payload?.connection?.type;
-  if (type !== 'rdp' && type !== 'vnc' && type !== 'ssh') return { ok: false, reason: 'invalid connection type' };
+  if (type !== 'rdp') return { ok: false, reason: 'invalid connection type' };
   if (!payload.connection.settings || typeof payload.connection.settings !== 'object') {
     return { ok: false, reason: 'missing connection settings' };
   }
@@ -105,7 +107,7 @@ export function validateDesktopToken(token: string | null, key: Buffer, now = Da
 }
 
 /** Shown to the person (i18n session.err.<CODE>). ENDED: the right to this screen ended while it was open. */
-type EndCode = RelayFailure | 'ENDED' | 'NOT_IN_USE' | 'SERVICE_DOWN';
+type EndCode = RelayFailure | 'ENDED' | 'IDLE' | 'NOT_IN_USE' | 'SERVICE_DOWN';
 
 /** Guacamole status codes that match each reason (the browser client expects one). */
 const STATUS_OF: Record<EndCode, number> = {
@@ -115,6 +117,7 @@ const STATUS_OF: Record<EndCode, number> = {
   NOT_READY: 0x0202,
   TIMEOUT: 0x0202,
   ENDED: 0x020b,
+  IDLE: 0x020b,
   NOT_IN_USE: 0x0207,
   SERVICE_DOWN: 0x0200,
 };
@@ -144,6 +147,8 @@ interface Live extends OpenDesktop {
 }
 
 export interface DesktopTunnel {
+  /** The server that a request with a valid token is about. */
+  hostOf(req: IncomingMessage): string | null;
   handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, ip: string | null): void;
   readonly active: number;
   /** Applies a `pc_desktop` notification (see migration 0007): ends the screens it is about. */
@@ -201,10 +206,14 @@ const clampInt = (v: string | null, min: number, max: number, def: number) => {
   return Number.isFinite(n) && n > 0 ? Math.max(min, Math.min(max, Math.round(n))) : def;
 };
 
+const tokenOf = (req: IncomingMessage) => new URL(req.url ?? '/', 'http://gateway').searchParams.get('token');
+
 export function createDesktopTunnel(opts: {
   key: Buffer;
   guacd: GuacdAddr[];
   relays: RelayManager;
+  /** The account of a computer Private Compute created; null: ask the person. */
+  accountOf(machineId: string): Promise<{ username: string; password: string } | null>;
   /** Existing folder on the guacd machine for files being transferred; each session gets its own subfolder. */
   driveDir: string;
   /** How long the Windows sign-in form may stay open. */
@@ -235,14 +244,14 @@ export function createDesktopTunnel(opts: {
   };
 
   /** Starts on the guacd server with the fewest screens; when that one is down, on the next. */
-  async function newScreen(service: string, claim: (a: GuacdAddr | null) => void) {
+  async function newScreen(claim: (a: GuacdAddr | null) => void) {
     const load = new Map(opts.guacd.map((a) => [a, 0]));
     for (const l of live.values()) if (l.server) load.set(l.server, (load.get(l.server) ?? 0) + 1);
     let failure: unknown = new Error('no guacd server configured');
     for (const [addr] of [...load].sort((a, b) => a[1] - b[1])) {
       claim(addr); // at once, so that people arriving together spread out
       try {
-        return await selectGuacd(addr, service);
+        return await selectGuacd(addr, 'rdp');
       } catch (e) {
         failure = e;
         opts.log.warn({ ...errInfo(e), guacd: `${addr.host}:${addr.port}` }, 'guacd does not answer');
@@ -257,6 +266,7 @@ export function createDesktopTunnel(opts: {
     let guacd: net.Socket | null = null;
     let relay: SessionRelay | null = null;
     let until: NodeJS.Timeout | null = null;
+    let idle: NodeJS.Timeout | null = null;
     let done = false;
     let ready = false;
     const early: Buffer[] = []; // sent by the browser before guacd is ready
@@ -268,6 +278,7 @@ export function createDesktopTunnel(opts: {
       done = true;
       live.delete(id);
       if (until) clearTimeout(until);
+      if (idle) clearTimeout(idle);
       if (code) {
         send(enc('error', code, STATUS_OF[code]));
         opts.metrics.inc('pc_gateway_desktop_ended_total', 'Desktop sessions ended by the gateway', { reason: code });
@@ -301,6 +312,8 @@ export function createDesktopTunnel(opts: {
     if (typeof p.until === 'number') {
       until = setTimeout(() => finish('ENDED'), Math.max(0, Math.min(p.until - Date.now(), 2 ** 31 - 1)));
     }
+    // Moving the mouse a pixel is enough to stay; the browser alone sends only upkeep.
+    if (p.idleMinutes) idle = setTimeout(() => finish('IDLE'), p.idleMinutes * 60_000);
     ws.on('close', (wsCode) => {
       if (!done && wsCode !== 1000 && wsCode !== 1001)
         opts.log.info({ machineId: p.machineId, wsCode }, 'browser connection lost');
@@ -322,6 +335,7 @@ export function createDesktopTunnel(opts: {
             send(ins); // the client's tunnel ping: answered here, not by guacd
             continue;
           }
+          if (op === 'mouse' || op === 'key' || op === 'touch') idle?.refresh();
           if (asking && (op === 'argv' || op === 'blob' || op === 'end')) {
             asking.receive(decode(ins));
             continue;
@@ -335,16 +349,18 @@ export function createDesktopTunnel(opts: {
       }
     });
 
-    const service = p.connection.type === 'ssh' ? 'ssh' : 'rdp';
     try {
       const owner = me.mode === 'use' ? undefined : ownerSession(me.machineId);
       if (p.joinOnly && !owner) return finish('NOT_IN_USE');
       let signIn: Record<string, string> = {};
       if (!owner) {
         opts.relays.assertReady(me.hostId, me.orgId);
-        if (service === 'rdp') {
-          // Windows wants the user name and password before it shows anything (network-level authentication), and
-          // guacd only tries that when it has both. So we ask first. They live in this function and nowhere else.
+        // Windows wants the user name and password before it shows anything (network-level authentication), and
+        // guacd only tries that when it has both. So get them first. They live in this function and nowhere else.
+        const account = p.askSignIn ? null : await opts.accountOf(me.machineId);
+        if (done) return;
+        if (account) signIn = { ...account };
+        else {
           send(enc('', id));
           asking = new CredentialQuestion();
           send(enc('required', ...CREDENTIALS));
@@ -355,7 +371,7 @@ export function createDesktopTunnel(opts: {
       }
       const selected = owner?.server
         ? await selectGuacd(owner.server, owner.guacId ?? '')
-        : await newScreen(service, (a) => {
+        : await newScreen((a) => {
             me.server = a;
           });
       guacd = selected.socket;
@@ -375,10 +391,7 @@ export function createDesktopTunnel(opts: {
       if (owner) {
         settings['read-only'] = me.mode === 'view' ? 'true' : 'false';
       } else {
-        relay = await opts.relays.open(
-          { hostId: me.hostId, orgId: me.orgId, machineRef: String(p.machineRef), service },
-          guacd,
-        );
+        relay = await opts.relays.open({ hostId: me.hostId, orgId: me.orgId, machineRef: String(p.machineRef) }, guacd);
         if (done) return relay.close();
         settings.hostname = relay.host;
         settings.port = relay.port;
@@ -451,7 +464,7 @@ export function createDesktopTunnel(opts: {
               if (owner && !live.has(owner.id)) return finish('ENDED');
               // guacd says "refused, wrong security type?" when Windows turns the sign-in down. The relay reached the
               // computer, so ask for the password again (0x0301 = unauthorized).
-              if (relay && service === 'rdp' && decode(ins)[2] === '519') {
+              if (relay && decode(ins)[2] === '519') {
                 send(enc('error', 'SIGN_IN', 0x0301));
                 return finish();
               }
@@ -538,9 +551,13 @@ export function createDesktopTunnel(opts: {
           return 0;
       }
     },
+    hostOf(req) {
+      const check = validateDesktopToken(tokenOf(req), opts.key);
+      return check.ok ? (check.payload.hostId ?? null) : null;
+    },
     handleUpgrade(req, socket, head, ip) {
       const url = new URL(req.url ?? '/', 'http://gateway');
-      const token = url.searchParams.get('token');
+      const token = tokenOf(req);
       const check = validateDesktopToken(token, opts.key);
       if (!check.ok) {
         opts.metrics.inc('pc_gateway_desktop_rejected_total', 'Desktop tunnel upgrades rejected', {

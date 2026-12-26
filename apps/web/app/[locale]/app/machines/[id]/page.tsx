@@ -67,7 +67,7 @@ export default async function MachineDetail({
           'audit',
         )
       : Promise.resolve({ items: [], nextCursor: null, total: 0 }),
-    tab === 'backups' && m.kind !== 'physical'
+    tab === 'backups' && m.backupMode !== 'na'
       ? soft(machines.listBackups(ctx, id), [], 'listBackups')
       : Promise.resolve([]),
     m.kind === 'employee' || m.kind === 'physical'
@@ -485,7 +485,7 @@ export default async function MachineDetail({
         ) : null}
 
         {tab === 'backups' ? (
-          isPhys ? (
+          m.backupMode === 'na' ? (
             <div className="note">
               <Icon name="info" />
               <span>{t('machines.bk.physical')}</span>
@@ -498,16 +498,14 @@ export default async function MachineDetail({
                   <div className="v" style={{ fontSize: 20, lineHeight: '28px' }}>
                     {m.lastBackupAt ? fmt.short(m.lastBackupAt) : t('common.never')}
                   </div>
-                  <div className="s">
-                    {backups[0] ? `${fmt.dec(backups[0].sizeBytes / 1024 ** 3)} GB` : t('machines.bk.notOn')}
-                  </div>
+                  <div className="s">{backups[0] ? fmt.bytes(backups[0].sizeBytes) : t('machines.bk.notOn')}</div>
                 </div>
                 <div className="card stat">
                   <div className="k">{t('machines.bk.where')}</div>
                   <div className="v" style={{ fontSize: 20, lineHeight: '28px' }}>
                     {t(`common.backupMode.${m.backupMode}`)}
                   </div>
-                  <div className="s">{t('machines.bk.byPolicy')}</div>
+                  <div className="s">{isPhys ? t('machines.bk.daily') : t('machines.bk.byPolicy')}</div>
                 </div>
               </div>
               <div
@@ -524,9 +522,9 @@ export default async function MachineDetail({
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                   {manage || own ? (
                     <RestoreLaunchers
-                      machine={{ id: m.id, name: m.name, status: m.status, ramMb: m.ramMb }}
+                      machine={{ id: m.id, name: m.name, kind: m.kind, status: m.status, ramMb: m.ramMb }}
                       backups={backups}
-                      canMachine={manage}
+                      canMachine={manage && !isPhys}
                       locale={locale}
                       orgLocale={org.locale}
                     />
@@ -553,16 +551,14 @@ export default async function MachineDetail({
                     {backups.length === 0 ? (
                       <tr>
                         <td colSpan={3} className="small muted">
-                          {t('machines.bk.empty')}
+                          {isPhys ? t('machines.bk.emptyFiles') : t('machines.bk.empty')}
                         </td>
                       </tr>
                     ) : (
                       backups.map((b) => (
                         <tr key={b.id}>
                           <td className="num">{fmt.short(b.startedAt)}</td>
-                          <td className="num">
-                            {b.sizeBytes ? `${fmt.dec(b.sizeBytes / 1024 ** 3)} GB` : t('common.dash')}
-                          </td>
+                          <td className="num">{b.sizeBytes ? fmt.bytes(b.sizeBytes) : t('common.dash')}</td>
                           <td>
                             <span
                               style={{

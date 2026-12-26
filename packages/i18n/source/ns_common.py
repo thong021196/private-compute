@@ -41,7 +41,7 @@ M = {
   'perPageLabel': ('Rows per page', 'Số dòng mỗi trang'),
   'prevPage': ('Previous page', 'Trang trước'),
   'nextPage': ('Next page', 'Trang sau'),
-  'pricePlaceholder': ('[PRICE]', '[GIÁ]'),
+  'pricePlaceholder': ('To be announced', 'Công bố sau'),
   'amountPlaceholder': ('[AMOUNT]', '[SỐ TIỀN]'),
   'totalPlaceholder': ('[TOTAL]', '[TỔNG]'),
   'cannotUndo': ('This can’t be undone', 'Không hoàn tác được'),
@@ -99,8 +99,9 @@ M = {
   },
   'backupMode': {
     'local': ('On its server', 'Trên máy chủ'),
+    'files': ('Files, encrypted, away from the computer', 'File, có mã hoá, lưu ngoài máy'),
     'none': ('Not turned on', 'Chưa bật'),
-    'na': ('Not applicable', 'Không áp dụng'),
+    'na': ('Not backed up', 'Không sao lưu'),
   },
   'mfa': {
     'passkey': ('Passkey', 'Passkey'),

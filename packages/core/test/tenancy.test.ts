@@ -112,7 +112,13 @@ describe('tenant isolation: ids from another org are NOT_FOUND (never FORBIDDEN)
       [
         'createAgent foreign owner',
         () =>
-          agents.createAgent(ctx, { name: 'x', tool: 'y', ownerUserId: b.member.userId, placement: 'connect_only' }),
+          agents.createAgent(ctx, {
+            name: 'x',
+            tool: 'y',
+            ownerUserId: b.member.userId,
+            placement: 'new_machine',
+            hostId: a.hostIds[0],
+          }),
       ],
       [
         'createGroup foreign template',

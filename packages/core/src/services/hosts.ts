@@ -397,6 +397,31 @@ export const hosts: HostService = {
     }
   },
 
+  async syncTemplates(db, hostId, items) {
+    await dbTx(db, async (tx) => {
+      const h = await one<{ orgId: string }>(tx, sql`select org_id as "orgId" from hosts where id = ${hostId}`);
+      if (!h) return;
+      // Servers of one company report at the same time; what one adds the other must not remove.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`templates:${h.orgId}`}, 0))`);
+      await tx.execute(sql`delete from host_templates where host_id = ${hostId}`);
+      for (const t of items) {
+        const row = await one<{ id: string }>(
+          tx,
+          sql`insert into templates (id, org_id, name, os, apps) values (${newId('tpl')}, ${h.orgId}, ${t.name}, ${t.os}, ${t.apps})
+              on conflict (org_id, name, os) do update set apps = excluded.apps returning id`,
+        );
+        await tx.execute(
+          sql`insert into host_templates (host_id, template_id, source_ref) values (${hostId}, ${row?.id}, ${t.ref})
+              on conflict do nothing`,
+        );
+      }
+      await tx.execute(
+        sql`delete from templates t where t.org_id = ${h.orgId}
+            and not exists (select 1 from host_templates ht where ht.template_id = t.id)`,
+      );
+    });
+  },
+
   async updateCapacity(db, hostId, input) {
     const id = parse(idSchema, hostId);
     const p = parse(capacitySchema, input);

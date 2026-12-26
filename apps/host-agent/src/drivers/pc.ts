@@ -1,12 +1,21 @@
 /**
  * "This PC" driver: the agent runs on one computer (Windows Pro or higher, or an Ubuntu/Debian desktop) and shares
- * exactly that computer. It creates nothing, deletes nothing and runs no commands: it reports the hardware and carries the
- * screen. The computer is reached on loopback, so its remote desktop port never has to be open on the network.
+ * exactly that computer. It reports the hardware, carries the screen and, on Ubuntu, passes an AI agent's actions to the
+ * person's own account (desktop/). The computer is reached on loopback, so its remote desktop port never has to be open on the network.
  */
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
-import { type Capacity, DESKTOP_PORTS, type DesktopService, type InventoryItem } from '@pc/protocol';
+import {
+  type BackupRepository,
+  type BackupResult,
+  type Capacity,
+  type InventoryItem,
+  RDP_PORT,
+  type RestoreFileResult,
+  type ToolName,
+} from '@pc/protocol';
+import { askDesktop } from '../desktop/socket';
 import { type Driver, DriverError } from './types';
 
 /** Must match PC_REF in @pc/core (services/hosts.ts). */
@@ -72,10 +81,14 @@ export class PcDriver implements Driver {
     return [{ externalRef: THIS_PC, status: 'running' }];
   }
 
+  async templates() {
+    return [];
+  }
+
   /** IT departments sometimes move RDP to another port: read it from the registry, once. */
   private async localRdpPort(): Promise<number> {
     if (this.rdpPort) return this.rdpPort;
-    let port: number = DESKTOP_PORTS.rdp;
+    let port = RDP_PORT;
     if (process.platform === 'win32') {
       const out = await new Promise<string>((resolve) =>
         execFile(
@@ -97,10 +110,30 @@ export class PcDriver implements Driver {
     return port;
   }
 
-  async desktopTarget(ref: string, service: DesktopService) {
+  async desktopTarget(ref: string) {
     if (ref !== THIS_PC) throw new DriverError('NOT_FOUND', 'This agent only shares the computer it runs on.');
-    if (service !== 'rdp') return unsupported();
     return { host: '127.0.0.1', port: await this.localRdpPort() };
+  }
+
+  async action(ref: string, tool: ToolName, args: Record<string, unknown>) {
+    if (ref !== THIS_PC) throw new DriverError('NOT_FOUND', 'This agent only shares the computer it runs on.');
+    if (process.platform !== 'linux')
+      throw new DriverError('UNSUPPORTED', 'AI agents can use Ubuntu computers, not Windows PCs yet.');
+    return askDesktop({ do: 'action', tool, args });
+  }
+
+  /** The files of the person who uses this computer. */
+  async backup(_ref: string, repository?: BackupRepository) {
+    if (!repository) return unsupported();
+    return (await askDesktop({ do: 'backup', repository })) as BackupResult;
+  }
+
+  async restoreFile(
+    _ref: string,
+    { repository, ...input }: { location: string; path: string; folderName: string; repository?: BackupRepository },
+  ) {
+    if (!repository) return unsupported();
+    return (await askDesktop({ do: 'restore', repository, ...input })) as RestoreFileResult;
   }
 
   createVm = unsupported;
@@ -109,9 +142,6 @@ export class PcDriver implements Driver {
   restart = unsupported;
   resize = unsupported;
   delete = unsupported;
-  backup = unsupported;
   listBackupFiles = unsupported;
-  restoreFile = unsupported;
   restoreVm = unsupported;
-  action = unsupported;
 }

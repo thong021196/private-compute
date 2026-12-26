@@ -17,6 +17,7 @@ import {
   type ToolName,
   toolDescriptions,
   toolShapes,
+  toolTimeoutMs,
 } from '@pc/protocol';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AgentAuth, CoreAdapter } from './core-adapter';
@@ -24,10 +25,12 @@ import { ActionError, type Hub } from './hub';
 import type { FailureLimiter } from './limits';
 import { errInfo, type Log } from './log';
 import type { Metrics } from './metrics';
+import type { Peers } from './peers';
 
 export interface McpDeps {
   core: CoreAdapter;
   hub: Hub;
+  peers: Peers;
   metrics: Metrics;
   log: Log;
   actionTimeoutMs: number;
@@ -132,7 +135,13 @@ export async function runTool(
     return toolError(`The machine is ${loc.status}. Start it first.`);
   }
   try {
-    const res = await d.hub.request(loc.hostId, loc.externalRef, tool, args, d.actionTimeoutMs);
+    const res = await d.hub.request(
+      loc.hostId,
+      loc.externalRef,
+      tool,
+      args,
+      toolTimeoutMs(tool, args, d.actionTimeoutMs),
+    );
     if (!res.ok) {
       outcome('failed');
       return toolError(res.error ?? 'The action failed on the machine.');
@@ -216,6 +225,7 @@ export function registerMcpRoutes(app: FastifyInstance, d: McpDeps): void {
     method: ['GET', 'POST', 'DELETE'],
     url: '/v1/mcp/:agentId',
     bodyLimit: 4 * 1024 * 1024,
+    onRequest: (req, reply) => d.peers.passOn({ agentId: req.params.agentId }, req, reply),
     handler: async (req, reply) => {
       d.metrics.inc('pc_gateway_mcp_requests_total', 'MCP HTTP requests', { method: req.method });
       const agent = await authenticate(req, reply);

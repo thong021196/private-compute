@@ -280,7 +280,7 @@ describe('invalidation from other processes (NOTIFY pc_ctx)', () => {
   it('unrelated writes (last seen, other policies) do not notify', async () => {
     const before = ctxCacheStats().notifications;
     await other.query('update memberships set last_seen_at = now() where org_id = $1', [x.orgId]);
-    await other.query(`update orgs set settings = jsonb_set(settings, '{ai,keepOn}', 'false') where id = $1`, [
+    await other.query(`update orgs set settings = jsonb_set(settings, '{ai,employeeAttach}', 'false') where id = $1`, [
       x.orgId,
     ]);
     await new Promise((r) => setTimeout(r, 200));

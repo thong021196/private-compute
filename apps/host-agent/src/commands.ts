@@ -4,9 +4,12 @@
  */
 import fs from 'node:fs/promises';
 import os from 'node:os';
+import { text } from 'node:stream/consumers';
 import { parseArgs } from 'node:util';
 import { HostAgent } from './agent';
 import { defaultConfigPath, type HostConfig, loadConfig, saveConfig, statusPathFor } from './config';
+import { answerGuest } from './desktop/guest';
+import { serveDesktop } from './desktop/socket';
 import { createDriver, type DriverConfig, PLATFORMS } from './drivers';
 import type { Platform } from './drivers/types';
 import { httpRequest } from './http';
@@ -29,19 +32,21 @@ Usage:
   pc-host register --server <url> --code <PCR-XXXX-XXXX-XXXX> --platform proxmox|hyperv|pc|mock [--name <name>] [--config <path>]
   pc-host run      [--config <path>]
   pc-host status   [--config <path>] [--json]
+  pc-host desktop  (started by systemd on an Ubuntu computer: carries out an AI agent's actions as this account)
+  pc-host guest    (started by the server's agent inside an Ubuntu virtual computer)
   pc-host version
 
 Proxmox options (register):
   --pve-url <https://pve:8006>  --pve-node <node>  --pve-token-id <user@realm!id>
   --pve-token-secret <secret> (or env PVE_TOKEN_SECRET)  --pve-storage <local-lvm>
-  --pve-backup-storage <local>  --pve-template <vmid>  --pve-ca-file </etc/pve/pve-root-ca.pem>
+  --pve-backup-storage <local>  --pve-ca-file </etc/pve/pve-root-ca.pem>
   --pve-insecure (self-signed lab certificates only)
 
 Defaults: --server from $PC_SERVER, --platform from $PC_PLATFORM, --config from $PC_HOST_CONFIG
 (the installers set them, so on an installed server "pc-host register --code PCR-…" is enough).
 
 Hyper-V options (register):
-  --vm-path <dir>  --vhd-path <dir>  --switch <name>  --backup-path <dir>  --template <parent.vhdx>
+  --vm-path <dir>  --vhd-path <dir>  --switch <name>  --backup-path <dir>  --template-path <dir with the .vhdx templates>
 
 Mock options (register):
   --data-dir <dir>  --mock-step-ms <ms>  --mock-desktop <host:port of a real RDP server>
@@ -63,14 +68,13 @@ const options = {
   'pve-token-secret': { type: 'string' },
   'pve-storage': { type: 'string' },
   'pve-backup-storage': { type: 'string' },
-  'pve-template': { type: 'string' },
   'pve-insecure': { type: 'boolean' },
   'pve-ca-file': { type: 'string' },
   'vm-path': { type: 'string' },
   'vhd-path': { type: 'string' },
   switch: { type: 'string' },
   'backup-path': { type: 'string' },
-  template: { type: 'string' },
+  'template-path': { type: 'string' },
   'data-dir': { type: 'string' },
   'mock-step-ms': { type: 'string' },
   'mock-desktop': { type: 'string' },
@@ -108,7 +112,6 @@ async function driverConfigFrom(platform: Platform, v: Values, env: NodeJS.Proce
         tokenSecret,
         ...(v['pve-storage'] ? { storage: v['pve-storage'] } : {}),
         ...(v['pve-backup-storage'] ? { backupStorage: v['pve-backup-storage'] } : {}),
-        ...(v['pve-template'] ? { defaultTemplate: v['pve-template'] } : {}),
         ...(v['pve-insecure'] ? { insecureTls: true } : {}),
         ...(v['pve-ca-file'] ? { ca: await fs.readFile(v['pve-ca-file'], 'utf8') } : {}),
       },
@@ -120,7 +123,7 @@ async function driverConfigFrom(platform: Platform, v: Values, env: NodeJS.Proce
       ...(v['vhd-path'] ? { vhdPath: v['vhd-path'] } : {}),
       ...(v.switch ? { switchName: v.switch } : {}),
       ...(v['backup-path'] ? { backupPath: v['backup-path'] } : {}),
-      ...(v.template ? { defaultTemplate: v.template } : {}),
+      ...(v['template-path'] ? { templatePath: v['template-path'] } : {}),
     },
   };
 }
@@ -223,6 +226,13 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         await agent.stop();
         return 0;
       }
+      case 'desktop':
+        serveDesktop({ fd: 3 });
+        await (io.shutdownSignal ?? new Promise<void>((resolve) => process.once('SIGTERM', () => resolve())));
+        return 0;
+      case 'guest':
+        io.out(await answerGuest(await text(process.stdin)));
+        return 0;
       case 'status': {
         const cfg = await loadConfig(configPath);
         let agentStatus: Record<string, unknown> | null = null;

@@ -1,7 +1,6 @@
 'use client';
 
-import { normalizeSearch } from '@pc/i18n';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from '@/components/ui/Link';
 import { post } from '@/lib/client-api';
 import { Icon } from '../Icon';
@@ -22,14 +21,7 @@ import {
 
 type Step = 1 | 2 | 3 | 4 | 5;
 
-const slugify = (s: string) =>
-  normalizeSearch(s)
-    .replace(/^(cong ty|cty|company)\s+/, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40);
-
-export function SignupFlow({ initialStep, hostSuffix }: { initialStep?: 'org' | null; hostSuffix: string }) {
+export function SignupFlow({ initialStep }: { initialStep?: 'org' | null }) {
   const { t, locale } = useT();
   const errMsg = useApiError();
   const [step, setStep] = useState<Step>(initialStep === 'org' ? 4 : 1);
@@ -37,27 +29,7 @@ export function SignupFlow({ initialStep, hostSuffix }: { initialStep?: 'org' | 
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [sso, setSso] = useState<SsoDiscovery | null>(null);
-  const [want, setWant] = useState<'google' | 'microsoft' | null>(null);
-  const emailBox = useRef<HTMLDivElement>(null);
-  /** "Continue with Google/Microsoft": join the company that already signs in with it, or explain the next step. */
-  const pickProvider = async (p: 'google' | 'microsoft') => {
-    setWant(p);
-    setErr(null);
-    if (!email.includes('@')) {
-      emailBox.current?.querySelector('input')?.focus();
-      return;
-    }
-    setBusy(true);
-    const d = await discoverSso(email);
-    setBusy(false);
-    if (d.sso && d.connectionId && d.provider === p) return startSso(d.connectionId, locale, email);
-    if (d.sso && d.connectionId) return setSso(d);
-    setErr(t('auth.signup.ssoLater', { provider: p === 'google' ? 'Google' : 'Microsoft' }));
-  };
   const [orgName, setOrgName] = useState('');
-  const [slug, setSlug] = useState('');
-  const [slugTouched, setSlugTouched] = useState(false);
-  const [size, setSize] = useState('1-10');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [resent, setResent] = useState(false);
@@ -138,41 +110,15 @@ export function SignupFlow({ initialStep, hostSuffix }: { initialStep?: 'org' | 
                 </h1>
                 <p className="sub">{t('auth.signup.sub')}</p>
               </div>
-              <div style={{ display: 'grid', gap: 8 }}>
-                {(['google', 'microsoft'] as const).map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    className={`btn ${want === p ? 'btn-primary' : 'btn-secondary'}`}
-                    style={{ width: '100%' }}
-                    aria-pressed={want === p}
-                    disabled={busy}
-                    onClick={() => void pickProvider(p)}
-                  >
-                    <Icon name="globe" />
-                    {t(`auth.login.${p}`)}
-                  </button>
-                ))}
-              </div>
-              <div className="or-line small muted" aria-hidden="true">
-                <span>{t('auth.signup.orEmail')}</span>
-              </div>
-              <div ref={emailBox}>
-                <EmailField
-                  value={email}
-                  onChange={(v) => {
-                    setEmail(v);
-                    setSso(null);
-                  }}
-                  label={t('auth.workEmail')}
-                  placeholder="minh@minhan.vn"
-                />
-              </div>
-              {want && !email.includes('@') ? (
-                <p className="small muted" style={{ margin: 0 }} role="status">
-                  {t('auth.login.ssoPick', { provider: want === 'google' ? 'Google' : 'Microsoft' })}
-                </p>
-              ) : null}
+              <EmailField
+                value={email}
+                onChange={(v) => {
+                  setEmail(v);
+                  setSso(null);
+                }}
+                label={t('auth.workEmail')}
+                placeholder="minh@minhan.vn"
+              />
               <label className="field">
                 <span className="lbl">{t('auth.yourName')}</span>
                 <input
@@ -271,7 +217,6 @@ export function SignupFlow({ initialStep, hostSuffix }: { initialStep?: 'org' | 
                 run(async () => {
                   const org = await post<{ id: string; name: string }>('/orgs', {
                     name: orgName.trim(),
-                    slug: slug || slugify(orgName),
                     locale,
                   });
                   await post('/orgs/switch', { orgId: org.id }).catch(() => {});
@@ -293,69 +238,18 @@ export function SignupFlow({ initialStep, hostSuffix }: { initialStep?: 'org' | 
                   required
                   maxLength={60}
                   value={orgName}
-                  onChange={(e) => {
-                    setOrgName(e.target.value);
-                    if (!slugTouched) setSlug(slugify(e.target.value));
-                  }}
+                  onChange={(e) => setOrgName(e.target.value)}
                   placeholder={t('auth.org.namePh')}
                   // biome-ignore lint/a11y/noAutofocus: first field of the step
                   autoFocus
                 />
-              </label>
-              <label className="field">
-                <span className="lbl">{t('auth.org.slug')}</span>
-                <div
-                  style={{ display: 'flex', borderRadius: 'var(--r-sm)', boxShadow: 'var(--line)', overflow: 'hidden' }}
-                >
-                  <input
-                    className="input"
-                    required
-                    maxLength={40}
-                    pattern="[a-z0-9\-]{2,40}"
-                    value={slug}
-                    onChange={(e) => {
-                      setSlugTouched(true);
-                      setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''));
-                    }}
-                    style={{ boxShadow: 'none', borderRadius: 0 }}
-                    aria-describedby="slug-help"
-                  />
-                  <span
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      padding: '0 10px',
-                      background: 'var(--bg2)',
-                      color: 'var(--g900)',
-                      borderLeft: '1px solid var(--g400)',
-                      fontSize: 13,
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    .{hostSuffix}
-                  </span>
-                </div>
-                <span className="help" id="slug-help">
-                  {t('auth.org.slugHelp')}
-                </span>
-              </label>
-              <label className="field">
-                <span className="lbl">{t('auth.org.size')}</span>
-                <select className="input" value={size} onChange={(e) => setSize(e.target.value)}>
-                  {['1-10', '11-50', '51-200', '200+'].map((v) => (
-                    <option key={v} value={v}>
-                      {t('auth.org.sizeOpt', { range: v })}
-                    </option>
-                  ))}
-                </select>
-                <span className="help">{t('auth.org.sizeHelp')}</span>
               </label>
               <ErrorNote msg={err} />
               <button
                 type="submit"
                 className="btn btn-primary"
                 style={{ width: '100%' }}
-                disabled={busy || !orgName.trim() || slug.length < 2}
+                disabled={busy || orgName.trim().length < 2}
               >
                 {busy ? <span className="spin" aria-hidden="true" /> : null}
                 {t('auth.org.create')}
