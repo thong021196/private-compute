@@ -68,7 +68,7 @@ Environment variables (document defaults in `.env.example`):
 - **Search**: `q` is diacritic-insensitive (`unaccent`-like: normalise both sides with `lower()` + `translate()` or a generated column). Vietnamese input "may cua lan" must match "Máy của Lan".
 - **Audit**: every mutation calls `audit.record` in the same transaction. Action names are dotted: `auth.login`, `org.create`, `policy.update`, `member.invite`, `member.offboard`, `host.register`, `host.offline`, `machine.provision`, `machine.power`, `machine.resize`, `machine.delete`, `machine.add_physical`, `desktop.open`, `view.request`, `view.accept`, `view.deny`, `view.end`, `agent.create`, `agent.status`, `agent.stop_all`, `agent.token_rotate`, `agent.action` (ok/blocked), `backup.run`.
 - **Time**: store UTC `timestamptz`; format in UI with the org timezone and locale.
-- **Money**: prices are placeholders `[GIÁ]` / `[PRICE]` — never invent prices.
+- **Money**: prices are not set. Say so in plain words, show usage only — never invent prices.
 - **Copy**: plain verbs ("Provision machine" / "Cấp máy tính"), no jargon in primary UI (VM → machine/máy tính, host → server/máy chủ). Status = coloured dot + words, never colour alone.
 - **Undo over confirm**: reversible actions run immediately and show a toast with Undo; irreversible ones (delete machine/org) require typing the name.
 
