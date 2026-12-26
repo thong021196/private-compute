@@ -1,7 +1,7 @@
 'use client';
 
 import { normalizeSearch } from '@pc/i18n';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from '@/components/ui/Link';
 import { post } from '@/lib/client-api';
 import { Icon } from '../Icon';
@@ -37,23 +37,6 @@ export function SignupFlow({ initialStep }: { initialStep?: 'org' | null }) {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [sso, setSso] = useState<SsoDiscovery | null>(null);
-  const [want, setWant] = useState<'google' | 'microsoft' | null>(null);
-  const emailBox = useRef<HTMLDivElement>(null);
-  /** "Continue with Google/Microsoft": join the company that already signs in with it, or explain the next step. */
-  const pickProvider = async (p: 'google' | 'microsoft') => {
-    setWant(p);
-    setErr(null);
-    if (!email.includes('@')) {
-      emailBox.current?.querySelector('input')?.focus();
-      return;
-    }
-    setBusy(true);
-    const d = await discoverSso(email);
-    setBusy(false);
-    if (d.sso && d.connectionId && d.provider === p) return startSso(d.connectionId, locale, email);
-    if (d.sso && d.connectionId) return setSso(d);
-    setErr(t('auth.signup.ssoLater', { provider: p === 'google' ? 'Google' : 'Microsoft' }));
-  };
   const [orgName, setOrgName] = useState('');
   const [slug, setSlug] = useState('');
   const [slugTouched, setSlugTouched] = useState(false);
@@ -137,41 +120,15 @@ export function SignupFlow({ initialStep }: { initialStep?: 'org' | null }) {
                 </h1>
                 <p className="sub">{t('auth.signup.sub')}</p>
               </div>
-              <div style={{ display: 'grid', gap: 8 }}>
-                {(['google', 'microsoft'] as const).map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    className={`btn ${want === p ? 'btn-primary' : 'btn-secondary'}`}
-                    style={{ width: '100%' }}
-                    aria-pressed={want === p}
-                    disabled={busy}
-                    onClick={() => void pickProvider(p)}
-                  >
-                    <Icon name="globe" />
-                    {t(`auth.login.${p}`)}
-                  </button>
-                ))}
-              </div>
-              <div className="or-line small muted" aria-hidden="true">
-                <span>{t('auth.signup.orEmail')}</span>
-              </div>
-              <div ref={emailBox}>
-                <EmailField
-                  value={email}
-                  onChange={(v) => {
-                    setEmail(v);
-                    setSso(null);
-                  }}
-                  label={t('auth.workEmail')}
-                  placeholder="minh@minhan.vn"
-                />
-              </div>
-              {want && !email.includes('@') ? (
-                <p className="small muted" style={{ margin: 0 }} role="status">
-                  {t('auth.login.ssoPick', { provider: want === 'google' ? 'Google' : 'Microsoft' })}
-                </p>
-              ) : null}
+              <EmailField
+                value={email}
+                onChange={(v) => {
+                  setEmail(v);
+                  setSso(null);
+                }}
+                label={t('auth.workEmail')}
+                placeholder="minh@minhan.vn"
+              />
               <label className="field">
                 <span className="lbl">{t('auth.yourName')}</span>
                 <input

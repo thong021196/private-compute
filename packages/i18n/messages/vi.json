@@ -557,8 +557,6 @@
       "ssoExists": "{org} đã dùng Private Compute",
       "ssoExistsD": "Đăng nhập bằng {name} để vào cùng đồng nghiệp, hoặc tạo doanh nghiệp riêng.",
       "ssoAnyway": "Tạo doanh nghiệp riêng",
-      "ssoLater": "Công ty bạn chưa đăng nhập bằng {provider} ở đây. Tạo doanh nghiệp bằng email công việc; bạn kết nối {provider} sau trong Cài đặt › Đăng nhập.",
-      "orEmail": "hoặc dùng email công việc",
       "title": "Tạo doanh nghiệp",
       "sub": "Người tạo trở thành chủ sở hữu. Khoảng 5 phút.",
       "s1": "Tài khoản",

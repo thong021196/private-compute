@@ -72,7 +72,8 @@ export default async function SettingsSection({ params }: { params: Promise<{ lo
                   sub={t('settings.sec.sub')}
                   foot={t('settings.sec.foot')}
                   canEdit={manage}
-                  values={p.login as unknown as Record<string, unknown>}
+                  // Both methods always work, whatever an older version of this page saved.
+                  values={{ ...p.login, passkey: true, totp: true } as unknown as Record<string, unknown>}
                   rows={[
                     {
                       key: 'requireMfa',

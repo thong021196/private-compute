@@ -557,8 +557,6 @@
       "ssoExists": "{org} already uses Private Compute",
       "ssoExistsD": "Sign in with {name} to join your colleagues, or create a separate organization.",
       "ssoAnyway": "Create a separate organization",
-      "ssoLater": "Your company doesn’t sign in with {provider} here yet. Create the organization with your work email; you can connect {provider} later in Settings › Security.",
-      "orEmail": "or use your work email",
       "title": "Create your organization",
       "sub": "The person who creates it becomes the owner. About 5 minutes.",
       "s1": "Account",

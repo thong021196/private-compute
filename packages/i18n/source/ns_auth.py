@@ -12,8 +12,6 @@ M = {
     'ssoExists': ('{org} already uses Private Compute', '{org} đã dùng Private Compute'),
     'ssoExistsD': ('Sign in with {name} to join your colleagues, or create a separate organization.', 'Đăng nhập bằng {name} để vào cùng đồng nghiệp, hoặc tạo doanh nghiệp riêng.'),
     'ssoAnyway': ('Create a separate organization', 'Tạo doanh nghiệp riêng'),
-    'ssoLater': ('Your company doesn’t sign in with {provider} here yet. Create the organization with your work email; you can connect {provider} later in Settings › Security.', 'Công ty bạn chưa đăng nhập bằng {provider} ở đây. Tạo doanh nghiệp bằng email công việc; bạn kết nối {provider} sau trong Cài đặt › Đăng nhập.'),
-    'orEmail': ('or use your work email', 'hoặc dùng email công việc'),
     'title': ('Create your organization', 'Tạo doanh nghiệp'),
     'sub': ('The person who creates it becomes the owner. About 5 minutes.', 'Người tạo trở thành chủ sở hữu. Khoảng 5 phút.'),
     's1': ('Account', 'Tài khoản'),

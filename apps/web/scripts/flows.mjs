@@ -619,12 +619,11 @@ const main = async () => {
       await a.click('button[type=submit]');
       await a.locator('.note', { hasText: /Private Compute/ }).waitFor();
       await shot(a, `flow-sso-signup-exists-${L}`);
-      // "Continue with Google" on signup for a company without it explains the next step.
+      // No Google/Microsoft buttons here: a new company connects them later, in Settings.
       await a.goto(`${BASE}/${L}/signup`);
-      await a.fill('input[type=email]', `owner@newco-${Date.now() % 1e5}.vn`);
-      await a.locator('button', { hasText: /Google/ }).click();
-      await a.locator('.note.err', { hasText: /Google/ }).waitFor();
-      await shot(a, `flow-signup-google-${L}`);
+      await a.waitForSelector('input[type=email]');
+      if (await a.locator('button', { hasText: /Google|Microsoft/ }).count())
+        throw new Error('provider buttons on signup');
       await anon.close();
 
       // Remove the connection (also keeps the shared demo clean).
