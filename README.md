@@ -116,7 +116,7 @@ bash scripts/ci.sh --scale           # + 3,000 orgs / 10,000 users, 4,200 hosts 
 - `PrivateCompute-Setup.exe` is unsigned until you build it with your code-signing certificate, so Windows warns.
 - Host agents do not update themselves: run the installer again.
 - SSO is OpenID Connect (Google, Microsoft Entra ID, any OIDC provider). SAML and a "require SSO" switch are not built.
-- Prices are placeholders (`[PRICE]`).
+- Prices are not set: the site says there is no charge, and Settings › Plan and billing shows usage only.
 - Virtual computers are backed up on their own server. PCs and VPSs that people add themselves are not backed up.
 - Several gateways need host affinity (each host agent stays on one gateway). MCP sessions are stateless.
 - Single-file restore on Proxmox needs a Proxmox Backup Server storage.

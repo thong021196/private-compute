@@ -29,7 +29,7 @@ const slugify = (s: string) =>
     .replace(/^-+|-+$/g, '')
     .slice(0, 40);
 
-export function SignupFlow({ initialStep, hostSuffix }: { initialStep?: 'org' | null; hostSuffix: string }) {
+export function SignupFlow({ initialStep }: { initialStep?: 'org' | null }) {
   const { t, locale } = useT();
   const errMsg = useApiError();
   const [step, setStep] = useState<Step>(initialStep === 'org' ? 4 : 1);
@@ -57,7 +57,6 @@ export function SignupFlow({ initialStep, hostSuffix }: { initialStep?: 'org' | 
   const [orgName, setOrgName] = useState('');
   const [slug, setSlug] = useState('');
   const [slugTouched, setSlugTouched] = useState(false);
-  const [size, setSize] = useState('1-10');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [resent, setResent] = useState(false);
@@ -304,51 +303,21 @@ export function SignupFlow({ initialStep, hostSuffix }: { initialStep?: 'org' | 
               </label>
               <label className="field">
                 <span className="lbl">{t('auth.org.slug')}</span>
-                <div
-                  style={{ display: 'flex', borderRadius: 'var(--r-sm)', boxShadow: 'var(--line)', overflow: 'hidden' }}
-                >
-                  <input
-                    className="input"
-                    required
-                    maxLength={40}
-                    pattern="[a-z0-9\-]{2,40}"
-                    value={slug}
-                    onChange={(e) => {
-                      setSlugTouched(true);
-                      setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''));
-                    }}
-                    style={{ boxShadow: 'none', borderRadius: 0 }}
-                    aria-describedby="slug-help"
-                  />
-                  <span
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      padding: '0 10px',
-                      background: 'var(--bg2)',
-                      color: 'var(--g900)',
-                      borderLeft: '1px solid var(--g400)',
-                      fontSize: 13,
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    .{hostSuffix}
-                  </span>
-                </div>
+                <input
+                  className="input"
+                  required
+                  maxLength={40}
+                  pattern="[a-z0-9\-]{2,40}"
+                  value={slug}
+                  onChange={(e) => {
+                    setSlugTouched(true);
+                    setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''));
+                  }}
+                  aria-describedby="slug-help"
+                />
                 <span className="help" id="slug-help">
                   {t('auth.org.slugHelp')}
                 </span>
-              </label>
-              <label className="field">
-                <span className="lbl">{t('auth.org.size')}</span>
-                <select className="input" value={size} onChange={(e) => setSize(e.target.value)}>
-                  {['1-10', '11-50', '51-200', '200+'].map((v) => (
-                    <option key={v} value={v}>
-                      {t('auth.org.sizeOpt', { range: v })}
-                    </option>
-                  ))}
-                </select>
-                <span className="help">{t('auth.org.sizeHelp')}</span>
               </label>
               <ErrorNote msg={err} />
               <button

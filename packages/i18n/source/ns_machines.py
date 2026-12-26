@@ -9,6 +9,8 @@ M = {
   'searchPh': ('Search by computer, user or server', 'Tìm theo tên máy, người dùng, máy chủ'),
   'unit': ('computers', 'máy'),
   'peopleCount': ('{count, plural, one {# person} other {# people}}', '{count} người'),
+  'noneT': ('No computers yet', 'Chưa có máy tính'),
+  'noneD': ('Add an office PC or an Ubuntu VPS you already have, or provision one on a connected server.', 'Thêm PC văn phòng hoặc VPS Ubuntu đang có, hoặc cấp máy trên máy chủ đã kết nối.'),
   'emptyT': ('No computers match', 'Không có máy nào khớp'),
   'emptyD': ('Try removing a filter or searching by the user’s name.', 'Thử bỏ bộ lọc hoặc tìm bằng tên người dùng.'),
   'col': {

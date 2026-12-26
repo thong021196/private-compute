@@ -138,10 +138,10 @@ export function Sidebar({ variant, org, orgs, user, counts = {}, crossLink }: Si
           </Link>
         ) : null}
         <div style={{ flex: 1, minHeight: 24 }} />
-        <a href={`${base}#faq`} className="nav-a dim">
+        <Link href={`${base}/docs`} className="nav-a dim">
           <Icon name="help" />
           {t('nav.help')}
-        </a>
+        </Link>
         <UserMenu user={user} />
       </div>
     </nav>

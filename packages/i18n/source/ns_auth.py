@@ -59,11 +59,8 @@ M = {
     'sub': ('You can change this later in Settings.', 'Đổi được sau trong Cài đặt.'),
     'name': ('Organization name', 'Tên doanh nghiệp'),
     'namePh': ('Minh An Co.', 'Công ty Minh An'),
-    'slug': ('Sign-in address', 'Địa chỉ đăng nhập'),
-    'slugHelp': ('Lowercase letters, numbers and hyphens.', 'Chữ thường không dấu, số và dấu gạch ngang.'),
-    'size': ('How many people will use it', 'Số người sẽ dùng'),
-    'sizeOpt': ('{range} people', '{range} người'),
-    'sizeHelp': ('Helps us suggest the right server size.', 'Để gợi ý cấu hình máy chủ phù hợp.'),
+    'slug': ('Short name', 'Tên ngắn'),
+    'slugHelp': ('Used in the names of your AI agents. Lowercase letters, numbers and hyphens.', 'Dùng trong tên định danh của AI agent. Chữ thường không dấu, số và dấu gạch ngang.'),
     'create': ('Create organization', 'Tạo doanh nghiệp'),
   },
   'done': {

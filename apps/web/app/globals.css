@@ -1592,6 +1592,57 @@ textarea {
   color: var(--g900);
   margin: 0;
 }
+.docs {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 64px;
+  margin-top: 48px;
+}
+.docs-toc {
+  position: sticky;
+  top: 24px;
+  align-self: start;
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+.docs-toc a {
+  padding: 6px 0;
+  color: var(--g900);
+  text-decoration: none;
+}
+.docs-toc a:hover {
+  color: var(--g1000);
+}
+.docs section {
+  scroll-margin-top: 24px;
+  margin-bottom: 48px;
+}
+.docs h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+.docs section > p {
+  margin: 8px 0 0;
+  color: var(--g900);
+}
+.docs ol {
+  margin: 16px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 10px;
+}
+@media (max-width: 720px) {
+  .docs {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+  .docs-toc {
+    position: static;
+  }
+}
 details.faq {
   border-bottom: 1px solid var(--g400);
 }

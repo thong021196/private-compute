@@ -21,3 +21,6 @@ M = {
   'offline': ('Offline', 'Mất mạng'),
   'appDescription': ('Open your company computers and watch your AI agents, in their own window.', 'Mở máy tính công ty và xem AI agent làm việc, trong cửa sổ riêng.'),
 }
+M['docs'] = ('Documentation', 'Hướng dẫn sử dụng')
+M['docsDescription'] = ('How to add computers, connect servers, invite people and give AI agents a computer.', 'Cách thêm máy, kết nối máy chủ, mời thành viên và cho AI agent một máy.')
+M['status'] = ('System status', 'Tình trạng hệ thống')

@@ -116,7 +116,7 @@ bash scripts/ci.sh --scale           # + thử tải 3.000 doanh nghiệp / 10.0
 - `PrivateCompute-Setup.exe` chưa có chữ ký số cho tới khi bạn build bằng chứng thư ký mã của mình, nên Windows sẽ cảnh báo.
 - Host agent không tự cập nhật: chạy lại bộ cài.
 - SSO dùng OpenID Connect (Google, Microsoft Entra ID, mọi nhà cung cấp OIDC). Chưa có SAML và công tắc "bắt buộc SSO".
-- Giá là chỗ trống (`[GIÁ]`).
+- Giá chưa chốt: trang chủ ghi chưa thu phí, mục Gói và thanh toán chỉ hiện số lượng đang dùng.
 - Máy ảo được sao lưu trên máy chủ của chính nó. Máy thật và VPS do người dùng tự thêm không được sao lưu.
 - Chạy nhiều gateway cần giữ mỗi host agent ở một gateway. Phiên MCP không giữ trạng thái.
 - Khôi phục một tệp trên Proxmox cần kho Proxmox Backup Server.

@@ -1,11 +1,13 @@
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { Icon } from '@/components/Icon';
 import Link from '@/components/ui/Link';
 import { serverT } from '@/lib/i18n';
 
 export default async function NotFound() {
-  const h = await headers();
-  const lang = (h.get('accept-language') ?? '').toLowerCase().startsWith('en') ? 'en' : 'vi';
+  // The proxy keeps the language of the address in this cookie; not-found pages get no params.
+  const chosen = (await cookies()).get('pc_locale')?.value;
+  const accept = (await headers()).get('accept-language') ?? '';
+  const lang = chosen === 'en' || (chosen !== 'vi' && accept.toLowerCase().startsWith('en')) ? 'en' : 'vi';
   const { t } = serverT(lang);
   return (
     <main id="main" className="app" style={{ display: 'grid', placeItems: 'center', minHeight: '100vh', padding: 24 }}>

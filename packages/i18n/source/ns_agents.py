@@ -37,7 +37,7 @@ M = {
   'p2T': ('Stop instantly.', 'Dừng được ngay.'),
   'p2D': ('The person in charge can pause, take over or stop at any time.', 'Người phụ trách tạm dừng, giành quyền hoặc dừng hẳn bất cứ lúc nào.'),
   'p3T': ('Always visible.', 'Nhìn thấy được.'),
-  'p3D': ('Watch live, keep 30 days of screen recording, and a step-by-step log.', 'Xem trực tiếp, ghi lại màn hình 30 ngày, nhật ký từng bước.'),
+  'p3D': ('Watch live, with a log of every step.', 'Xem trực tiếp, có nhật ký từng bước.'),
   'stopAll': ('Stop all', 'Dừng tất cả'),
   'stopAllTitle': ('Stop all {count} AI agents?', 'Dừng tất cả {count} AI agent?'),
   'stopAllBody': ('Every agent stops acting right away, screen sessions close and MCP connections are cut. No data is lost. Afterwards you can turn agents back on one by one or all at once.', 'Mọi agent ngừng thao tác ngay, phiên màn hình đóng, kết nối MCP bị cắt. Dữ liệu không mất. Sau đó bạn bật lại từng agent hoặc tất cả.'),

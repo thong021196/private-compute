@@ -664,9 +664,9 @@ export const auth: AuthService = {
         reason: 'sso_session_pinned',
       });
     }
-    const m = await one<{ ok: number }>(
+    const m = await one<{ name: string }>(
       db,
-      sql`select 1 as ok from memberships m join orgs o on o.id = m.org_id
+      sql`select o.name from memberships m join orgs o on o.id = m.org_id
           where m.user_id = ${s.userId} and m.org_id = ${String(orgId ?? '')} and m.status = 'active' and o.deleted_at is null`,
     );
     if (!m) throw new AppError('NOT_FOUND', 'Organisation not found');
@@ -677,19 +677,21 @@ export const auth: AuthService = {
         sql`update memberships set last_seen_at = now() where org_id = ${orgId} and user_id = ${s.userId}`,
       );
       const u = await one<{ name: string }>(tx, sql`select name from users where id = ${s.userId}`);
-      await writeAudit(tx, [
-        {
-          orgId,
-          actorType: 'user',
-          actorId: s.userId,
-          actorLabel: u?.name ?? '',
-          action: 'auth.switch_org',
-          targetType: 'org',
-          targetId: orgId,
-          targetLabel: '',
-          meta: { from: s.orgId },
-        },
-      ]);
+      // Creating an organisation already signs this session in to it: nothing changed, nothing to log.
+      if (s.orgId !== orgId)
+        await writeAudit(tx, [
+          {
+            orgId,
+            actorType: 'user',
+            actorId: s.userId,
+            actorLabel: u?.name ?? '',
+            action: 'auth.switch_org',
+            targetType: 'org',
+            targetId: orgId,
+            targetLabel: m.name,
+            meta: { from: s.orgId },
+          },
+        ]);
       return opts?.rotate ? { sessionToken: await rotateSessionId(tx, s.id) } : {};
     });
   },

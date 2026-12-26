@@ -20,7 +20,6 @@ export function OrgFieldCard({
   field,
   value,
   maxLength,
-  suffix,
   canEdit,
   normalize,
 }: {
@@ -31,7 +30,6 @@ export function OrgFieldCard({
   field: 'name' | 'slug';
   value: string;
   maxLength: number;
-  suffix?: string;
   canEdit: boolean;
   normalize?: (v: string) => string;
 }) {
@@ -67,50 +65,15 @@ export function OrgFieldCard({
         <p className="small muted" style={{ margin: '4px 0 12px' }}>
           {desc}
         </p>
-        {suffix ? (
-          <div
-            style={{
-              display: 'flex',
-              maxWidth: 480,
-              borderRadius: 'var(--r-sm)',
-              boxShadow: 'var(--line)',
-              overflow: 'hidden',
-            }}
-          >
-            <input
-              className="input"
-              aria-labelledby={`${id}-h`}
-              value={v}
-              maxLength={maxLength}
-              disabled={!canEdit}
-              onChange={(e) => setV(normalize ? normalize(e.target.value) : e.target.value)}
-              style={{ boxShadow: 'none', borderRadius: 0 }}
-            />
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                padding: '0 12px',
-                background: 'var(--bg2)',
-                color: 'var(--g900)',
-                borderLeft: '1px solid var(--g400)',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {suffix}
-            </span>
-          </div>
-        ) : (
-          <input
-            className="input"
-            aria-labelledby={`${id}-h`}
-            value={v}
-            maxLength={maxLength}
-            disabled={!canEdit}
-            onChange={(e) => setV(e.target.value)}
-            style={{ maxWidth: 400 }}
-          />
-        )}
+        <input
+          className="input"
+          aria-labelledby={`${id}-h`}
+          value={v}
+          maxLength={maxLength}
+          disabled={!canEdit}
+          onChange={(e) => setV(e.target.value)}
+          style={{ maxWidth: 400 }}
+        />
       </div>
       <div className="card-f">
         <span>{foot}</span>

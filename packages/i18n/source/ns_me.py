@@ -1,8 +1,9 @@
 NS = 'me'
 M = {
   'hello': ('Hi {name}', 'Chào {name}'),
-  'count': ('You have {count, plural, =0 {no computers yet} one {# computer} other {# computers}}. Open it right in the browser, nothing to install.', 'Bạn có {count, plural, =0 {chưa có máy tính nào} other {# máy tính}}. Mở ngay trên trình duyệt, không cần cài gì.'),
+  'count': ('{count, plural, =0 {You have no computers yet.} one {You have # computer.} other {You have # computers.}} Open them right in the browser, nothing to install.', '{count, plural, =0 {Bạn chưa có máy tính nào.} other {Bạn có # máy tính.}} Mở ngay trên trình duyệt, không cần cài gì.'),
   'emptyT': ('No computer yet', 'Chưa có máy tính'),
+  'emptyOwnD': ('Add an office PC or an Ubuntu VPS with the button above, or provision one from the admin console.', 'Thêm PC văn phòng hoặc VPS Ubuntu bằng nút ở trên, hoặc cấp máy từ trang quản trị.'),
   'emptyD': ('Your admin will provision one for you. You’ll get an email when it’s ready.', 'Quản trị sẽ cấp máy cho bạn. Bạn nhận email khi máy sẵn sàng.'),
   'openBrowser': ('Open in browser', 'Mở trong trình duyệt'),
   'openApp': ('Open in the app', 'Mở bằng ứng dụng'),

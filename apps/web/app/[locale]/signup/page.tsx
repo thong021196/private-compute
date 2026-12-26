@@ -19,14 +19,13 @@ export default async function SignupPage({
   const locale = await resolveLocale(params);
   const { t } = serverT(locale);
   const sp = await searchParams;
-  const host = (process.env.APP_URL ?? 'http://localhost:3000').replace(/^https?:\/\//, '').replace(/\/$/, '');
   return (
     <div className="app" style={{ background: 'var(--bg2)' }}>
       <TopBar locale={locale} t={t} minimal />
       <main id="main" style={{ display: 'grid', justifyItems: 'center', padding: '64px 16px 96px' }}>
         <div style={{ width: '100%', maxWidth: 420 }}>
           <I18nProvider locale={locale} messages={clientMessages(locale, ['auth', 'provision', 'hosts', 'landing'])}>
-            <SignupFlow initialStep={sp.step === 'org' ? 'org' : null} hostSuffix={host} />
+            <SignupFlow initialStep={sp.step === 'org' ? 'org' : null} />
           </I18nProvider>
         </div>
       </main>

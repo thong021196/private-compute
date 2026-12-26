@@ -92,7 +92,7 @@ export default async function Landing({ params }: { params: Promise<{ locale: st
                 {t('landing.createOrg')}
               </Link>
               <Link
-                href={`/${locale}/app`}
+                href={`/${locale}/docs`}
                 prefetch={false}
                 className="btn btn-secondary btn-lg"
                 style={{ background: 'var(--bg)' }}
@@ -365,18 +365,9 @@ export default async function Landing({ params }: { params: Promise<{ locale: st
               {pricing.map(([name, unit, desc]) => (
                 <div key={name}>
                   <div className="small muted">{name}</div>
-                  <div
-                    style={{
-                      fontSize: 32,
-                      lineHeight: '40px',
-                      fontWeight: 600,
-                      letterSpacing: '-0.03em',
-                      marginTop: 8,
-                    }}
-                  >
-                    {t('common.pricePlaceholder')}
+                  <div className="h2" style={{ marginTop: 8 }}>
+                    {unit}
                   </div>
-                  <div className="small muted">{unit}</div>
                   <p className="small" style={{ margin: '16px 0 0' }}>
                     {desc}
                   </p>
@@ -457,9 +448,12 @@ export default async function Landing({ params }: { params: Promise<{ locale: st
         >
           <span>{t('landing.footer.copy')}</span>
           <span style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-            <a href="/api/v1/health" style={{ color: 'var(--g900)', textDecoration: 'none' }}>
+            <Link href={`/${locale}/docs`} style={{ color: 'var(--g900)', textDecoration: 'none' }}>
+              {t('landing.nav.docs')}
+            </Link>
+            <Link href={`/${locale}/status`} style={{ color: 'var(--g900)', textDecoration: 'none' }}>
               {t('landing.footer.status')}
-            </a>
+            </Link>
           </span>
         </div>
       </footer>
