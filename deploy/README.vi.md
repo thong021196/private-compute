@@ -168,7 +168,7 @@ curl -fsSL https://gw.example.com/install/linux | sudo sh -s -- --code PCR-XXXX-
 
 Bộ cài sẽ:
 
-1. cài Node.js 22 vào `/opt/private-compute/node` (kiểm tra SHA-256 với nodejs.org);
+1. cài Node.js 22 vào `/opt/pc-host/node` (kiểm tra SHA-256 với nodejs.org);
 2. tải `pc-host` từ gateway (`/downloads/pc-host.mjs`, kiểm tra SHA-256);
 3. trên Proxmox VE, tạo người dùng `pc-host@pve` với các vai trò `PVEVMAdmin`, `PVEDatastoreUser`, `PVEAuditor`
    (và `PVESDNUser` trên PVE 8) cùng một API token, đồng thời tin cậy `/etc/pve/pve-root-ca.pem`;

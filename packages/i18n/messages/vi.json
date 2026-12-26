@@ -2153,12 +2153,12 @@
     },
     "linuxSteps": {
       "s1": "Chạy lệnh này trên máy đó",
-      "s1d": "Với VPS, đăng nhập SSH bằng root trước. Lệnh sẽ cài màn hình làm việc, Google Chrome và phần kết nối, mất vài phút.",
+      "s1d": "Với VPS: trên máy của bạn mở PowerShell (Windows) hoặc Terminal (Mac), gõ ssh root@ rồi địa chỉ IP của VPS, bấm Enter và nhập mật khẩu. Sau đó dán lệnh này. Mất vài phút.",
       "s2": "Ghi lại tên đăng nhập và mật khẩu hiện ra",
       "s2d": "Chỉ hiện một lần, ở cuối. Người dùng đăng nhập vào máy bằng tài khoản này.",
       "s3": "Để máy bật",
       "s3d": "Máy tự hiện ở đây. Không mở cổng nào trên máy.",
-      "needs": "Cần Ubuntu 24.04, bộ nhớ từ 4 GB. Mỗi người nên dùng một máy riêng."
+      "needs": "Cần Ubuntu 24.04, bộ nhớ từ 4 GB và ổ đĩa trống 5 GB. Mỗi người nên dùng một máy riêng. Đừng dùng máy chủ đang chạy website hay dịch vụ khác: người mở máy có thể truy cập các dịch vụ đó."
     }
   },
   "session": {

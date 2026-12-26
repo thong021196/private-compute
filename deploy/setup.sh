@@ -6,7 +6,7 @@
 #
 # Asks for what it needs, or pass it:
 #   --domain NAME            public address; its DNS A record must already point to this server
-#   --admin-email ADDRESS    is told when a nightly backup fails
+#   --admin-email ADDRESS    gets a test email now, and is told when a nightly backup fails
 #   --smtp-url URL           smtps://user:password@host:465 or smtp://user:password@host:587 (sign-in codes, invitations)
 #   --mail-from ADDRESS      sender address the mail service accepts (default: no-reply@DOMAIN)
 #   --signup-allowed LIST    who may create companies: a@b.vn,@company.vn (default: everyone)
@@ -64,8 +64,9 @@ fi
 
 step "Installing system packages"
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq --no-install-recommends ca-certificates curl openssl xz-utils \
+# A new VPS is often still updating itself: wait for that instead of failing.
+for _ in $(seq 12); do apt-get update -qq && break || sleep 10; done
+apt-get install -y -qq --no-install-recommends -o DPkg::Lock::Timeout=900 ca-certificates curl openssl xz-utils \
   postgresql guacd libguac-client-rdp0 libguac-client-ssh0 caddy age rclone \
   nsis gcc-mingw-w64-x86-64 osslsigncode >/dev/null # the last line builds the Windows installer
 
@@ -237,6 +238,10 @@ wait_for() { # url, what
 wait_for http://127.0.0.1:4000/health "the gateway"
 wait_for http://127.0.0.1:3000/api/v1/health "the web app"
 systemctl start private-compute-backup.service || die "the first backup failed: journalctl -u private-compute-backup"
+
+systemd-run --quiet --wait --pipe --collect -p User="$SVC_USER" -p EnvironmentFile="$ENV_FILE" \
+  -p WorkingDirectory="$APP/packages/core" "$NODE_DIR/bin/node" --import tsx src/check-mail.ts ||
+  die "email does not work, so nobody could sign in. Correct SMTP_URL and MAIL_FROM in $ENV_FILE, then run this again"
 
 echo "Private Compute is running: https://$DOMAIN"
 curl -fsS -o /dev/null --max-time 20 "https://$DOMAIN/api/v1/health" 2>/dev/null ||

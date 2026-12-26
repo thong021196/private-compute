@@ -4,13 +4,14 @@
 #   curl -fsSL https://<gateway>/install/linux | sudo sh -s -- --code PCR-XXXX-XXXX-XXXX
 #
 # What it does (idempotent, safe to re-run for upgrades):
-#   1. installs a pinned Node.js 22 runtime in /opt/private-compute/node (checksum-verified, from nodejs.org);
+#   1. installs a pinned Node.js 22 runtime in /opt/pc-host/node (checksum-verified, from nodejs.org);
 #   2. downloads the single-file agent from the gateway (/downloads/pc-host.mjs, checksum-verified);
 #   3. on Proxmox VE, creates a least-privilege API token for user pc-host@pve (unless you pass one);
-#      with `--platform pc`, sets up the desktop people open in the browser: Xfce, Google Chrome and xrdp, which
-#      listens on this computer only (no port is opened), and an account to sign in with;
 #   4. registers this server with the one-time code (config in /etc/pc-host, mode 0600, user pc-host);
-#   5. installs and starts the systemd service `pc-host` (hardened, runs as the pc-host user).
+#   5. with `--platform pc`, sets up the desktop people open in the browser: Xfce, Google Chrome and xrdp, which
+#      listens on this computer only (no port is opened), and an account to sign in with. Services already running
+#      on the computer are not restarted and no installed package is removed;
+#   6. installs and starts the systemd service `pc-host` (hardened, runs as the pc-host user).
 #
 # Options:
 #   --server URL            gateway URL (default: the gateway that served this script)
@@ -31,7 +32,8 @@ set -eu
 
 PC_SERVER="${PC_SERVER:-__PC_DEFAULT_SERVER__}"
 NODE_VERSION="${PC_NODE_VERSION:-22.23.5}"
-PREFIX="${PC_PREFIX:-/opt/private-compute}"
+# Its own folder: /opt/private-compute belongs to the system itself (setup.sh), and --uninstall deletes this one.
+PREFIX="${PC_PREFIX:-/opt/pc-host}"
 CONFIG_DIR="${PC_CONFIG_DIR:-/etc/pc-host}"
 STATE_DIR="${PC_STATE_DIR:-/var/lib/pc-host}"
 BIN_DIR="${PC_BIN_DIR:-/usr/local/bin}"
@@ -79,7 +81,7 @@ while [ $# -gt 0 ]; do
     --uninstall) UNINSTALL=1; shift ;;
     --purge) PURGE=1; shift ;;
     -h | --help)
-      sed -n '2,33p' "$0" 2>/dev/null || true
+      sed -n '2,35p' "$0" 2>/dev/null || true
       exit 0
       ;;
     *) die "unknown option: $1 (see --help)" ;;
@@ -105,6 +107,7 @@ if [ "$UNINSTALL" = "1" ]; then
   else
     say "Configuration kept in $CONFIG_DIR (use --purge to remove it)."
   fi
+  [ ! -d /etc/xrdp ] || say "The desktop, its account and their files stay. To stop the desktop: systemctl disable --now xrdp"
   exit 0
 fi
 
@@ -128,6 +131,12 @@ if [ "$PLATFORM" = "pc" ]; then
   command -v apt-get >/dev/null 2>&1 || die "--platform pc needs Ubuntu or Debian"
   printf '%s' "$DESKTOP_USER" | grep -Eq '^[a-z][a-z0-9_-]{0,31}$' || die "invalid --user: $DESKTOP_USER"
   [ "$DESKTOP_USER" != "root" ] || die "--user must be an ordinary account, not root"
+  if [ ! -f /etc/xrdp/xrdp.ini ]; then
+    [ "$(df -Pk / | awk 'NR == 2 { print int($4 / 1048576) }')" -ge 5 ] || die "at least 5 GB of free disk space is needed"
+    if ss -Hltn 'sport = :3389' 2>/dev/null | grep -q .; then die "another program already uses port 3389 on this computer"; fi
+  elif grep -q '^port=3389$' /etc/xrdp/xrdp.ini && systemctl is-active -q xrdp 2>/dev/null; then
+    die "xrdp is already set up here and open to the network. Private Compute needs it on this computer only: set port=tcp://127.0.0.1:3389 in /etc/xrdp/xrdp.ini, then run this again"
+  fi
 fi
 
 case "$(uname -m)" in
@@ -148,44 +157,6 @@ fetch() {
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT INT TERM
-
-# ------------------------------------------------------------------ desktop (--platform pc)
-if [ "$PLATFORM" = "pc" ]; then
-  step "Installing the desktop (a few minutes)"
-  export DEBIAN_FRONTEND=noninteractive
-  # xrdp listens on every address until it is configured below: keep it from starting before that.
-  if has_systemd && [ ! -f /etc/xrdp/xrdp.ini ]; then systemctl mask xrdp >/dev/null 2>&1; fi
-  apt-get update -qq
-  apt-get install -y -qq --no-install-recommends curl ca-certificates xrdp xorgxrdp dbus-x11 fuse3 \
-    xfce4 xfce4-terminal xfce4-notifyd mousepad adwaita-icon-theme fonts-noto-core fonts-noto-color-emoji >/dev/null ||
-    die "installing the desktop packages failed"
-  if [ "$ARCH" = "x64" ] && ! command -v google-chrome >/dev/null 2>&1; then
-    # The desktop works without it, so a problem here does not stop the installation.
-    chmod 755 "$TMP"
-    if ! (fetch "https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb" "$TMP/chrome.deb" &&
-      apt-get install -y -qq --no-install-recommends "$TMP/chrome.deb" >/dev/null); then
-      say "Google Chrome could not be installed: add a browser yourself later."
-    fi
-  fi
-  sed -i 's#^port=3389$#port=tcp://127.0.0.1:3389#' /etc/xrdp/xrdp.ini
-  grep -q '^port=tcp://127.0.0.1:3389$' /etc/xrdp/xrdp.ini || die "/etc/xrdp/xrdp.ini has its own port setting: set port=tcp://127.0.0.1:3389 there"
-  usermod -aG ssl-cert xrdp # may read the certificate key
-  if ! id "$DESKTOP_USER" >/dev/null 2>&1; then
-    useradd --create-home --shell /bin/bash "$DESKTOP_USER"
-    DESKTOP_PASSWORD="$(LC_ALL=C tr -dc 'a-hjkmnp-zA-HJKMNP-Z2-9' </dev/urandom | head -c 16)"
-    printf '%s:%s\n' "$DESKTOP_USER" "$DESKTOP_PASSWORD" | chpasswd
-  fi
-  home="$(getent passwd "$DESKTOP_USER" | cut -d: -f6)"
-  if [ ! -e "$home/.xsession" ]; then
-    echo 'exec startxfce4' >"$home/.xsession"
-    chown "$DESKTOP_USER:" "$home/.xsession"
-  fi
-  if has_systemd; then
-    systemctl unmask xrdp >/dev/null 2>&1
-    systemctl enable xrdp >/dev/null 2>&1
-    systemctl restart xrdp
-  fi
-fi
 
 # ------------------------------------------------------------------ service user + folders
 step "Preparing folders"
@@ -277,11 +248,56 @@ elif [ -n "$CODE" ]; then
     [ -f "$CONFIG_DIR/pve-root-ca.pem" ] && set -- "$@" --pve-ca-file "$CONFIG_DIR/pve-root-ca.pem"
   fi
   # The secret travels through the environment, never through the process list.
-  PVE_TOKEN_SECRET="$PVE_TOKEN_SECRET" "$BIN_DIR/pc-host" "$@" || die "registration failed"
+  PVE_TOKEN_SECRET="$PVE_TOKEN_SECRET" "$BIN_DIR/pc-host" "$@" || {
+    # The same command run again, e.g. after a lost SSH connection: its code is used up, but it did its work.
+    [ "$PLATFORM" = "pc" ] && [ -f "$CONFIG" ] || die "registration failed"
+    say "Keeping the connection this computer already has."
+  }
 else
   say "No --code given: register later with  pc-host register --code PCR-XXXX-XXXX-XXXX"
 fi
 [ -f "$CONFIG" ] && chown "$SVC_USER" "$CONFIG" && chmod 0600 "$CONFIG"
+
+# ------------------------------------------------------------------ desktop (--platform pc)
+if [ "$PLATFORM" = "pc" ]; then
+  step "Installing the desktop (a few minutes)"
+  # Ubuntu restarts running services after any package change unless told not to: other people's work may depend on them.
+  export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1
+  # xrdp listens on every address until it is configured below: keep it from starting before that.
+  if has_systemd && [ ! -f /etc/xrdp/xrdp.ini ]; then systemctl mask xrdp >/dev/null 2>&1; fi
+  # A new VPS is often still updating itself: wait for that instead of failing.
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do apt-get update -qq && break || sleep 10; done
+  install_packages() { apt-get install -y -qq --no-install-recommends --no-remove -o DPkg::Lock::Timeout=900 "$@" >/dev/null; }
+  install_packages curl ca-certificates xrdp xorgxrdp dbus-x11 fuse3 \
+    xfce4 xfce4-terminal xfce4-notifyd mousepad adwaita-icon-theme fonts-noto-core fonts-noto-color-emoji ||
+    die "installing the desktop packages failed"
+  if [ "$ARCH" = "x64" ] && ! command -v google-chrome >/dev/null 2>&1; then
+    # The desktop works without it, so a problem here does not stop the installation.
+    chmod 755 "$TMP"
+    if ! (fetch "https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb" "$TMP/chrome.deb" &&
+      install_packages "$TMP/chrome.deb"); then
+      say "Google Chrome could not be installed: add a browser yourself later."
+    fi
+  fi
+  sed -i 's#^port=3389$#port=tcp://127.0.0.1:3389#' /etc/xrdp/xrdp.ini
+  grep -q '^port=tcp://127.0.0.1:3389$' /etc/xrdp/xrdp.ini || die "/etc/xrdp/xrdp.ini has its own port setting: set port=tcp://127.0.0.1:3389 there"
+  usermod -aG ssl-cert xrdp # may read the certificate key
+  if ! id "$DESKTOP_USER" >/dev/null 2>&1; then
+    useradd --create-home --shell /bin/bash "$DESKTOP_USER"
+    DESKTOP_PASSWORD="$(LC_ALL=C tr -dc 'a-hjkmnp-zA-HJKMNP-Z2-9' </dev/urandom | head -c 16)"
+    printf '%s:%s\n' "$DESKTOP_USER" "$DESKTOP_PASSWORD" | chpasswd
+  fi
+  home="$(getent passwd "$DESKTOP_USER" | cut -d: -f6)"
+  if [ ! -e "$home/.xsession" ]; then
+    echo 'exec startxfce4' >"$home/.xsession"
+    chown "$DESKTOP_USER:" "$home/.xsession"
+  fi
+  if has_systemd; then
+    systemctl unmask xrdp >/dev/null 2>&1
+    systemctl enable xrdp >/dev/null 2>&1
+    systemctl restart xrdp
+  fi
+fi
 
 # ------------------------------------------------------------------ systemd service
 if [ "$SERVICE" = "1" ]; then

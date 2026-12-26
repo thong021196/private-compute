@@ -172,7 +172,7 @@ curl -fsSL https://gw.example.com/install/linux | sudo sh -s -- --code PCR-XXXX-
 
 The installer:
 
-1. installs Node.js 22 in `/opt/private-compute/node` (SHA-256 checked against nodejs.org);
+1. installs Node.js 22 in `/opt/pc-host/node` (SHA-256 checked against nodejs.org);
 2. downloads `pc-host` from the gateway (`/downloads/pc-host.mjs`, SHA-256 checked);
 3. on Proxmox VE creates the user `pc-host@pve` with roles `PVEVMAdmin`, `PVEDatastoreUser`, `PVEAuditor`
    (and `PVESDNUser` on PVE 8) and an API token, and trusts `/etc/pve/pve-root-ca.pem`;
@@ -230,7 +230,11 @@ Register-ScheduledTask -TaskName pc-cred -Action $action -User SYSTEM -RunLevel 
 Choose **Add a computer**, then **Ubuntu computer or VPS**, copy the command and run it as root on that machine (Ubuntu 24.04,
 at least 4 GB of memory). It installs the Xfce desktop, Google Chrome and `pc-host`, creates the account `pc` and prints its
 password **once**. The desktop listens on that machine only; no port is opened. `--user NAME` picks another account name.
-`--uninstall --purge` removes the connection.
+`--uninstall --purge` removes the connection; the desktop and the person's files stay.
+
+Services already running on the machine are not restarted, and no installed package is removed. Still, give each person a
+machine of their own rather than a server that runs your website: whoever opens the desktop can reach the services on it.
+If the SSH connection drops halfway, run the same command again.
 
 ### Office PCs (Windows Pro, Enterprise)
 

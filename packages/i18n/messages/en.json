@@ -2153,12 +2153,12 @@
     },
     "linuxSteps": {
       "s1": "Run this command on that computer",
-      "s1d": "For a VPS, sign in to it over SSH as root first. The command installs the desktop, Google Chrome and the connection; it takes a few minutes.",
+      "s1d": "For a VPS: on your PC open PowerShell (Windows) or Terminal (Mac), type ssh root@ and the VPS’s IP address, press Enter and type its password. Then paste this command. It takes a few minutes.",
       "s2": "Note the user name and password it prints",
       "s2d": "They appear once, at the end. The person signs in to the computer with them.",
       "s3": "Leave the computer on",
       "s3d": "It appears here by itself. No port is opened on it.",
-      "needs": "Needs Ubuntu 24.04 and at least 4 GB of memory. Better for one person per computer."
+      "needs": "Needs Ubuntu 24.04, at least 4 GB of memory and 5 GB of free disk. Use a separate computer for each person, not a server that runs your website or other services: whoever opens it can reach them."
     }
   },
   "session": {
