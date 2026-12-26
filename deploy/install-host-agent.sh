@@ -92,7 +92,7 @@ has_systemd() { [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>
 
 # ------------------------------------------------------------------ uninstall
 if [ "$UNINSTALL" = "1" ]; then
-  step "Removing the Private Compute host agent"
+  step "Removing the compute.kong.ltd host agent"
   if has_systemd && [ -f "$UNIT" ]; then
     systemctl disable --now pc-host >/dev/null 2>&1 || true
     rm -f "$UNIT"
@@ -153,6 +153,10 @@ trap 'rm -rf "$TMP"' EXIT INT TERM
 if [ "$PLATFORM" = "pc" ]; then
   step "Installing the desktop (a few minutes)"
   export DEBIAN_FRONTEND=noninteractive
+  # Ubuntu's needrestart would otherwise restart unrelated services on a computer that already does other work.
+  export NEEDRESTART_MODE=l
+  free_gb="$(df -Pk / | awk 'NR==2 {print int($4 / 1048576)}')"
+  [ "$free_gb" -ge 5 ] || command -v startxfce4 >/dev/null 2>&1 || die "the desktop needs 5 GB of free disk space, this computer has $free_gb GB. Nothing was changed."
   # xrdp listens on every address until it is configured below: keep it from starting before that.
   if has_systemd && [ ! -f /etc/xrdp/xrdp.ini ]; then systemctl mask xrdp >/dev/null 2>&1; fi
   apt-get update -qq
@@ -245,11 +249,11 @@ if [ "$PLATFORM" = "proxmox" ]; then
   if [ -z "$PVE_TOKEN_SECRET" ]; then
     step "Creating a Proxmox API token for pc-host@pve"
     command -v pveum >/dev/null 2>&1 || die "pveum not found; pass --pve-token-id and --pve-token-secret"
-    pveum user add pc-host@pve --comment "Private Compute host agent" >/dev/null 2>&1 || true
+    pveum user add pc-host@pve --comment "compute.kong.ltd host agent" >/dev/null 2>&1 || true
     pveum acl modify / --users pc-host@pve --roles PVEVMAdmin,PVEDatastoreUser,PVEAuditor >/dev/null
     pveum acl modify /sdn --users pc-host@pve --roles PVESDNUser >/dev/null 2>&1 || true
     pveum user token remove pc-host@pve agent >/dev/null 2>&1 || true
-    out="$(pveum user token add pc-host@pve agent --privsep 0 --comment "Private Compute" --output-format json)"
+    out="$(pveum user token add pc-host@pve agent --privsep 0 --comment "compute.kong.ltd" --output-format json)"
     PVE_TOKEN_SECRET="$(printf '%s' "$out" | sed -n 's/.*"value"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
     [ -n "$PVE_TOKEN_SECRET" ] || die "could not read the new API token"
     PVE_TOKEN_ID="pc-host@pve!agent"
@@ -289,7 +293,7 @@ if [ "$SERVICE" = "1" ]; then
   step "Installing the pc-host service"
   cat >"$UNIT" <<EOF
 [Unit]
-Description=Private Compute host agent
+Description=compute.kong.ltd host agent
 After=network-online.target
 Wants=network-online.target
 StartLimitIntervalSec=0
@@ -333,7 +337,7 @@ fi
 step "Done"
 if [ -f "$CONFIG" ]; then
   if [ "$PLATFORM" = "pc" ]; then
-    say "This computer is connected. Open it from Private Compute in any browser."
+    say "This computer is connected. Open it from compute.kong.ltd in any browser."
     if [ -n "$DESKTOP_PASSWORD" ]; then
       say "Sign in to it with (shown only now):"
       say "  User name: $DESKTOP_USER"

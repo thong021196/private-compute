@@ -385,7 +385,7 @@ export function createDesktopTunnel(opts: {
         if (settings['enable-drive']) {
           settings['drive-path'] = `${opts.driveDir}/pc-drive-${id}`;
           settings['create-drive-path'] = 'true';
-          settings['drive-name'] = 'Private Compute';
+          settings['drive-name'] = 'compute.kong.ltd';
         }
       }
       const width = clampInt(q.get('width'), 320, 8192, 1280);

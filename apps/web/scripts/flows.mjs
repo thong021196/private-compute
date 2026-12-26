@@ -617,7 +617,7 @@ const main = async () => {
       await a.fill('input[type=email]', `new@${domain}`);
       await a.fill('input[autocomplete=name]', 'Người Mới');
       await a.click('button[type=submit]');
-      await a.locator('.note', { hasText: /Private Compute/ }).waitFor();
+      await a.locator('.note', { hasText: /compute\.kong\.ltd/ }).waitFor();
       await shot(a, `flow-sso-signup-exists-${L}`);
       // No Google/Microsoft buttons here: a new company connects them later, in Settings.
       await a.goto(`${BASE}/${L}/signup`);

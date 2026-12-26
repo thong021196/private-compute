@@ -77,7 +77,7 @@ M = {
     'since': ('Customer since', 'Khách hàng từ'),
     'hostsOk': ('{count} · all online', '{count} · đều hoạt động'),
     'hostsOff': ('{count} · {off} disconnected', '{count} · {off} mất kết nối'),
-    'noAccess': ('Support access: not granted. The customer must turn on “Let the Private Compute team help” in settings, for up to 24 hours, and the user still has to accept.', 'Truy cập hỗ trợ: chưa được cấp. Khách phải bật “Cho đội Private Compute hỗ trợ” trong cài đặt, tối đa 24 giờ, và người dùng vẫn phải đồng ý.'),
+    'noAccess': ('Support access: not granted. The customer must turn on “Let the compute.kong.ltd team help” in settings, for up to 24 hours, and the user still has to accept.', 'Truy cập hỗ trợ: chưa được cấp. Khách phải bật “Cho đội compute.kong.ltd hỗ trợ” trong cài đặt, tối đa 24 giờ, và người dùng vẫn phải đồng ý.'),
     'pick': ('Select an organization to see details.', 'Chọn một doanh nghiệp để xem chi tiết.'),
   },
 }

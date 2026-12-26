@@ -2,8 +2,8 @@ NS = 'invite'
 M = {
   'title': ('Your first day', 'Ngày đầu nhận máy'),
   'sub': ('Follow these steps on your own device. About 2 minutes.', 'Làm theo các bước trên máy cá nhân. Khoảng 2 phút.'),
-  'from': ('From: Private Compute', 'Từ: Private Compute'),
-  'subject': ('You’re invited to your company on Private Compute', 'Bạn được mời vào doanh nghiệp trên Private Compute'),
+  'from': ('From: compute.kong.ltd', 'Từ: compute.kong.ltd'),
+  'subject': ('You’re invited to your company on compute.kong.ltd', 'Bạn được mời vào doanh nghiệp trên compute.kong.ltd'),
   'to': ('To: {email}', 'Tới: {email}'),
   'subjectBy': ('{who} invited you to {org}', '{who} mời bạn vào {org}'),
   'subjectOrg': ('You’re invited to {org}', 'Bạn được mời vào {org}'),

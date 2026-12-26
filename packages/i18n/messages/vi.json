@@ -1,7 +1,7 @@
 {
   "meta": {
-    "brand": "Private Compute",
-    "siteTitle": "Private Compute · Máy tính riêng cho từng người và AI agent",
+    "brand": "compute.kong.ltd",
+    "siteTitle": "compute.kong.ltd · Máy tính riêng cho từng người và AI agent",
     "siteDescription": "Kết nối máy chủ của công ty, cấp cho mỗi nhân viên và AI agent một máy tính riêng, mở trên trình duyệt. Dữ liệu ở lại công ty.",
     "signup": "Tạo doanh nghiệp",
     "login": "Đăng nhập",
@@ -208,7 +208,7 @@
       "sso_provider_unreachable": "Không kết nối được nhà cung cấp đăng nhập của công ty. Thử lại sau ít phút.",
       "sso_unreachable": "Không kết nối được nhà cung cấp đăng nhập của công ty. Thử lại sau ít phút.",
       "sso_insecure_url": "Địa chỉ nhà cung cấp phải bắt đầu bằng https://.",
-      "sso_private_network": "Nhà cung cấp nằm trong mạng nội bộ mà Private Compute không truy cập được.",
+      "sso_private_network": "Nhà cung cấp nằm trong mạng nội bộ mà compute.kong.ltd không truy cập được.",
       "sso_invalid_url": "Địa chỉ nhà cung cấp chưa đúng.",
       "sso_invalid_response": "Nhà cung cấp đăng nhập trả lời không như mong đợi. Thử lại.",
       "sso_response_too_large": "Nhà cung cấp đăng nhập trả lời không như mong đợi. Thử lại.",
@@ -287,12 +287,12 @@
       "not_offboarded": "Tài khoản này chưa bị khoá.",
       "reactivate_window_expired": "Đã quá 30 ngày nên không mở lại tài khoản được.",
       "csrf": "Yêu cầu bị chặn để an toàn. Tải lại trang rồi thử lại.",
-      "signup_closed": "Private Compute này chỉ nhận người được mời. Nhờ quản trị công ty gửi lời mời cho bạn.",
-      "agent_missing": "Máy này chưa cài phần mềm Private Compute.",
+      "signup_closed": "compute.kong.ltd chỉ nhận người được mời. Nhờ quản trị công ty gửi lời mời cho bạn.",
+      "agent_missing": "Máy này chưa cài phần mềm compute.kong.ltd.",
       "not_physical": "Chỉ đổi được người dùng cho máy tính công ty.",
       "host_offline": "Máy chủ chứa máy này đang mất kết nối. Thử lại khi máy chủ hoạt động lại.",
       "host_timeout": "Máy chủ trả lời quá lâu. Thử lại.",
-      "gateway_unreachable": "Private Compute chưa kết nối được tới máy chủ của bạn. Thử lại sau ít phút.",
+      "gateway_unreachable": "compute.kong.ltd chưa kết nối được tới máy chủ của bạn. Thử lại sau ít phút.",
       "backup_missing": "Bản sao lưu này không còn trên máy chủ.",
       "backup_unreadable": "Chưa đọc được bản sao lưu. Thử lại, hoặc chọn bản khác.",
       "backup_not_restorable": "Bản sao lưu này không khôi phục được. Chọn bản khác.",
@@ -450,7 +450,7 @@
       "title": "Câu hỏi thường gặp",
       "q1": "Doanh nghiệp cần phần cứng gì?",
       "a1": "Một máy chủ hoặc máy tính mạnh có sẵn: tối thiểu 8 lõi, 32 GB RAM, SSD 1 TB, cắm dây mạng. Mỗi nhân viên dùng khoảng 4 đến 8 GB RAM.",
-      "q2": "Private Compute có xem được dữ liệu của chúng tôi không?",
+      "q2": "compute.kong.ltd có xem được dữ liệu của chúng tôi không?",
       "a2": "Không. Máy và file nằm trên máy chủ của bạn. Đội vận hành chỉ thấy tình trạng và số liệu sử dụng.",
       "q3": "AI agent lấy dữ liệu từ đâu?",
       "a3": "Chỉ từ thư mục, ứng dụng và trang web bạn cho phép. Nội dung AI xử lý theo điều khoản của nhà cung cấp AI bạn chọn.",
@@ -464,12 +464,12 @@
       "lead": "Tạo doanh nghiệp, kết nối máy chủ, cấp máy đầu tiên."
     },
     "footer": {
-      "copy": "© 2026 Private Compute",
+      "copy": "© 2026 compute.kong.ltd",
       "status": "Tình trạng hệ thống"
     },
     "install": {
       "title": "Cài như một ứng dụng",
-      "sub": "Không cần tải riêng: Private Compute cài từ trình duyệt trên Windows, macOS, iPhone, iPad và Android, có cửa sổ và biểu tượng riêng.",
+      "sub": "Không cần tải riêng: compute.kong.ltd cài từ trình duyệt trên Windows, macOS, iPhone, iPad và Android, có cửa sổ và biểu tượng riêng.",
       "link": "Cách cài ứng dụng"
     }
   },
@@ -554,7 +554,7 @@
     "noOrg": "Chưa có doanh nghiệp?",
     "createNew": "Tạo mới",
     "signup": {
-      "ssoExists": "{org} đã dùng Private Compute",
+      "ssoExists": "{org} đã dùng compute.kong.ltd",
       "ssoExistsD": "Đăng nhập bằng {name} để vào cùng đồng nghiệp, hoặc tạo doanh nghiệp riêng.",
       "ssoAnyway": "Tạo doanh nghiệp riêng",
       "title": "Tạo doanh nghiệp",
@@ -613,7 +613,8 @@
     },
     "login": {
       "title": "Đăng nhập",
-      "sub": "Vào Private Compute của công ty bạn.",
+      "sub": "Vào công ty của bạn trên compute.kong.ltd.",
+      "codeSub": "Nếu {email} được phép đăng nhập ở đây, mã 6 số sẽ tới trong khoảng một phút và hết hạn sau 10 phút. Chưa thấy thì xem mục Spam. Nếu chưa có tài khoản, bấm Tạo mới ở bên dưới.",
       "mfaSub": "Hoàn tất đăng nhập bằng lớp thứ hai.",
       "emailCode": "Gửi mã đăng nhập qua email",
       "passkeyAsk": "Trình duyệt đang hỏi passkey. Dùng vân tay hoặc khuôn mặt để xác nhận.",
@@ -645,8 +646,8 @@
   "invite": {
     "title": "Ngày đầu nhận máy",
     "sub": "Làm theo các bước trên máy cá nhân. Khoảng 2 phút.",
-    "from": "Từ: Private Compute",
-    "subject": "Bạn được mời vào doanh nghiệp trên Private Compute",
+    "from": "Từ: compute.kong.ltd",
+    "subject": "Bạn được mời vào doanh nghiệp trên compute.kong.ltd",
     "to": "Tới: {email}",
     "subjectBy": "{who} mời bạn vào {org}",
     "subjectOrg": "Bạn được mời vào {org}",
@@ -934,7 +935,7 @@
       "resized": "Đang đổi cấu hình, máy sẽ khởi động lại",
       "deleteT": "Xoá máy",
       "deleteVm": "Xoá máy ảo và ổ đĩa của máy. Bản sao lưu được giữ thêm 30 ngày.",
-      "deletePhys": "Gỡ máy thật khỏi Private Compute. Máy và dữ liệu trên máy vẫn còn nguyên.",
+      "deletePhys": "Gỡ máy thật khỏi compute.kong.ltd. Máy và dữ liệu trên máy vẫn còn nguyên.",
       "deleteLabel": "Gõ tên máy để xác nhận",
       "deleteBtn": "Xoá máy",
       "deleted": "Đã xoá {name}"
@@ -1136,7 +1137,7 @@
       "disk": "Ổ đĩa",
       "health": "Kiểm tra sức khoẻ",
       "lastCheck": "Lần cuối {when}",
-      "hcConn": "Kết nối về Private Compute",
+      "hcConn": "Kết nối về compute.kong.ltd",
       "hcConnOk": "Báo mỗi 30 giây",
       "hcConnOff": "Không báo về",
       "hcVirt": "Ảo hoá trên CPU",
@@ -1168,7 +1169,7 @@
       "diskAlert": "Báo khi ổ đĩa vượt",
       "diskAlertD": "Gửi email cho chủ sở hữu và quản trị",
       "removeT": "Gỡ máy chủ",
-      "removeD": "Gỡ máy chủ khỏi Private Compute. Phần cứng và dữ liệu trên máy chủ vẫn còn nguyên.",
+      "removeD": "Gỡ máy chủ khỏi compute.kong.ltd. Phần cứng và dữ liệu trên máy chủ vẫn còn nguyên.",
       "removeBlocked": "Chuyển hết máy tính sang máy chủ khác trước khi gỡ. Máy chủ còn {count} máy nên chưa gỡ được.",
       "removeLabel": "Gõ tên máy chủ để xác nhận",
       "removed": "Đã gỡ {name}"
@@ -1186,6 +1187,8 @@
         "fresh": "Máy mới, chưa cài gì",
         "freshD": "Cài Proxmox VE từ ổ USB, rồi chạy lệnh ở bước sau."
       },
+      "single": "Chỉ có một VPS hoặc PC văn phòng? Thêm máy đó ở mục Máy tính.",
+      "singleGo": "Thêm máy tính công ty",
       "minimum": "Tối thiểu 8 lõi CPU, 32 GB RAM, ổ SSD 1 TB, cắm dây mạng. Mỗi nhân viên dùng khoảng 4 đến 8 GB RAM.",
       "cmdIntro": "Mở {shell} trên máy chủ với quyền quản trị, dán lệnh dưới đây. Mã dùng một lần, hết hạn sau 24 giờ.",
       "freshIntro": "Sau khi cài Proxmox VE, mở cửa sổ dòng lệnh với quyền root và dán lệnh dưới đây. Mã dùng một lần, hết hạn sau 24 giờ.",
@@ -1197,7 +1200,7 @@
       "waiting": "Đang chờ máy chủ",
       "waitingNote": "Đang chờ máy chủ báo về. Cửa sổ này tự chuyển bước khi máy chủ kết nối.",
       "c": {
-        "connected": "Kết nối về Private Compute",
+        "connected": "Kết nối về compute.kong.ltd",
         "platform": "Nền tảng",
         "cpuRam": "CPU, RAM và ổ đĩa",
         "disk": "Dung lượng trống",
@@ -1832,7 +1835,7 @@
       "d1": "Máy tính và file",
       "d1v": "Trên máy chủ của công ty bạn",
       "d3": "Tài khoản, quyền, nhật ký",
-      "d3v": "Hệ thống quản lý của Private Compute",
+      "d3v": "Hệ thống quản lý của compute.kong.ltd",
       "d4": "Việc AI xử lý",
       "d4v": "Theo điều khoản của nhà cung cấp AI công ty chọn",
       "supportT": "Hỗ trợ",
@@ -1914,7 +1917,7 @@
       "testedOk": "{name} hoạt động tốt",
       "wizT": "Kết nối {provider}",
       "editT": "Sửa {name}",
-      "s1": "Đăng ký Private Compute",
+      "s1": "Đăng ký compute.kong.ltd",
       "s2": "Dán thông tin",
       "s3": "Kiểm tra kết nối",
       "s4": "Xác minh tên miền",
@@ -1945,8 +1948,8 @@
       "jitD": "Người thuộc tên miền đã xác minh tự có tài khoản nhân viên ở lần đăng nhập đầu, không cần lời mời.",
       "create": "Lưu và kiểm tra",
       "checking": "Đang kiểm tra kết nối với {name}…",
-      "checkOk": "Private Compute kết nối được {name} và đọc được khoá ký.",
-      "checkFail": "Private Compute chưa dùng được {name}.",
+      "checkOk": "compute.kong.ltd kết nối được {name} và đọc được khoá ký.",
+      "checkFail": "compute.kong.ltd chưa dùng được {name}.",
       "retry": "Kiểm tra lại",
       "fixDetails": "Sửa thông tin",
       "enableNow": "Bật đăng nhập công ty ngay",
@@ -2029,7 +2032,7 @@
       "askD": "Áp dụng cho mọi vai trò, kể cả chủ sở hữu",
       "banner": "Luôn hiện dải báo khi có người xem",
       "audit": "Ghi mỗi phiên xem vào nhật ký",
-      "vendor": "Cho đội Private Compute hỗ trợ từ xa",
+      "vendor": "Cho đội compute.kong.ltd hỗ trợ từ xa",
       "vendorD": "Tối đa 24 giờ, tự tắt. Đội hỗ trợ vẫn phải xin người dùng đồng ý. Liên hệ hỗ trợ để mở phiên.",
       "vendorOn": "Cho phép đến {when}. Đội hỗ trợ vẫn phải xin người dùng đồng ý."
     },
@@ -2066,7 +2069,7 @@
     "openApp": "Mở bằng ứng dụng",
     "sharedWith": "Dùng chung với {count, plural, =0 {không ai khác} other {# người khác}}",
     "mineFoot": "Chỉ bạn dùng máy này",
-    "pcMissing": "Cài phần mềm Private Compute lên máy này để mở được từ xa.",
+    "pcMissing": "Cài phần mềm compute.kong.ltd lên máy này để mở được từ xa.",
     "pcOff": "Máy đang tắt, ngủ hoặc mất mạng. Bật máy lên để mở.",
     "physLock": "Màn hình ở văn phòng tự khoá khi bạn mở từ xa",
     "consent": {
@@ -2141,20 +2144,20 @@
     },
     "apps": {
       "title": "Cài ứng dụng",
-      "sub": "Cài Private Compute như một ứng dụng: cửa sổ và biểu tượng riêng, mở thẳng vào máy tính của bạn. Dùng được trên Windows, macOS, iPhone, iPad và Android.",
+      "sub": "Cài compute.kong.ltd như một ứng dụng: cửa sổ và biểu tượng riêng, mở thẳng vào máy tính của bạn. Dùng được trên Windows, macOS, iPhone, iPad và Android.",
       "install": "Cài ứng dụng",
-      "installed": "Đã cài. Mở Private Compute từ danh sách ứng dụng hoặc màn hình chính.",
+      "installed": "Đã cài. Mở compute.kong.ltd từ danh sách ứng dụng hoặc màn hình chính.",
       "running": "Bạn đang dùng ứng dụng đã cài.",
       "dismissed": "Chưa cài. Bạn có thể cài lúc nào cũng được từ đây.",
       "howT": "Cách cài trên thiết bị của bạn",
-      "desktop": "Windows, macOS, Linux (Chrome hoặc Edge): bấm biểu tượng cài đặt ở cuối thanh địa chỉ, hoặc mở menu ⋮ › “Cài đặt Private Compute”.",
+      "desktop": "Windows, macOS, Linux (Chrome hoặc Edge): bấm biểu tượng cài đặt ở cuối thanh địa chỉ, hoặc mở menu ⋮ › “Cài đặt compute.kong.ltd”.",
       "mac": "Safari trên Mac: Tệp › “Thêm vào Dock”.",
       "ios": "iPhone và iPad: mở trang này bằng Safari, bấm Chia sẻ rồi chọn “Thêm vào MH chính”.",
       "android": "Android: trong Chrome, bấm ⋮ rồi chọn “Cài đặt ứng dụng” (hoặc “Thêm vào màn hình chính”).",
       "note": "Ứng dụng dùng cùng trình xem an toàn như trên trình duyệt. File vẫn nằm trên máy chủ của công ty, thiết bị chỉ giữ giao diện của ứng dụng.",
       "here": "Thiết bị của bạn",
       "offlineT": "Bạn đang mất mạng",
-      "offlineD": "Private Compute cần kết nối mạng để mở máy tính. Kiểm tra mạng rồi thử lại.",
+      "offlineD": "compute.kong.ltd cần kết nối mạng để mở máy tính. Kiểm tra mạng rồi thử lại.",
       "retry": "Thử lại"
     },
     "restore": {
@@ -2242,7 +2245,7 @@
     "end": "Kết thúc",
     "drop": "Kéo file vào đây",
     "orPick": "hoặc bấm để chọn",
-    "uploadNote": "Trong Windows, file hiện ở This PC › Private Compute; trong Linux, ở thư mục thinclient_drives trong thư mục cá nhân. File bạn chép vào thư mục Download ở đó sẽ được lưu về máy này. Theo chính sách công ty.",
+    "uploadNote": "Trong Windows, file hiện ở This PC › compute.kong.ltd; trong Linux, ở thư mục thinclient_drives trong thư mục cá nhân. File bạn chép vào thư mục Download ở đó sẽ được lưu về máy này. Theo chính sách công ty.",
     "viewNote": "Chỉ xem, không điều khiển.",
     "controlNote": "Họ dùng được chuột và bàn phím của bạn.",
     "consentFine": "Bạn thấy dải báo đỏ suốt lúc được xem, và kết thúc được bất cứ lúc nào. Phiên này ghi vào nhật ký.",
@@ -2253,7 +2256,7 @@
     },
     "err": {
       "HOST_OFFLINE": "Máy này đang không kết nối. Máy chủ hoặc chính máy đó có thể đang tắt hay mất mạng.",
-      "AGENT_OLD": "Phần mềm Private Compute trên máy chủ đó cần cập nhật mới mở được màn hình. Hỏi quản trị.",
+      "AGENT_OLD": "Phần mềm compute.kong.ltd trên máy chủ đó cần cập nhật mới mở được màn hình. Hỏi quản trị.",
       "DESKTOP_OFF": "Máy đang bật nhưng phần điều khiển từ xa không trả lời. Nhờ quản trị bật Remote Desktop trên máy đó.",
       "NOT_READY": "Máy đang khởi động. Thử lại sau một phút.",
       "TIMEOUT": "Máy trả lời quá lâu. Thử lại.",
@@ -2264,7 +2267,7 @@
     },
     "cred": {
       "title": "Đăng nhập vào {name}",
-      "desc": "Dùng tài khoản đăng nhập của chính máy đó. Private Compute không lưu mật khẩu này.",
+      "desc": "Dùng tài khoản đăng nhập của chính máy đó. compute.kong.ltd không lưu mật khẩu này.",
       "user": "Tên đăng nhập",
       "userHelp": "Tài khoản Windows công ty: DOMAIN\\tên",
       "password": "Mật khẩu",
@@ -2351,7 +2354,7 @@
       "since": "Khách hàng từ",
       "hostsOk": "{count} · đều hoạt động",
       "hostsOff": "{count} · {off} mất kết nối",
-      "noAccess": "Truy cập hỗ trợ: chưa được cấp. Khách phải bật “Cho đội Private Compute hỗ trợ” trong cài đặt, tối đa 24 giờ, và người dùng vẫn phải đồng ý.",
+      "noAccess": "Truy cập hỗ trợ: chưa được cấp. Khách phải bật “Cho đội compute.kong.ltd hỗ trợ” trong cài đặt, tối đa 24 giờ, và người dùng vẫn phải đồng ý.",
       "pick": "Chọn một doanh nghiệp để xem chi tiết."
     }
   }

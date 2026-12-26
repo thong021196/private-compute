@@ -7,6 +7,7 @@ import { del, get, patch, post, qs } from '@/lib/client-api';
 import { Icon } from '../Icon';
 import { useT } from '../i18n/I18nProvider';
 import { CopyButton } from '../ui/CopyButton';
+import Link from '../ui/Link';
 import { Modal, Option, OptionGroup } from '../ui/Modal';
 import { useToast } from '../ui/Toast';
 import { useApiError } from '../ui/useApiError';
@@ -204,6 +205,15 @@ function ConnectHostWizard({ onClose, gatewayUrl }: { onClose: () => void; gatew
           <div className="note" style={{ marginTop: 16 }}>
             <Icon name="info" />
             <span>{t('hosts.wiz.minimum')}</span>
+          </div>
+          <div className="note" style={{ marginTop: 8 }}>
+            <Icon name="monitor" />
+            <span>
+              {t('hosts.wiz.single')}{' '}
+              <Link href={`/${locale}/app/machines?add=linux`} className="link">
+                {t('hosts.wiz.singleGo')}
+              </Link>
+            </span>
           </div>
         </>
       ) : step === 2 ? (

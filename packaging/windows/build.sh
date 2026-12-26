@@ -21,7 +21,7 @@ echo "Node.js is distributed under the MIT license: https://github.com/nodejs/no
 x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror -municode -DUNICODE -D_UNICODE -mwindows -static -s -o "$B/pc-host-service.exe" "$HERE/service.c"
 sign() {
   [ -n "${WINDOWS_SIGN_PFX:-}" ] || return 0
-  osslsigncode sign -pkcs12 "$WINDOWS_SIGN_PFX" -readpass "$WINDOWS_SIGN_PASSWORD_FILE" -h sha256 -n "Private Compute" \
+  osslsigncode sign -pkcs12 "$WINDOWS_SIGN_PFX" -readpass "$WINDOWS_SIGN_PASSWORD_FILE" -h sha256 -n "compute.kong.ltd" \
     ${WINDOWS_SIGN_TIMESTAMP:+-ts "$WINDOWS_SIGN_TIMESTAMP"} -in "$1" -out "$1.signed" >/dev/null
   mv "$1.signed" "$1"
 }

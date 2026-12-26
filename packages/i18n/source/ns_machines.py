@@ -161,7 +161,7 @@ M = {
     'resized': ('Resizing. The computer will restart', 'Đang đổi cấu hình, máy sẽ khởi động lại'),
     'deleteT': ('Delete computer', 'Xoá máy'),
     'deleteVm': ('Deletes the virtual computer and its disk. Backups are kept for 30 more days.', 'Xoá máy ảo và ổ đĩa của máy. Bản sao lưu được giữ thêm 30 ngày.'),
-    'deletePhys': ('Removes the physical PC from Private Compute. The PC and its data stay intact.', 'Gỡ máy thật khỏi Private Compute. Máy và dữ liệu trên máy vẫn còn nguyên.'),
+    'deletePhys': ('Removes the physical PC from compute.kong.ltd. The PC and its data stay intact.', 'Gỡ máy thật khỏi compute.kong.ltd. Máy và dữ liệu trên máy vẫn còn nguyên.'),
     'deleteLabel': ('Type the computer name to confirm', 'Gõ tên máy để xác nhận'),
     'deleteBtn': ('Delete computer', 'Xoá máy'),
     'deleted': ('Deleted {name}', 'Đã xoá {name}'),

@@ -978,7 +978,7 @@ export const machines: MachineService = {
         ? await one<{ status: string }>(c.db, sql`select status from hosts where id = ${m.hostId}`)
         : undefined;
       if (!h || !m.externalRef)
-        throw new AppError('CONFLICT', 'The Private Compute app is not installed on this computer', {
+        throw new AppError('CONFLICT', 'The compute.kong.ltd app is not installed on this computer', {
           reason: 'agent_missing',
         });
       if (h.status === 'offline')

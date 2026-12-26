@@ -114,7 +114,7 @@ export interface MailRunResult {
 }
 
 /**
- * Outgoing email: every ~15 s, due outbox rows are sent through SMTP (core's deliverOutbox claims rows with
+ * Outgoing email: every ~2 s (people wait for sign-in codes), due outbox rows are sent through SMTP (core's deliverOutbox claims rows with
  * SKIP LOCKED + a lease, so it is safe anywhere; an advisory lock additionally keeps one sender per cluster).
  * Without SMTP_URL nothing runs and mail stays queued in the outbox.
  */

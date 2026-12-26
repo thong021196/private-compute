@@ -15,7 +15,7 @@ export function describeUserAgent(ua: string | null | undefined): { browser: str
           : /Safari\//.test(ua)
             ? 'Safari'
             : /PrivateCompute/i.test(ua)
-              ? 'Private Compute'
+              ? 'compute.kong.ltd'
               : null;
   const os = /iPad/.test(ua)
     ? 'iPadOS'

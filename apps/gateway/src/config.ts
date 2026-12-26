@@ -69,7 +69,7 @@ export function loadConfig(
     staleJobMs: num(env.GATEWAY_STALE_JOB_MS, 15 * 60_000, 60_000),
     pollIntervalMs: num(env.GATEWAY_JOB_POLL_MS, 2000, 50),
     maintenanceIntervalMs: num(env.GATEWAY_MAINTENANCE_MS, 10 * 60_000, 1000),
-    mailIntervalMs: num(env.GATEWAY_MAIL_MS, 15_000, 100),
+    mailIntervalMs: num(env.GATEWAY_MAIL_MS, 2_000, 100),
     actionTimeoutMs: num(env.GATEWAY_ACTION_TIMEOUT_MS, 30_000, 100),
     handshakeTimeoutMs: num(env.GATEWAY_HANDSHAKE_TIMEOUT_MS, 10_000, 100),
     pingIntervalMs: num(env.GATEWAY_PING_MS, 30_000, 100),

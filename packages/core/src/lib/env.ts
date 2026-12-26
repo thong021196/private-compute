@@ -19,7 +19,7 @@ export const env = {
     return process.env.RP_ID ?? 'localhost';
   },
   get rpName(): string {
-    return process.env.RP_NAME ?? 'Private Compute';
+    return process.env.RP_NAME ?? 'compute.kong.ltd';
   },
   /**
    * Who may create an account and a company (SIGNUP_ALLOWED): addresses and `@domain`s, comma-separated.
@@ -33,7 +33,7 @@ export const env = {
     return allowed.length === 0 || allowed.some((a) => (a.startsWith('@') ? email.endsWith(a) : email === a));
   },
   get mailFrom(): string {
-    return process.env.MAIL_FROM ?? 'Private Compute <no-reply@privatecompute.example>';
+    return process.env.MAIL_FROM ?? 'compute.kong.ltd <no-reply@privatecompute.example>';
   },
 };
 

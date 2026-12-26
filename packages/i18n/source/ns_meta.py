@@ -1,7 +1,7 @@
 NS = 'meta'
 M = {
-  'brand': ('Private Compute', 'Private Compute'),
-  'siteTitle': ('Private Compute · Private computers for every person and AI agent', 'Private Compute · Máy tính riêng cho từng người và AI agent'),
+  'brand': ('compute.kong.ltd', 'compute.kong.ltd'),
+  'siteTitle': ('compute.kong.ltd · Private computers for every person and AI agent', 'compute.kong.ltd · Máy tính riêng cho từng người và AI agent'),
   'siteDescription': ('Connect your own servers and give every employee and AI agent a private computer they open from any browser. Your data stays in your company.', 'Kết nối máy chủ của công ty, cấp cho mỗi nhân viên và AI agent một máy tính riêng, mở trên trình duyệt. Dữ liệu ở lại công ty.'),
   'signup': ('Create your organization', 'Tạo doanh nghiệp'),
   'login': ('Sign in', 'Đăng nhập'),

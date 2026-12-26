@@ -9,7 +9,7 @@ M = {
   'noOrg': ('No organization yet?', 'Chưa có doanh nghiệp?'),
   'createNew': ('Create one', 'Tạo mới'),
   'signup': {
-    'ssoExists': ('{org} already uses Private Compute', '{org} đã dùng Private Compute'),
+    'ssoExists': ('{org} already uses compute.kong.ltd', '{org} đã dùng compute.kong.ltd'),
     'ssoExistsD': ('Sign in with {name} to join your colleagues, or create a separate organization.', 'Đăng nhập bằng {name} để vào cùng đồng nghiệp, hoặc tạo doanh nghiệp riêng.'),
     'ssoAnyway': ('Create a separate organization', 'Tạo doanh nghiệp riêng'),
     'title': ('Create your organization', 'Tạo doanh nghiệp'),
@@ -68,7 +68,8 @@ M = {
   },
   'login': {
     'title': ('Sign in', 'Đăng nhập'),
-    'sub': ('Sign in to your company’s Private Compute.', 'Vào Private Compute của công ty bạn.'),
+    'sub': ('Sign in to your company on compute.kong.ltd.', 'Vào công ty của bạn trên compute.kong.ltd.'),
+    'codeSub': ('If {email} can sign in here, a 6-digit code arrives within a minute and expires in 10 minutes. Nothing yet? Check Spam. If you don’t have an account, create an organization below.', 'Nếu {email} được phép đăng nhập ở đây, mã 6 số sẽ tới trong khoảng một phút và hết hạn sau 10 phút. Chưa thấy thì xem mục Spam. Nếu chưa có tài khoản, bấm Tạo mới ở bên dưới.'),
     'mfaSub': ('Finish signing in with your second step.', 'Hoàn tất đăng nhập bằng lớp thứ hai.'),
     'emailCode': ('Email me a sign-in code instead', 'Gửi mã đăng nhập qua email'),
     'passkeyAsk': ('Your browser is asking for your passkey. Confirm with your fingerprint or face.', 'Trình duyệt đang hỏi passkey. Dùng vân tay hoặc khuôn mặt để xác nhận.'),

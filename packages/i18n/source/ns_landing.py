@@ -91,7 +91,7 @@ M = {
     'title': ('Frequently asked questions', 'Câu hỏi thường gặp'),
     'q1': ('What hardware do we need?', 'Doanh nghiệp cần phần cứng gì?'),
     'a1': ('A server or powerful computer you already have: at least 8 cores, 32 GB RAM, a 1 TB SSD and a wired network. Each employee uses about 4 to 8 GB of RAM.', 'Một máy chủ hoặc máy tính mạnh có sẵn: tối thiểu 8 lõi, 32 GB RAM, SSD 1 TB, cắm dây mạng. Mỗi nhân viên dùng khoảng 4 đến 8 GB RAM.'),
-    'q2': ('Can Private Compute see our data?', 'Private Compute có xem được dữ liệu của chúng tôi không?'),
+    'q2': ('Can compute.kong.ltd see our data?', 'compute.kong.ltd có xem được dữ liệu của chúng tôi không?'),
     'a2': ('No. Computers and files live on your servers. Our operations team only sees health and usage numbers.', 'Không. Máy và file nằm trên máy chủ của bạn. Đội vận hành chỉ thấy tình trạng và số liệu sử dụng.'),
     'q3': ('Where do AI agents get data from?', 'AI agent lấy dữ liệu từ đâu?'),
     'a3': ('Only from the folders, apps and websites you allow. What the AI processes follows the terms of the AI provider you choose.', 'Chỉ từ thư mục, ứng dụng và trang web bạn cho phép. Nội dung AI xử lý theo điều khoản của nhà cung cấp AI bạn chọn.'),
@@ -105,7 +105,7 @@ M = {
     'lead': ('Create your organization, connect a server, provision your first computer.', 'Tạo doanh nghiệp, kết nối máy chủ, cấp máy đầu tiên.'),
   },
   'footer': {
-    'copy': ('© 2026 Private Compute', '© 2026 Private Compute'),
+    'copy': ('© 2026 compute.kong.ltd', '© 2026 compute.kong.ltd'),
     'status': ('System status', 'Tình trạng hệ thống'),
   },
 }
@@ -113,6 +113,6 @@ M = {
 # Feature completion: honest "open with app" path (installable web app).
 M['install'] = {
   'title': ('Install it like an app', 'Cài như một ứng dụng'),
-  'sub': ('No separate download: Private Compute installs from the browser on Windows, macOS, iPhone, iPad and Android, with its own window and icon.', 'Không cần tải riêng: Private Compute cài từ trình duyệt trên Windows, macOS, iPhone, iPad và Android, có cửa sổ và biểu tượng riêng.'),
+  'sub': ('No separate download: compute.kong.ltd installs from the browser on Windows, macOS, iPhone, iPad and Android, with its own window and icon.', 'Không cần tải riêng: compute.kong.ltd cài từ trình duyệt trên Windows, macOS, iPhone, iPad và Android, có cửa sổ và biểu tượng riêng.'),
   'link': ('How to install the app', 'Cách cài ứng dụng'),
 }

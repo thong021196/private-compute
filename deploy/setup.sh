@@ -117,7 +117,7 @@ RP_ID=$DOMAIN
 DESKTOP_TOKEN_KEY=$(openssl rand -hex 32)
 DATA_ENC_KEY=$(openssl rand -hex 32)
 SMTP_URL=$SMTP_URL
-MAIL_FROM=Private Compute <${MAIL_FROM:-no-reply@$DOMAIN}>
+MAIL_FROM=compute.kong.ltd <${MAIL_FROM:-no-reply@$DOMAIN}>
 SIGNUP_ALLOWED=$SIGNUP_ALLOWED
 ADMIN_EMAIL=$ADMIN_EMAIL
 BACKUP_AGE_RECIPIENT=$(age-keygen -y "$RECOVERY")
@@ -238,7 +238,7 @@ wait_for http://127.0.0.1:4000/health "the gateway"
 wait_for http://127.0.0.1:3000/api/v1/health "the web app"
 systemctl start private-compute-backup.service || die "the first backup failed: journalctl -u private-compute-backup"
 
-echo "Private Compute is running: https://$DOMAIN"
+echo "compute.kong.ltd is running: https://$DOMAIN"
 curl -fsS -o /dev/null --max-time 20 "https://$DOMAIN/api/v1/health" 2>/dev/null ||
   echo "It does not answer at that address yet: check that the domain points to this server and ports 80 and 443 are open."
 if [ -f "$RECOVERY" ]; then

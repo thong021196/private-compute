@@ -328,7 +328,7 @@ export class ProxmoxDriver implements Driver {
           name,
           full: 1,
           storage: this.o.storage,
-          description: `Private Compute machine ${spec.machineId ?? ''}`.trim(),
+          description: `compute.kong.ltd machine ${spec.machineId ?? ''}`.trim(),
         }),
       );
     } catch (e) {
@@ -443,7 +443,7 @@ export class ProxmoxDriver implements Driver {
         storage: this.o.backupStorage,
         mode: 'snapshot',
         compress: 'zstd',
-        'notes-template': 'Private Compute {{guestname}}',
+        'notes-template': 'compute.kong.ltd {{guestname}}',
       }),
     );
     const content = await this.api<{ volid: string; size: number; ctime: number; vmid?: number }[]>(
@@ -642,7 +642,7 @@ export class ProxmoxDriver implements Driver {
           name: dnsName(this.o.namePrefix, input.machineId ?? input.name),
           cores: input.vcpu,
           memory: input.ramMb,
-          description: `Private Compute machine ${input.machineId ?? ''} (restored from backup)`.trim(),
+          description: `compute.kong.ltd machine ${input.machineId ?? ''} (restored from backup)`.trim(),
         }),
       );
       onProgress(RESTORE_STEPS.starting, 85);
