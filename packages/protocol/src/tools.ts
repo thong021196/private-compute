@@ -17,7 +17,9 @@ const pathArg = z
   .min(1)
   .max(MAX_PATH)
   .refine((p) => !p.includes('\0'), 'path must not contain NUL')
-  .describe('Absolute path on the machine, e.g. C:\\Users\\agent\\Documents\\report.xlsx or /home/agent/report.txt');
+  .describe(
+    'Absolute path on the machine, e.g. C:\\Users\\agent\\Documents\\report.xlsx or /home/agent/report.txt; ~/ is the home folder on Linux',
+  );
 
 export const toolShapes = {
   screenshot: {},
@@ -87,6 +89,13 @@ export const toolDescriptions: Record<ToolName, string> = {
   open_url: 'Open a web page that is on your allowlist.',
 };
 
+/** How long to wait for a tool: a command may take as long as the agent asked for, typing depends on its length. */
+export function toolTimeoutMs(tool: ToolName, args: Record<string, unknown>, normal: number): number {
+  if (tool === 'run_command') return Math.max(normal, (Number(args.timeoutSec ?? 30) + 5) * 1000);
+  if (tool === 'type_text') return Math.max(normal, String(args.text).length * 20);
+  return normal;
+}
+
 /** Tools that change state (used for MCP annotations). */
 export const DESTRUCTIVE_TOOLS: ReadonlySet<ToolName> = new Set(['write_file', 'move_to_trash', 'run_command']);
 
@@ -113,6 +122,11 @@ export function normalizeAgentPath(input: string): { style: PathStyle; path: str
   }
   if (input.startsWith('\\\\') || input.startsWith('//')) throw new Error('network (UNC) paths are not allowed');
   if (input.includes('\\')) throw new Error('mixed path separators are not allowed');
+  // "~" is the home folder of the computer's account, whatever its name; ".." cannot leave it.
+  if (input === '~' || input.startsWith('~/')) {
+    const inside = path.posix.normalize(`/${input.slice(2)}`).replace(/\/$/, '');
+    return { style: 'posix', path: `~${inside}` };
+  }
   if (!input.startsWith('/')) throw new Error('path must be absolute');
   let out = path.posix.normalize(input);
   if (out.length > 1 && out.endsWith('/')) out = out.slice(0, -1);

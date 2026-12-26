@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-24T04:27:59.095Z",
+  "generatedAt": "2026-12-26T09:17:29.602Z",
   "machine": {
     "cpus": 2,
     "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
@@ -19,14 +19,14 @@
   "connect": {
     "connected": 4200,
     "failed": 0,
-    "totalMs": 3599,
-    "p50Ms": 198,
-    "p95Ms": 356,
-    "p99Ms": 438,
-    "maxMs": 473
+    "totalMs": 5036,
+    "p50Ms": 275,
+    "p95Ms": 463,
+    "p99Ms": 556,
+    "maxMs": 572
   },
   "heartbeats": {
-    "sentInSteadyState": 51632,
+    "sentInSteadyState": 52288,
     "expectedApprox": 50400
   },
   "unexpectedDisconnects": 0,
@@ -34,34 +34,34 @@
   "socketErrors": 0,
   "heartbeatToDbLag": {
     "method": "observed(hosts.last_seen_at changed, polled every 500 ms) − send time of newest heartbeat ≤ last_seen_at",
-    "samples": 53201,
-    "p50Ms": 1148,
-    "p95Ms": 2053,
-    "p99Ms": 2132,
-    "maxMs": 2165,
-    "gatewayReceiveToCommitMaxMs": 2121,
-    "gatewayReceiveToCommitMaxSinceStartMs": 2090
+    "samples": 51204,
+    "p50Ms": 1122,
+    "p95Ms": 2011,
+    "p99Ms": 2253,
+    "maxMs": 2533,
+    "gatewayReceiveToCommitMaxMs": 2145,
+    "gatewayReceiveToCommitMaxSinceStartMs": 2145
   },
-  "maxHostStalenessMs": 6665,
+  "maxHostStalenessMs": 7115,
   "flush": {
-    "steadyCount": 31,
-    "avgMs": 28.1,
-    "p95Ms": 99,
-    "maxMs": 106,
-    "avgBatch": 1716,
-    "maxBatch": 3048,
-    "connectPhaseMaxMs": 64
+    "steadyCount": 30,
+    "avgMs": 23.4,
+    "p95Ms": 35,
+    "maxMs": 47,
+    "avgBatch": 1707,
+    "maxBatch": 2363,
+    "connectPhaseMaxMs": 73
   },
   "gateway": {
-    "rssIdleMb": 132.8,
-    "rssAfterConnectMb": 180.5,
-    "rssSteadyAvgMb": 231,
-    "rssMaxMb": 267.6,
-    "cpuSteadyAvgPct": 6.5,
-    "cpuSteadyMaxPct": 51.9,
-    "cpuConnectPhaseMaxPct": 83.8,
+    "rssIdleMb": 135.8,
+    "rssAfterConnectMb": 170.7,
+    "rssSteadyAvgMb": 226.6,
+    "rssMaxMb": 266.4,
+    "cpuSteadyAvgPct": 7,
+    "cpuSteadyMaxPct": 36,
+    "cpuConnectPhaseMaxPct": 80.9,
     "messagesPerSecond": 840,
-    "gracefulStopMs": 23,
+    "gracefulStopMs": 46,
     "exitCode": 0
   },
   "database": {
@@ -69,7 +69,7 @@
     "hostsSeenWithin10s": 4200
   },
   "disconnect": {
-    "totalMs": 530,
+    "totalMs": 476,
     "connectedAfter": 0
   },
   "targets": {

@@ -21,9 +21,7 @@ const spec = (over: Partial<VmSpec> = {}): VmSpec => ({
   ramMb: 4096,
   diskGb: 80,
   templateRef: null,
-  kind: 'employee',
-  userEmail: 'lan@minhan.vn',
-  userName: 'Trần Lan',
+  account: null,
   ...over,
 });
 
@@ -264,10 +262,15 @@ describe('ProxmoxDriver restore (fake PVE)', () => {
     await pve.stop();
   });
 
+  /** The person's files: on this disk, because what runs inside the computer is the real code. */
+  let docs: string;
   async function vmWithBackup() {
+    docs = path.join(await fs.mkdtemp(path.join(os.tmpdir(), 'pve-guest-')), 'Documents');
+    await fs.mkdir(path.join(docs, 'contracts'), { recursive: true });
+    await fs.writeFile(path.join(docs, 'contracts/c1.txt'), 'hợp đồng 1');
     const vm = pve.addVm({ vmid: 120, name: 'pc-mch-lan', status: 'running', agentReadyAt: 0 });
-    vm.fs.set('/home/lan/Documents/report.txt', 'bản gốc');
-    vm.fs.set('/home/lan/Documents/contracts/c1.txt', 'hợp đồng 1');
+    vm.fs.set(`${docs}/report.txt`, 'bản gốc');
+    vm.fs.set(`${docs}/contracts/c1.txt`, 'hợp đồng 1');
     const b = await driver.backup('120');
     return { vm, location: b.location };
   }
@@ -290,20 +293,18 @@ describe('ProxmoxDriver restore (fake PVE)', () => {
         modifiedAt: expect.any(String),
       },
     ]);
-    const docs = await driver.listBackupFiles('120', {
+    const list = await driver.listBackupFiles('120', {
       location,
-      path: '/drive-scsi0.img.fidx/part/1/home/lan/Documents',
+      path: `/drive-scsi0.img.fidx/part/1${docs}`,
     });
-    expect(docs.entries.map((e) => [e.name, e.type])).toEqual([
+    expect(list.entries.map((e) => [e.name, e.type])).toEqual([
       ['report.txt', 'file'],
       ['contracts', 'dir'],
     ]);
     const req = pve.requests.find(
       (r) => r.path.endsWith('/file-restore/list') && r.params.filepath !== Buffer.from('/').toString('base64'),
     );
-    expect(Buffer.from(String(req?.params.filepath), 'base64').toString()).toBe(
-      '/drive-scsi0.img.fidx/part/1/home/lan/Documents',
-    );
+    expect(Buffer.from(String(req?.params.filepath), 'base64').toString()).toBe(`/drive-scsi0.img.fidx/part/1${docs}`);
     expect(req?.params.volume).toBe(location);
   });
 
@@ -323,29 +324,22 @@ describe('ProxmoxDriver restore (fake PVE)', () => {
     expect(errorCodeOf(e)).toBe('UNSUPPORTED');
   });
 
-  it('restores a folder into the running guest through the connector (chunked archive, never overwrites)', async () => {
+  it('restores a folder next to the original, for its owner, and never overwrites', async () => {
     const { vm, location } = await vmWithBackup();
-    vm.fs.set('/home/lan/Documents/contracts/c1.txt', 'hỏng');
+    await fs.writeFile(path.join(docs, 'contracts/c1.txt'), 'hỏng');
     const steps: string[] = [];
-    const src = '/drive-scsi0.img.fidx/part/1/home/lan/Documents/contracts';
-    const r = await driver.restoreFile('120', { location, path: src, folderName: 'Restored 2026-12-18 23-04' }, (s) =>
-      steps.push(s),
-    );
-    expect(r).toMatchObject({ restoredTo: '/home/lan/Documents/Restored 2026-12-18 23-04/contracts', items: 1 });
-    expect(vm.fs.get('/home/lan/Documents/Restored 2026-12-18 23-04/contracts/c1.txt')).toBe('hợp đồng 1');
-    expect(vm.fs.get('/home/lan/Documents/contracts/c1.txt')).toBe('hỏng');
+    const src = `/drive-scsi0.img.fidx/part/1${docs}/contracts`;
+    const input = { location, path: src, folderName: 'Restored 2026-12-18 23-04' };
+    const r = await driver.restoreFile('120', input, (s) => steps.push(s));
+    expect(r).toMatchObject({ restoredTo: `${docs}/Restored 2026-12-18 23-04/contracts`, items: 1 });
+    expect(await fs.readFile(path.join(r.restoredTo, 'c1.txt'), 'utf8')).toBe('hợp đồng 1');
+    expect((await fs.stat(r.restoredTo)).uid).toBe((await fs.stat(docs)).uid);
+    expect(await fs.readFile(path.join(docs, 'contracts/c1.txt'), 'utf8')).toBe('hỏng');
     expect(steps[0]).toBe('opening_backup');
-    expect(pve.execs.some((e) => e.command.includes('append-file'))).toBe(true);
-    const restore = pve.execs.find((e) => e.command.includes('restore-archive'));
-    expect(restore?.command).toEqual(
-      expect.arrayContaining(['--source', src, '--folder', 'Restored 2026-12-18 23-04']),
-    );
-    const again = await driver.restoreFile(
-      '120',
-      { location, path: src, folderName: 'Restored 2026-12-18 23-04' },
-      () => {},
-    );
-    expect(again.restoredTo).toBe('/home/lan/Documents/Restored 2026-12-18 23-04 (2)/contracts');
+    const again = await driver.restoreFile('120', input, () => {});
+    expect(again.restoredTo).toBe(`${docs}/Restored 2026-12-18 23-04 (2)/contracts`);
+    await fs.rm(docs, { recursive: true });
+    await expect(driver.restoreFile('120', input, () => {})).rejects.toMatchObject({ code: 'NOT_FOUND' });
     vm.status = 'stopped';
     await expect(driver.restoreFile('120', { location, path: src, folderName: 'x' }, () => {})).rejects.toMatchObject({
       code: 'NOT_RUNNING',
@@ -354,7 +348,7 @@ describe('ProxmoxDriver restore (fake PVE)', () => {
 
   it('restores the whole VM in place with POST /nodes/{node}/qemu archive + force=1', async () => {
     const { vm, location } = await vmWithBackup();
-    vm.fs.set('/home/lan/Documents/report.txt', 'encrypted!!');
+    vm.fs.set(`${docs}/report.txt`, 'encrypted!!');
     const steps: string[] = [];
     const r = await driver.restoreVm(
       {
@@ -372,7 +366,7 @@ describe('ProxmoxDriver restore (fake PVE)', () => {
     expect(r.externalRef).toBe('120');
     expect(steps).toEqual(['opening_backup', 'stopping', 'replacing_disk', 'starting']);
     expect(pve.restores).toEqual([{ vmid: 120, archive: location, force: true, unique: false }]);
-    expect(pve.vms.get(120)?.fs.get('/home/lan/Documents/report.txt')).toBe('bản gốc');
+    expect(pve.vms.get(120)?.fs.get(`${docs}/report.txt`)).toBe('bản gốc');
     expect(pve.vms.get(120)?.status).toBe('running');
     const stop = pve.requests.findIndex((q) => q.path === '/nodes/pve1/qemu/120/status/stop');
     const restore = pve.requests.findIndex((q) => q.path === '/nodes/pve1/qemu' && q.method === 'POST');
@@ -399,7 +393,7 @@ describe('ProxmoxDriver restore (fake PVE)', () => {
     const copy = pve.vms.get(Number(r.externalRef));
     expect(copy).toMatchObject({ name: 'pc-mch-copy1', status: 'running' });
     expect(copy?.config).toMatchObject({ cores: 4, memory: 8192 });
-    expect(copy?.fs.get('/home/lan/Documents/report.txt')).toBe('bản gốc');
+    expect(copy?.fs.get(`${docs}/report.txt`)).toBe('bản gốc');
     expect(pve.restores.at(-1)).toMatchObject({ unique: true, force: false });
     expect((await driver.inventory()).map((v) => v.externalRef)).toContain(r.externalRef);
     await expect(

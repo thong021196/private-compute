@@ -3,6 +3,7 @@
  * ignored and missing keys fall back to defaults so that core and agent can evolve independently.
  */
 import { z } from 'zod';
+import { repositorySchema } from './repository';
 
 const int = (min: number, max: number, def: number) => z.coerce.number().int().min(min).max(max).catch(def);
 
@@ -12,13 +13,10 @@ export const createVmPayloadSchema = z.looseObject({
   vcpu: int(1, 256, 2),
   ramMb: int(256, 4 * 1024 * 1024, 4096),
   diskGb: int(1, 64 * 1024, 80),
-  templateId: z.string().max(200).nullish().catch(null),
-  /** Driver-specific template reference (Proxmox template vmid / Hyper-V parent VHDX path). */
+  /** The template on that server, as it reported it (Proxmox: VM number, Hyper-V: path of the disk). */
   templateRef: z.string().max(1000).nullish().catch(null),
-  kind: z.string().max(32).catch('employee'),
-  userEmail: z.string().max(320).nullish().catch(null),
-  userName: z.string().max(200).nullish().catch(null),
-  agentId: z.string().max(200).nullish().catch(null),
+  /** Account to set up in the new computer. The gateway adds it when it sends the job; it is never stored with it. */
+  account: z.object({ username: z.string().min(1).max(20), password: z.string().min(12).max(120) }).optional(),
 });
 export type CreateVmPayload = z.infer<typeof createVmPayloadSchema>;
 
@@ -35,6 +33,7 @@ export const resizePayloadSchema = z.looseObject({
 
 export const backupPayloadSchema = z.looseObject({
   externalRef: z.string().min(1).max(200),
+  repository: repositorySchema.optional(),
 });
 
 export interface CreateVmResult {

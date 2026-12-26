@@ -1,6 +1,6 @@
 'use client';
 
-import type { AgentDto, AgentScopes, HostDto } from '@pc/core';
+import type { AgentDto, AgentScopes, HostDto, MachineDto, TemplateDto } from '@pc/core';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { get, patch, post, qs } from '@/lib/client-api';
@@ -14,6 +14,9 @@ import { useApiError } from '../ui/useApiError';
 import { AgentLiveView } from './AgentLiveView';
 
 const TOOLS = ['Claude', 'ChatGPT', 'Hermes', 'Other'] as const;
+
+/** The computer account's own Documents folder on Linux, whatever the account is called. */
+export const HOME_DOCUMENTS = '~/Documents';
 
 export function mcpConfig(slug: string, url: string, token: string) {
   return JSON.stringify({ mcpServers: { [slug]: { url, headers: { Authorization: `Bearer ${token}` } } } }, null, 2);
@@ -144,29 +147,47 @@ function AddAgentWizard({ onClose, me }: { onClose: () => void; me: Person }) {
   const [step, setStep] = useState(1);
   const [name, setName] = useState('');
   const [tool, setTool] = useState<(typeof TOOLS)[number]>('Claude');
-  const [where, setWhere] = useState<'new_machine' | 'connect_only'>('new_machine');
+  const [where, setWhere] = useState<'new_machine' | 'employee_machine'>('new_machine');
+  const [computers, setComputers] = useState<MachineDto[] | null>(null);
+  const [computerId, setComputerId] = useState('');
   const [hosts, setHosts] = useState<HostDto[] | null>(null);
   const [hostId, setHostId] = useState('');
   const [owner, setOwner] = useState<Person[]>([me]);
-  const [folders, setFolders] = useState<{ path: string; mode: 'read' | 'write' }[]>([{ path: '', mode: 'write' }]);
+  const [folders, setFolders] = useState<{ path: string; mode: 'read' | 'write' }[]>([
+    { path: HOME_DOCUMENTS, mode: 'write' },
+  ]);
   const [web, setWeb] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [created, setCreated] = useState<{ agent: AgentDto; token: string } | null>(null);
 
   useEffect(() => {
-    get<{ items: HostDto[] }>(`/hosts${qs({ limit: 100 })}`)
-      .then((r) => {
-        setHosts(r.items);
-        const best = [...r.items]
+    Promise.all([get<{ items: HostDto[] }>(`/hosts${qs({ limit: 100 })}`), get<{ items: TemplateDto[] }>('/templates')])
+      .then(([h, tpl]) => {
+        // An AI's computer is made from an Ubuntu template, so only servers that have one count.
+        const usable = h.items.filter((x) => tpl.items.some((y) => y.aiCapable && y.hostIds.includes(x.id)));
+        setHosts(usable);
+        const best = [...usable]
           .filter((h) => h.status === 'online')
           .sort((a, b) => b.ramMb - b.ramAllocatedMb - (a.ramMb - a.ramAllocatedMb))[0];
         if (best) setHostId(best.id);
       })
       .catch(() => setHosts([]));
+    Promise.all(
+      ['physical', 'employee'].map((kind) =>
+        get<{ items: MachineDto[] }>(`/machines${qs({ kind, limit: 100 })}`).then((r) => r.items),
+      ),
+    )
+      .then((lists) => {
+        const usable = lists.flat().filter((m) => m.aiCapable && m.owner);
+        setComputers(usable);
+        if (usable[0]) setComputerId(usable[0].id);
+      })
+      .catch(() => setComputers([]));
   }, []);
 
   const toolLabel = (x: (typeof TOOLS)[number]) => (x === 'Other' ? t('agents.wiz.tools.Other') : x);
+  const computer = where === 'employee_machine' ? computers?.find((m) => m.id === computerId) : undefined;
   const create = async () => {
     setBusy(true);
     setErr(null);
@@ -174,9 +195,10 @@ function AddAgentWizard({ onClose, me }: { onClose: () => void; me: Person }) {
       const r = await post<{ agent: AgentDto; token: string }>('/agents', {
         name: name.trim() || t('agents.wiz.namePh'),
         tool: toolLabel(tool),
-        ownerUserId: owner[0]?.userId ?? me.userId,
+        ownerUserId: computer?.owner?.userId ?? owner[0]?.userId ?? me.userId,
         placement: where,
         hostId: where === 'new_machine' ? hostId : undefined,
+        machineId: computer?.id,
         scopes: {
           folders: folders.filter((f) => f.path.trim()).map((f) => ({ path: f.path.trim(), mode: f.mode })),
           web: web
@@ -195,7 +217,7 @@ function AddAgentWizard({ onClose, me }: { onClose: () => void; me: Person }) {
   };
   const titles = ['', t('agents.wiz.t1'), t('agents.wiz.t2'), t('agents.wiz.t3'), t('agents.wiz.t4')];
   const nextOk =
-    step === 1 ? true : step === 2 ? where === 'connect_only' || !!hostId : step === 3 ? owner.length === 1 : true;
+    step === 2 ? (where === 'new_machine' ? !!hostId : !!computer) : step !== 3 || !!computer || owner.length === 1;
   return (
     <Modal
       open
@@ -267,17 +289,17 @@ function AddAgentWizard({ onClose, me }: { onClose: () => void; me: Person }) {
               desc={t('agents.wiz.newMachineD')}
             />
             <Option
-              selected={where === 'connect_only'}
-              onSelect={() => setWhere('connect_only')}
-              title={t('agents.wiz.connectOnly')}
-              desc={t('agents.wiz.connectOnlyD')}
+              selected={where === 'employee_machine'}
+              onSelect={() => setWhere('employee_machine')}
+              title={t('agents.wiz.existing')}
+              desc={t('agents.wiz.existingD')}
             />
           </OptionGroup>
           {where === 'new_machine' ? (
             <label className="field" style={{ marginTop: 16 }}>
               <span className="lbl">{t('agents.wiz.host')}</span>
               <select className="input" value={hostId} onChange={(e) => setHostId(e.target.value)} disabled={!hosts}>
-                {hosts?.length === 0 ? <option value="">{t('provision.noHosts')}</option> : null}
+                {hosts?.length === 0 ? <option value="">{t('agents.wiz.noHosts')}</option> : null}
                 {(hosts ?? []).map((h) => (
                   <option key={h.id} value={h.id} disabled={h.status !== 'online'}>
                     {h.name} ·{' '}
@@ -288,7 +310,26 @@ function AddAgentWizard({ onClose, me }: { onClose: () => void; me: Person }) {
                   </option>
                 ))}
               </select>
-              <span className="help">{t('agents.wiz.hostHelp')}</span>
+              <span className="help">{t(hosts?.length === 0 ? 'provision.noUbuntu' : 'agents.wiz.hostHelp')}</span>
+            </label>
+          ) : null}
+          {where === 'employee_machine' ? (
+            <label className="field" style={{ marginTop: 16 }}>
+              <span className="lbl">{t('agents.wiz.computer')}</span>
+              <select
+                className="input"
+                value={computerId}
+                onChange={(e) => setComputerId(e.target.value)}
+                disabled={!computers?.length}
+              >
+                {computers?.length === 0 ? <option value="">{t('agents.wiz.noComputers')}</option> : null}
+                {(computers ?? []).map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} · {m.owner?.name}
+                  </option>
+                ))}
+              </select>
+              <span className="help">{t('agents.wiz.computerHelp')}</span>
             </label>
           ) : null}
           <div className="note ai" style={{ marginTop: 16 }}>
@@ -298,7 +339,7 @@ function AddAgentWizard({ onClose, me }: { onClose: () => void; me: Person }) {
         </>
       ) : step === 3 ? (
         <div style={{ display: 'grid', gap: 14 }}>
-          <PersonPicker label={t('agents.wiz.owner')} value={owner} onChange={setOwner} />
+          {computer ? null : <PersonPicker label={t('agents.wiz.owner')} value={owner} onChange={setOwner} />}
           <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
             <legend className="lbl">{t('agents.perm.folders')}</legend>
             <FolderRows value={folders} onChange={setFolders} />
@@ -329,7 +370,7 @@ function AddAgentWizard({ onClose, me }: { onClose: () => void; me: Person }) {
           <div style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <CopyButton text={mcpConfig(created.agent.slug, created.agent.mcpUrl, created.token)} />
           </div>
-          {created.agent.machine ? (
+          {created.agent.machine && where === 'new_machine' ? (
             <div className="note" style={{ marginTop: 16 }}>
               <Icon name="clock" />
               <span>{t('agents.wiz.machineCreating', { name: created.agent.machine.name })}</span>
@@ -359,7 +400,7 @@ function FolderRows({
             aria-label={t('agents.perm.folderPath')}
             value={f.path}
             onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, path: e.target.value } : x)))}
-            placeholder="D:\\NhanSu"
+            placeholder="~/Documents"
           />
           <select
             className="input"
@@ -495,7 +536,6 @@ export function ScopesEditor({ agentId, scopes, canEdit }: { agentId: string; sc
   const errMsg = useApiError();
   const [s, setS] = useState<AgentScopes>(scopes);
   const [newWeb, setNewWeb] = useState('');
-  const [newApp, setNewApp] = useState('');
   const [busy, setBusy] = useState(false);
   const dirty = JSON.stringify(s) !== JSON.stringify(scopes);
   const save = async () => {
@@ -604,23 +644,6 @@ export function ScopesEditor({ agentId, scopes, canEdit }: { agentId: string; sc
               {t('agents.perm.limits')}
             </h2>
           </div>
-          <label className="set">
-            <span>
-              <span className="t1" style={{ display: 'block' }}>
-                {t('agents.perm.trashOnly')}
-              </span>
-              <span className="t2" style={{ display: 'block' }}>
-                {t('agents.perm.trashOnlyD')}
-              </span>
-            </span>
-            <input
-              type="checkbox"
-              className="sw"
-              checked={s.trashOnly}
-              disabled={!canEdit}
-              onChange={(e) => setS({ ...s, trashOnly: e.target.checked })}
-            />
-          </label>
           <div className="set">
             <div>
               <div className="t1">{t('agents.perm.hours')}</div>
@@ -641,18 +664,18 @@ export function ScopesEditor({ agentId, scopes, canEdit }: { agentId: string; sc
           <label className="set">
             <span>
               <span className="t1" style={{ display: 'block' }}>
-                {t('agents.perm.email')}
+                {t('agents.perm.screen')}
               </span>
               <span className="t2" style={{ display: 'block' }}>
-                {t('agents.perm.emailD')}
+                {t('agents.perm.screenD')}
               </span>
             </span>
             <input
               type="checkbox"
               className="sw"
-              checked={s.emailExternal}
+              checked={s.screen}
               disabled={!canEdit}
-              onChange={(e) => setS({ ...s, emailExternal: e.target.checked })}
+              onChange={(e) => setS({ ...s, screen: e.target.checked })}
             />
           </label>
           <label className="set">
@@ -672,60 +695,6 @@ export function ScopesEditor({ agentId, scopes, canEdit }: { agentId: string; sc
               onChange={(e) => setS({ ...s, shell: e.target.checked })}
             />
           </label>
-        </section>
-        <section className="card" aria-labelledby="sa-h">
-          <div className="card-h">
-            <h2 id="sa-h" className="h2">
-              {t('agents.perm.apps')}
-            </h2>
-          </div>
-          <div className="card-b">
-            <div className="chips">
-              {s.apps.length === 0 ? <span className="small muted">{t('agents.perm.noApps')}</span> : null}
-              {s.apps.map((a) => (
-                <span key={a} className="badge" style={canEdit ? { paddingRight: 4 } : undefined}>
-                  {a}
-                  {canEdit ? (
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm icon-btn"
-                      style={{ height: 18, width: 18 }}
-                      aria-label={t('common.remove', { name: a })}
-                      onClick={() => setS({ ...s, apps: s.apps.filter((x) => x !== a) })}
-                    >
-                      <Icon name="x" size={12} />
-                    </button>
-                  ) : null}
-                </span>
-              ))}
-            </div>
-            {canEdit ? (
-              <form
-                style={{ display: 'flex', gap: 8, marginTop: 12 }}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const v = newApp.trim();
-                  if (v && !s.apps.includes(v)) setS({ ...s, apps: [...s.apps, v] });
-                  setNewApp('');
-                }}
-              >
-                <input
-                  className="input"
-                  aria-label={t('agents.perm.addApp')}
-                  value={newApp}
-                  onChange={(e) => setNewApp(e.target.value)}
-                  placeholder="Excel"
-                />
-                <button type="submit" className="btn btn-ghost btn-sm" disabled={!newApp.trim()}>
-                  <Icon name="plus" />
-                  {t('agents.perm.add')}
-                </button>
-              </form>
-            ) : null}
-          </div>
-          <div className="card-f">
-            <span>{t('agents.perm.appsFoot')}</span>
-          </div>
         </section>
       </div>
       {canEdit ? (

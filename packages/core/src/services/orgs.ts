@@ -10,7 +10,7 @@ import { isUniqueViolation, parse } from '../lib/errors';
 import { applyPolicyPatch, defaultPolicies, diffKeys, readPolicies } from '../lib/policies';
 import { orgOf, requireAdmin, requireRole, requireStaff, userOf } from '../lib/rbac';
 import { one, rows } from '../lib/sql';
-import { cleanName } from '../lib/text';
+import { cleanName, slugify } from '../lib/text';
 import { dbTx, inTx } from '../lib/tx';
 import { agentSelect, toAgentDto } from './agents';
 import { recordAudit, writeAudit } from './audit';
@@ -41,47 +41,6 @@ export const slugSchema = z
   .refine((s) => s.length >= 2 && !RESERVED_SLUGS.has(s), 'This address is reserved');
 
 export const orgNameSchema = z.string().transform(cleanName).pipe(z.string().min(2).max(80));
-
-/** The 5 starter templates, stored in the org locale (SPEC §4). */
-export function starterTemplates(
-  locale: 'en' | 'vi',
-): { name: string; os: string; apps: string; forAgents: boolean }[] {
-  const vi = locale === 'vi';
-  return [
-    {
-      name: vi ? 'Văn phòng chuẩn' : 'Office standard',
-      os: 'Windows 11 Pro',
-      apps: vi ? 'Office, Zalo, Chrome, máy in văn phòng' : 'Office, Zalo, Chrome, office printer',
-      forAgents: false,
-    },
-    {
-      name: vi ? 'Kế toán chuẩn' : 'Accounting standard',
-      os: 'Windows 11 Pro',
-      apps: vi ? 'MISA, Excel, chữ ký số, máy in hoá đơn' : 'MISA, Excel, digital signature, invoice printer',
-      forAgents: false,
-    },
-    {
-      name: vi ? 'Bán hàng' : 'Sales',
-      os: 'Windows 11 Pro',
-      apps: vi ? 'Phần mềm bán hàng, máy in nhiệt, đầu đọc mã vạch' : 'Point of sale, thermal printer, barcode scanner',
-      forAgents: false,
-    },
-    {
-      name: 'AI agent Windows',
-      os: 'Windows 11 Pro',
-      apps: vi
-        ? 'Trình duyệt, Python, cổng MCP, không cài ứng dụng chat'
-        : 'Browser, Python, MCP gateway, no chat apps',
-      forAgents: true,
-    },
-    {
-      name: 'AI agent Linux',
-      os: 'Ubuntu 24.04',
-      apps: vi ? 'Không màn hình, chỉ SSH và MCP' : 'Headless, SSH and MCP only',
-      forAgents: true,
-    },
-  ];
-}
 
 type OrgRow = {
   id: string;
@@ -129,21 +88,27 @@ function isValidTimezone(tz: string): boolean {
   }
 }
 
+const slugIsFree = async (db: Db, slug: string) =>
+  slugSchema.safeParse(slug).success && !(await one(db, sql`select 1 from orgs where slug = ${slug}`));
+
 export const orgs: OrgService = {
   async createOrg(db, input) {
     const p = parse(
       z.object({
         ownerUserId: z.string().min(1),
         name: orgNameSchema,
-        slug: slugSchema,
+        /** Internal short name, made from the company's name when not given. */
+        slug: slugSchema.optional(),
         locale: z.enum(['en', 'vi']).optional(),
       }),
       input,
     );
     const locale = p.locale ?? 'vi';
     const id = newId('org');
+    const wish = slugify(p.name);
     try {
       return await dbTx(db, async (tx) => {
+        const slug = p.slug ?? ((await slugIsFree(tx, wish)) ? wish : `${wish.slice(0, 30)}-${id.slice(-8)}`);
         const owner = await one<{ name: string; email: string }>(
           tx,
           sql`select name, email from users where id = ${p.ownerUserId}`,
@@ -152,19 +117,10 @@ export const orgs: OrgService = {
         if (!env.maySignUp(owner.email))
           throw new AppError('FORBIDDEN', 'Sign-up is closed', { reason: 'signup_closed' });
         await tx.execute(
-          sql`insert into orgs (id, name, slug, locale, settings) values (${id}, ${p.name}, ${p.slug}, ${locale}, ${JSON.stringify(defaultPolicies())}::jsonb)`,
+          sql`insert into orgs (id, name, slug, locale, settings) values (${id}, ${p.name}, ${slug}, ${locale}, ${JSON.stringify(defaultPolicies())}::jsonb)`,
         );
         await tx.execute(
           sql`insert into memberships (org_id, user_id, role, status, last_seen_at) values (${id}, ${p.ownerUserId}, 'owner', 'active', now())`,
-        );
-        await tx.execute(
-          sql`insert into templates (id, org_id, name, os, apps, for_agents, created_at) values ${sql.join(
-            starterTemplates(locale).map(
-              (t, i) =>
-                sql`(${newId('tpl')}, ${id}, ${t.name}, ${t.os}, ${t.apps}, ${t.forAgents}, now() + ${i} * interval '1 millisecond')`,
-            ),
-            sql`, `,
-          )}`,
         );
         await writeAudit(tx, [
           {
@@ -176,7 +132,7 @@ export const orgs: OrgService = {
             targetType: 'org',
             targetId: id,
             targetLabel: p.name,
-            meta: { slug: p.slug, locale },
+            meta: { slug, locale },
           },
         ]);
         return toOrgDto(await loadOrg(tx, id));
@@ -447,7 +403,7 @@ export const orgs: OrgService = {
                 : sql`null::json`
             } as "desktopSessions",
             exists(select 1 from hosts where org_id = ${orgId} and kind = 'server') as "sHosts",
-            exists(select 1 from templates where org_id = ${orgId} and source_ref <> '') as "sTemplates",
+            exists(select 1 from templates where org_id = ${orgId}) as "sTemplates",
             (exists(select 1 from memberships where org_id = ${orgId} and role <> 'owner') or exists(select 1 from invites where org_id = ${orgId})) as "sMembers",
             exists(select 1 from ai_agents where org_id = ${orgId}) as "sAgents",
             exists(select 1 from sso_connections where org_id = ${orgId} and enabled) as "sSso",

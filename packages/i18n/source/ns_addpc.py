@@ -24,7 +24,8 @@ M = {
   'newCode': ('Get a new code', 'Lấy mã mới'),
   'ok': ('{name} is connected and can be opened from any browser.', '{name} đã kết nối, mở được từ mọi trình duyệt.'),
   'name': ('Computer name', 'Tên máy'),
-  'noBackup': ('Office PCs aren’t backed up as a whole. Keep important files in a shared folder.', 'Máy tính công ty không được sao lưu cả máy. Lưu file quan trọng vào thư mục chia sẻ.'),
+  'backup': ('The files on this computer are backed up once a day.', 'File trên máy này được sao lưu mỗi ngày một lần.'),
+  'noBackup': ('This computer isn’t backed up. Keep a second copy of important files elsewhere.', 'Máy này không được sao lưu. Hãy giữ thêm một bản file quan trọng ở nơi khác.'),
   'added': ('Added {name}', 'Đã thêm {name}'),
   'assignT': ('Who uses this computer', 'Người dùng máy này'),
   'assignD': ('Only this person can open it. Changing the person closes any open session.', 'Chỉ người này mở được máy. Đổi người sẽ đóng phiên đang mở.'),
@@ -42,10 +43,10 @@ M['windowsSteps'] = {
 }
 M['linuxSteps'] = {
   's1': ('Run this command on that computer', 'Chạy lệnh này trên máy đó'),
-  's1d': ('For a VPS, sign in to it over SSH as root first. The command installs the desktop, Google Chrome and the connection; it takes a few minutes.', 'Với VPS, đăng nhập SSH bằng root trước. Lệnh sẽ cài màn hình làm việc, Google Chrome và phần kết nối, mất vài phút.'),
+  's1d': ('For a VPS: on your PC open PowerShell (Windows) or Terminal (Mac), type ssh root@ and the VPS’s IP address, press Enter and type its password. Then paste this command. It takes a few minutes.', 'Với VPS: trên máy của bạn mở PowerShell (Windows) hoặc Terminal (Mac), gõ ssh root@ rồi địa chỉ IP của VPS, bấm Enter và nhập mật khẩu. Sau đó dán lệnh này. Mất vài phút.'),
   's2': ('Note the user name and password it prints', 'Ghi lại tên đăng nhập và mật khẩu hiện ra'),
   's2d': ('They appear once, at the end. The person signs in to the computer with them.', 'Chỉ hiện một lần, ở cuối. Người dùng đăng nhập vào máy bằng tài khoản này.'),
   's3': ('Leave the computer on', 'Để máy bật'),
   's3d': ('It appears here by itself. No port is opened on it.', 'Máy tự hiện ở đây. Không mở cổng nào trên máy.'),
-  'needs': ('Needs Ubuntu 24.04 and at least 4 GB of memory. Better for one person per computer.', 'Cần Ubuntu 24.04, bộ nhớ từ 4 GB. Mỗi người nên dùng một máy riêng.'),
+  'needs': ('Needs Ubuntu 24.04, at least 4 GB of memory and 5 GB of free disk. Use a separate computer for each person, not a server that runs your website or other services: whoever opens it can reach them.', 'Cần Ubuntu 24.04, bộ nhớ từ 4 GB và ổ đĩa trống 5 GB. Mỗi người nên dùng một máy riêng. Đừng dùng máy chủ đang chạy website hay dịch vụ khác: người mở máy có thể truy cập các dịch vụ đó.'),
 }

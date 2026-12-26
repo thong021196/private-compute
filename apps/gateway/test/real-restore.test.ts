@@ -34,6 +34,18 @@ let hostId: string;
 let prevGateway: string | undefined;
 
 const q = async <T>(text: string, params: unknown[] = []) => (await t.db.$client.query(text, params)).rows as T[];
+/** A template the mock server reported after it connected. */
+const templateOn = async (host: string, os: string) =>
+  (
+    await until(async () => {
+      const r = await q<{ id: string }>(
+        `select t.id from templates t join host_templates ht on ht.template_id = t.id
+         where ht.host_id = $1 and ht.source_ref like 'mock-%' and t.os like $2 limit 1`,
+        [host, `${os}%`],
+      );
+      return r[0];
+    })
+  ).id;
 const jobDone = (jobId: string) =>
   until(async () => {
     const [j] = await q<{
@@ -86,7 +98,7 @@ describe('restore through the real stack', () => {
   it('backs up a machine and keeps the archive location', async () => {
     const p = await machines.provision(org.ctx.admin, {
       target: { type: 'user', userId: org.member.userId },
-      templateId: org.templateIds[0] as string,
+      templateId: await templateOn(hostId, 'Windows'),
       size: 'small',
       hostId,
     });

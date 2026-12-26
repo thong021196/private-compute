@@ -11,12 +11,14 @@ import type { HeartbeatCoalescer } from './heartbeats';
 import { HostConnection, type Hub } from './hub';
 import { errInfo, type Log } from './log';
 import type { Metrics } from './metrics';
+import type { Peers } from './peers';
 
 export interface AgentSocketDeps {
   core: CoreAdapter;
   hub: Hub;
   coalescer: HeartbeatCoalescer;
   dispatcher: JobDispatcher;
+  peers: Peers;
   metrics: Metrics;
   log: Log;
   heartbeatSec: number;
@@ -77,6 +79,7 @@ export function handleHostSocket(ws: WebSocket, auth: HostAuth, ip: string | nul
           { hostId: auth.hostId, agentVersion: msg.agentVersion, vms: msg.inventory.length, ip },
           'host connected',
         );
+        d.peers.claim(auth.hostId).catch((e) => log.error({ ...errInfo(e), hostId: auth.hostId }, 'claim failed'));
         void d.dispatcher.dispatch(auth.hostId);
         return;
       }
@@ -91,6 +94,10 @@ export function handleHostSocket(ws: WebSocket, auth: HostAuth, ip: string | nul
             ? { vms: msg.inventory.map((v) => ({ externalRef: v.externalRef, status: v.status })) }
             : {}),
         });
+        if (msg.templates)
+          d.core
+            .syncTemplates(auth.hostId, msg.templates)
+            .catch((e) => log.error({ ...errInfo(e), hostId: auth.hostId }, 'syncTemplates failed'));
         return;
       case 'job_update': {
         if (!conn.ready) return reject(CLOSE_CODES.INVALID_MESSAGE, 'hello expected');
@@ -145,7 +152,9 @@ export function handleHostSocket(ws: WebSocket, auth: HostAuth, ip: string | nul
     clearTimeout(handshake);
     const current = d.hub.remove(conn);
     d.metrics.inc('pc_gateway_host_disconnects_total', 'Host agent sockets closed', { code: String(code) });
-    if (current) log.info({ hostId: auth.hostId, code }, 'host disconnected');
+    if (!current) return;
+    log.info({ hostId: auth.hostId, code }, 'host disconnected');
+    d.peers.release(auth.hostId).catch((e) => log.warn({ ...errInfo(e), hostId: auth.hostId }, 'release failed'));
   });
   return conn;
 }

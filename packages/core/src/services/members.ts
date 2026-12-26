@@ -122,8 +122,14 @@ async function issueInvite(
   return id;
 }
 
-/** Picks the online host with the most free RAM that fits `size` (for auto-provision on invite accept). */
-async function pickHost(db: Db, orgId: string, ramMb: number, diskGb: number): Promise<string | null> {
+/** Picks the online host with the most free RAM that has the template and room for `size` (for auto-provision on invite accept). */
+async function pickHost(
+  db: Db,
+  orgId: string,
+  templateId: string,
+  ramMb: number,
+  diskGb: number,
+): Promise<string | null> {
   const r = await one<{ id: string }>(
     db,
     sql`select h.id from hosts h
@@ -131,6 +137,7 @@ async function pickHost(db: Db, orgId: string, ramMb: number, diskGb: number): P
                                   coalesce(sum(disk_gb) filter (where status = 'creating'), 0) as pdisk
                            from machines m where m.host_id = h.id) a on true
         where h.org_id = ${orgId} and h.kind = 'server' and h.status = 'online'
+          and exists (select 1 from host_templates t where t.host_id = h.id and t.template_id = ${templateId})
           and h.ram_mb - a.ram >= ${ramMb} and h.disk_gb - h.disk_used_gb - a.pdisk >= ${diskGb}
         order by h.ram_mb - a.ram desc limit 1`,
   );
@@ -208,11 +215,11 @@ async function completeInvite(
     const tpl = await one<{ id: string }>(
       tx,
       sql`select coalesce((select g.template_id from groups g join templates t on t.id = g.template_id where g.id = ${inv.groupId}),
-                          (select t.id from templates t where t.org_id = ${inv.orgId} and not t.for_agents order by t.created_at, t.name limit 1)) as id`,
+                          (select t.id from templates t where t.org_id = ${inv.orgId} order by t.created_at, t.name limit 1)) as id`,
     );
     if ((owns?.n ?? 0) === 0 && tpl?.id) {
       for (const size of ['medium', 'small'] as const) {
-        const hostId = await pickHost(tx, inv.orgId, SIZES[size].ramMb, SIZES[size].diskGb);
+        const hostId = await pickHost(tx, inv.orgId, tpl.id, SIZES[size].ramMb, SIZES[size].diskGb);
         if (!hostId) continue;
         const org = await loadOrg(tx, inv.orgId);
         const res = await provisionMachines(userCtx, {

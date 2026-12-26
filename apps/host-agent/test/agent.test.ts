@@ -181,7 +181,7 @@ describe('HostAgent ⇄ gateway', () => {
         id: 'job_1',
         type: 'create_vm',
         machineId: 'mch_1',
-        payload: { name: 'Lan', os: 'Windows 11', userEmail: 'lan@x.vn' },
+        payload: { name: 'Lan', os: 'Windows 11' },
       },
     });
     const done = await gw.waitFor((m) => m.type === 'job_update' && m.status !== 'running');
@@ -193,12 +193,31 @@ describe('HostAgent ⇄ gateway', () => {
       result: { externalRef: expect.stringMatching(/^mock-/) },
     });
     const steps = gw.received.filter((m) => m.type === 'job_update').map((m) => (m as { step: string }).step);
-    expect(steps).toEqual(['reserve_resources', 'create_disk', 'boot_install_connector', 'create_user', 'notify']);
+    expect(steps).toEqual(['reserve_resources', 'create_disk', 'start_computer', 'create_user', 'notify']);
     // a re-dispatch of the same job repeats the outcome instead of creating a second VM
     const before = gw.received.length;
     gw.send(gw.last, { type: 'run_job', job: { id: 'job_1', type: 'create_vm', machineId: 'mch_1', payload: {} } });
     await gw.waitFor((m) => gw.received.indexOf(m) >= before && m.type === 'job_update');
     expect((await (a as unknown as { o: { driver: MockDriver } }).o.driver.inventory()).length).toBe(1);
+  });
+
+  it('sends its templates once per connection and again when they change', async () => {
+    const driver = new MockDriver({ dataDir: dir, stepMs: 1 });
+    let list = [{ ref: '9000', name: 'Office', os: 'Windows 11', apps: '' }];
+    driver.templates = async () => list;
+    const a = makeAgent({ driver, stateRefreshMs: 0 });
+    a.start();
+    await once(a, 'connected');
+    const sent = () => gw.received.flatMap((m) => (m.type === 'heartbeat' && m.templates ? [m.templates] : []));
+    for (let i = 0; i < 3; i++) await a.heartbeat();
+    list = [];
+    await a.heartbeat();
+    driver.templates = async () => {
+      throw new Error('the hypervisor is busy'); // not the same as having none
+    };
+    await a.heartbeat();
+    await gw.waitFor((m) => m.type === 'heartbeat' && m.templates?.length === 0);
+    expect(sent().map((t) => t.length)).toEqual([1, 0]);
   });
 
   it('reads CPU every beat but caches capacity + inventory between jobs', async () => {
@@ -523,9 +542,7 @@ describe('executeJob', () => {
         ramMb: 4096,
         diskGb: 80,
         templateRef: null,
-        kind: 'employee',
-        userEmail: null,
-        userName: null,
+        account: null,
       },
       () => {},
     );

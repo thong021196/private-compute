@@ -26,12 +26,13 @@ afterAll(async () => {
 });
 
 describe('create agents', () => {
-  it('connect_only: token shown once (only hash stored), default least-privilege scopes, audited', async () => {
+  it('token shown once (only hash stored), default least-privilege scopes, audited', async () => {
     const r = await agents.createAgent(o.ctx.admin, {
       name: 'Trợ lý Đơn hàng',
       tool: 'ChatGPT',
       ownerUserId: o.member2.userId,
-      placement: 'connect_only',
+      placement: 'new_machine',
+      hostId: o.hostIds[0],
       task: 'Gửi báo giá',
     });
     expect(r.token).toMatch(/^pc_live_/);
@@ -40,7 +41,7 @@ describe('create agents', () => {
       slug: 'tro-ly-don-hang',
       tool: 'ChatGPT',
       owner: { userId: o.member2.userId, name: 'Phạm Thu' },
-      machine: null,
+      machine: { name: 'AI-Trợ lý Đơn hàng' },
       status: 'active',
       onEmployeeMachine: false,
       task: 'Gửi báo giá',
@@ -48,10 +49,8 @@ describe('create agents', () => {
     expect(r.agent.scopes).toEqual({
       folders: [],
       web: [],
-      apps: [],
-      trashOnly: true,
       hours: 'always',
-      emailExternal: false,
+      screen: true,
       shell: false,
     });
     expect(r.agent.mcpUrl).toMatch(new RegExp(`/v1/mcp/${r.agent.id}$`));
@@ -65,7 +64,7 @@ describe('create agents', () => {
       agentId: r.agent.id,
       orgId: o.orgId,
       status: 'active',
-      machineId: null,
+      machineId: r.agent.machine?.id,
       label: 'Trợ lý Đơn hàng',
     });
     expect(await agents.authenticateAgent(t.db, 'pc_live_nope')).toBeNull();
@@ -75,7 +74,8 @@ describe('create agents', () => {
       name: 'Trợ lý Đơn hàng',
       tool: 'Claude',
       ownerUserId: o.member2.userId,
-      placement: 'connect_only',
+      placement: 'new_machine',
+      hostId: o.hostIds[0],
     });
     expect(r2.agent.slug).toBe('tro-ly-don-hang-2');
     expect((await auditRows(t.db, o.orgId, 'agent.create')).length).toBe(2);
@@ -140,7 +140,8 @@ describe('create agents', () => {
         name: 'Bot',
         tool: 'Codex',
         ownerUserId: x.member.userId,
-        placement: 'connect_only',
+        placement: 'new_machine',
+        hostId: x.hostIds[0],
       }),
       'FORBIDDEN',
     );
@@ -180,7 +181,8 @@ describe('create agents', () => {
         name: 'Y',
         tool: 'Claude',
         ownerUserId: other.member.userId,
-        placement: 'connect_only',
+        placement: 'new_machine',
+        hostId: x.hostIds[0],
       }),
       'NOT_FOUND',
     );
@@ -189,7 +191,8 @@ describe('create agents', () => {
         name: '',
         tool: 'Claude',
         ownerUserId: x.member.userId,
-        placement: 'connect_only',
+        placement: 'new_machine',
+        hostId: x.hostIds[0],
       }),
       'VALIDATION',
     );
@@ -198,7 +201,8 @@ describe('create agents', () => {
         name: 'Bad scope',
         tool: 'Claude',
         ownerUserId: x.member.userId,
-        placement: 'connect_only',
+        placement: 'new_machine',
+        hostId: x.hostIds[0],
         scopes: { folders: [{ path: 'relative\\x', mode: 'read' }] },
       }),
       'VALIDATION',
@@ -320,8 +324,7 @@ describe('authorizeAction', () => {
       [{ tool: 'open_url', url: 'https://minhan.vn' }, false, 'url_not_in_allowlist'],
       [{ tool: 'open_url', url: 'https://tygia.example.vn' }, false, 'url_not_in_allowlist'],
       [{ tool: 'run_command' }, false, 'shell_not_allowed'],
-      [{ tool: 'click', app: 'Excel' }, true],
-      [{ tool: 'click', app: 'Zalo' }, false, 'app_not_allowed'],
+      [{ tool: 'click' }, true],
       [{ tool: 'rm_rf' }, false, 'unknown_tool'],
     ];
     for (const [action, ok, reason] of cases) {

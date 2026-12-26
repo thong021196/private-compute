@@ -16,6 +16,7 @@ import type { Db } from '../db';
 import { AppError } from '../errors';
 import { newId } from '../ids';
 import { ipInCidrs } from '../lib/cidr';
+import { randomToken } from '../lib/crypto';
 import { type DesktopTokenPayload, encryptDesktopToken } from '../lib/desktop-token';
 import { env } from '../lib/env';
 import { notFound, parse } from '../lib/errors';
@@ -23,6 +24,7 @@ import { normalizeJobErrorCode } from '../lib/job-errors';
 import { MAIL, queueEmail } from '../lib/mail';
 import { clampLimit, decodeCursor, keysetBefore, toPage } from '../lib/pagination';
 import { isAdmin, isStaff, nowOf, orgOf, requireAdmin, requireStaff, userOf } from '../lib/rbac';
+import { decryptSecret, encryptSecret, SECRET_CONTEXT } from '../lib/secret-box';
 import { arr, one, rows, searchWhere, where } from '../lib/sql';
 import { cleanName, defaultMachineName } from '../lib/text';
 import { dbTx, inTx } from '../lib/tx';
@@ -63,6 +65,7 @@ type MachineRow = {
   ramMb: number;
   diskGb: number;
   hostId: string | null;
+  hostStatus: string | null;
   hostName: string | null;
   location: string | null;
   templateId: string | null;
@@ -78,7 +81,7 @@ type MachineRow = {
 };
 
 const machineColumns = sql`m.id, m.name, m.kind, m.status, m.os, m.vcpu, m.ram_mb as "ramMb", m.disk_gb as "diskGb",
-    m.host_id as "hostId", h.name as "hostName", m.location, m.template_id as "templateId",
+    m.host_id as "hostId", h.name as "hostName", h.status as "hostStatus", m.location, m.template_id as "templateId",
     m.owner_user_id as "ownerId", u.name as "ownerName", ag.id as "agentId", ag.name as "agentName",
     (select count(*)::int from machine_access ma where ma.machine_id = m.id) as "accessCount",
     m.backup_mode as "backupMode", m.last_backup_at as "lastBackupAt", m.created_at as "createdAt", m.created_at::text as _ck`;
@@ -88,6 +91,14 @@ const machineFrom = sql`from machines m
   left join lateral (select a.id, a.name from ai_agents a where a.machine_id = m.id order by a.created_at limit 1) ag on true`;
 export const machineSelect = sql`select ${machineColumns} ${machineFrom}`;
 
+const isLinux = (os: string) => /ubuntu|linux|debian/i.test(os);
+export const linuxOs = (column: SQL) => sql`${column} ~* 'ubuntu|linux|debian'`;
+
+/** An AI agent acts through the desktop service inside the computer, which exists for Ubuntu only. */
+export const aiCapable = (m: { os: string }) => isLinux(m.os);
+
+const backedUp = (m: { kind: string; os: string }) => m.kind !== 'physical' || (env.computerBackups && isLinux(m.os));
+
 export function toMachineDto(r: MachineRow): MachineDto {
   // An office PC is its own "server": that technical row is not shown as a place the computer runs on.
   const phys = r.kind === 'physical';
@@ -95,8 +106,9 @@ export function toMachineDto(r: MachineRow): MachineDto {
     id: r.id,
     name: r.name,
     kind: r.kind,
-    status: phys && !r.hostId ? 'stopped' : r.status,
+    status: phys && r.hostStatus !== 'online' ? 'stopped' : r.status, // nobody but its agent says it is on
     linked: !phys || !!r.hostId,
+    aiCapable: aiCapable(r),
     os: r.os,
     vcpu: r.vcpu,
     ramMb: r.ramMb,
@@ -108,7 +120,7 @@ export function toMachineDto(r: MachineRow): MachineDto {
     owner: r.ownerId ? { userId: r.ownerId, name: r.ownerName ?? '' } : null,
     agent: r.agentId ? { id: r.agentId, name: r.agentName ?? '' } : null,
     accessCount: r.accessCount,
-    backupMode: r.backupMode,
+    backupMode: phys ? (backedUp(r) ? 'files' : 'na') : r.backupMode,
     lastBackupAt: r.lastBackupAt ? r.lastBackupAt.toISOString() : null,
     createdAt: r.createdAt.toISOString(),
   };
@@ -278,29 +290,57 @@ export interface MachineSpec {
  * Creates machines (status creating) + create_vm jobs in one batch, after a capacity check.
  * Must run inside a transaction (ctx.db is a tx).
  */
+/** The account people work in on a computer Private Compute created. */
+export const GUEST_USER = 'pc';
+/** Windows insists on several kinds of characters. */
+const newGuestPassword = () => `Pc1-${randomToken(24)}`;
+
+/** How the gateway signs in to a computer Private Compute created; null when only its user knows the password. */
+export async function guestAccount(db: Db, machineId: string): Promise<{ username: string; password: string } | null> {
+  const r = await one<{ password: string | null }>(
+    db,
+    sql`select guest_password as password from machines where id = ${machineId}`,
+  );
+  if (!r?.password) return null;
+  return { username: GUEST_USER, password: decryptSecret(r.password, SECRET_CONTEXT.guestPassword(machineId)) };
+}
+
 export async function provisionMachines(
   c: Ctx,
   input: { specs: MachineSpec[]; templateId: string; size: SizeKey; hostId: string },
 ): Promise<{ batchId: string; machineIds: string[]; jobIds: string[] }> {
   const orgId = orgOf(c);
-  const tpl = await one<{ id: string; name: string; os: string; sourceRef: string }>(
+  const tpl = await one<{ id: string; name: string; os: string; sourceRef: string | null }>(
     c.db,
-    sql`select id, name, os, source_ref as "sourceRef" from templates where id = ${input.templateId} and org_id = ${orgId}`,
+    sql`select t.id, t.name, t.os, ht.source_ref as "sourceRef" from templates t
+        left join host_templates ht on ht.template_id = t.id and ht.host_id = ${input.hostId}
+        where t.id = ${input.templateId} and t.org_id = ${orgId} order by length(ht.source_ref) desc, ht.source_ref desc limit 1`,
   );
   if (!tpl) throw notFound('Template');
   const size = SIZES[input.size];
   const cap = await lockHostCapacity(c.db, orgId, input.hostId);
+  if (!tpl.sourceRef)
+    throw new AppError('VALIDATION', 'This server does not have that template', {
+      field: 'hostId',
+      reason: 'template_not_on_server',
+    });
+  if (input.specs.some((s) => s.kind === 'agent') && !isLinux(tpl.os))
+    throw new AppError('VALIDATION', 'AI agents can use Ubuntu computers only', {
+      field: 'templateId',
+      reason: 'needs_ubuntu',
+    });
   const n = input.specs.length;
   assertCapacity(cap, size.ramMb * n, size.diskGb * n);
   const batchId = newId('bat');
   const machineIds = input.specs.map(() => newId('mch'));
   await c.db.execute(
-    sql`insert into machines (id, org_id, name, kind, host_id, template_id, owner_user_id, agent_id, os, vcpu, ram_mb, disk_gb, status, backup_mode)
+    sql`insert into machines (id, org_id, name, kind, host_id, template_id, owner_user_id, agent_id, os, vcpu, ram_mb, disk_gb, status, backup_mode, guest_password)
         values ${sql.join(
           input.specs.map(
             (s, i) =>
               sql`(${machineIds[i]}, ${orgId}, ${s.name}, ${s.kind}::machine_kind, ${input.hostId}, ${tpl.id}, ${s.ownerUserId}, ${s.agentId ?? null},
-                   ${tpl.os}, ${size.vcpu}, ${size.ramMb}, ${size.diskGb}, 'creating', 'local')`,
+                   ${tpl.os}, ${size.vcpu}, ${size.ramMb}, ${size.diskGb}, 'creating', 'local',
+                   ${encryptSecret(newGuestPassword(), SECRET_CONTEXT.guestPassword(machineIds[i] as string))})`,
           ),
           sql`, `,
         )}`,
@@ -326,9 +366,7 @@ export async function provisionMachines(
       payload: {
         machineId: machineIds[i],
         name: s.name,
-        kind: s.kind,
         os: tpl.os,
-        templateId: tpl.id,
         templateRef: tpl.sourceRef,
         vcpu: size.vcpu,
         ramMb: size.ramMb,
@@ -360,6 +398,22 @@ export async function provisionMachines(
     })),
   );
   return { batchId, machineIds, jobIds };
+}
+
+/** Tells the people a new computer is for that they can open it. */
+async function mailMachineReady(tx: Db, machineId: string): Promise<void> {
+  const people = await rows<{ email: string; locale: string; machine: string; org: string; orgId: string }>(
+    tx,
+    sql`select u.email, u.locale, m.name as machine, o.name as org, o.id as "orgId"
+        from machines m join orgs o on o.id = m.org_id
+        join users u on u.id = m.owner_user_id
+          or exists (select 1 from machine_access a where a.machine_id = m.id and a.user_id = u.id)
+        where m.id = ${machineId}`,
+  );
+  for (const p of people) {
+    const mail = MAIL.machineReady(p.locale, p.org, p.machine, `${env.appUrl}/${p.locale === 'en' ? 'en' : 'vi'}/me`);
+    await queueEmail(tx, { to: p.email, ...mail, meta: { kind: 'machine_ready', orgId: p.orgId, machineId } });
+  }
 }
 
 async function activeMembers(
@@ -409,34 +463,25 @@ const toViewDto = (r: ViewRow, now: Date): ViewRequestDto & { machineName?: stri
   ...(r.machineName !== undefined ? { machineName: r.machineName } : {}),
 });
 
-function connectionFor(
-  m: RawMachine,
-  mode: 'use' | 'view' | 'control',
-  policies: Awaited<ReturnType<typeof loadPolicies>>,
-) {
-  const linux = /ubuntu|linux|debian/i.test(m.os);
-  const type: 'rdp' | 'ssh' = linux && m.kind === 'agent' ? 'ssh' : 'rdp';
+function connectionFor(mode: 'use' | 'view' | 'control', policies: Awaited<ReturnType<typeof loadPolicies>>) {
   const s = policies.session;
   // Never an address here: the gateway asks the machine's own server (its agent) to connect, and fills these in.
   const hostname = RELAY_HOSTNAME;
-  const settings: Record<string, string | number | boolean> =
-    type === 'ssh'
-      ? { hostname, port: 22, 'disable-copy': !s.clipboardOut, 'disable-paste': !s.clipboardIn }
-      : {
-          hostname,
-          port: 3389,
-          security: 'any',
-          'ignore-cert': true,
-          'disable-copy': !s.clipboardOut,
-          'disable-paste': !s.clipboardIn,
-          'enable-drive': s.download || s.upload,
-          'disable-download': !s.download,
-          'disable-upload': !s.upload,
-          'enable-printing': s.print,
-          'resize-method': 'display-update',
-        };
+  const settings: Record<string, string | number | boolean> = {
+    hostname,
+    port: 3389,
+    security: 'any',
+    'ignore-cert': true,
+    'disable-copy': !s.clipboardOut,
+    'disable-paste': !s.clipboardIn,
+    'enable-drive': s.download || s.upload,
+    'disable-download': !s.download,
+    'disable-upload': !s.upload,
+    'enable-printing': s.print,
+    'resize-method': 'display-update',
+  };
   if (mode === 'view') settings['read-only'] = true;
-  return { type, settings };
+  return { type: 'rdp' as const, settings };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -851,39 +896,11 @@ export const machines: MachineService = {
     const orgId = orgOf(ctx);
     return rows<TemplateDto>(
       ctx.db,
-      sql`select t.id, t.name, t.os, t.apps, t.for_agents as "forAgents",
-                 (select count(*)::int from machines m where m.template_id = t.id and m.status <> 'deleting') as "usedBy"
-          from templates t where t.org_id = ${orgId} order by t.for_agents asc, t.created_at asc, t.name asc`,
+      sql`select t.id, t.name, t.os, t.apps, ${linuxOs(sql`t.os`)} as "aiCapable",
+                 (select count(*)::int from machines m where m.template_id = t.id and m.status <> 'deleting') as "usedBy",
+                 array(select distinct host_id from host_templates ht where ht.template_id = t.id) as "hostIds"
+          from templates t where t.org_id = ${orgId} order by t.created_at asc, t.name asc`,
     );
-  },
-
-  async createTemplate(ctx, input) {
-    requireAdmin(ctx);
-    const orgId = orgOf(ctx);
-    const p = parse(
-      z.object({
-        name: z.string().transform(cleanName).pipe(z.string().min(1).max(60)),
-        os: z.string().trim().min(1).max(80),
-        apps: z.string().trim().max(500),
-        forAgents: z.boolean(),
-        sourceRef: z.string().trim().max(500),
-      }),
-      input,
-    );
-    const id = newId('tpl');
-    return inTx(ctx, async (c) => {
-      await c.db.execute(
-        sql`insert into templates (id, org_id, name, os, apps, for_agents, source_ref) values (${id}, ${orgId}, ${p.name}, ${p.os}, ${p.apps}, ${p.forAgents}, ${p.sourceRef})`,
-      );
-      await recordAudit(c, {
-        action: 'template.create',
-        targetType: 'template',
-        targetId: id,
-        targetLabel: p.name,
-        meta: { os: p.os, forAgents: p.forAgents },
-      });
-      return { id, name: p.name, os: p.os, apps: p.apps, forAgents: p.forAgents, usedBy: 0 };
-    });
   },
 
   async grantDesktop(ctx, machineId, opts): Promise<DesktopGrant> {
@@ -986,7 +1003,7 @@ export const machines: MachineService = {
       const policies = await loadPolicies(c.db, orgId);
       const expiresAt = new Date(now.getTime() + DESKTOP_TOKEN_TTL_MS);
       const payload: DesktopTokenPayload = {
-        connection: connectionFor(m, mode, policies),
+        connection: connectionFor(mode, policies),
         machineId: m.id,
         hostId: m.hostId,
         userId: u.userId,
@@ -996,7 +1013,9 @@ export const machines: MachineService = {
         machineRef: m.externalRef,
         sid: ctx.sessionId ?? null,
         until: viewUntil,
+        idleMinutes: mode === 'view' ? null : policies.session.idleLockMinutes,
         joinOnly: usedRequest !== null,
+        askSignIn: opts?.askSignIn === true,
         exp: expiresAt.getTime(),
         jti: newId('dsk'),
       };
@@ -1272,6 +1291,7 @@ export const machines: MachineService = {
                 ? sql`update machines set status = 'running', external_ref = coalesce(${extRef}, external_ref) where id = ${m.id}`
                 : sql`update machines set status = 'error' where id = ${m.id}`,
             );
+            if (ok) await mailMachineReady(tx, m.id);
             break;
           case 'start':
           case 'restart':
@@ -1340,6 +1360,8 @@ export const machines: MachineService = {
     });
   },
 
+  guestAccount,
+
   async claimJobsForHost(db, hostId, limit) {
     const n = Math.min(100, Math.max(1, Math.trunc(Number(limit) || 1)));
     const r = await rows<{
@@ -1355,9 +1377,14 @@ export const machines: MachineService = {
                        order by created_at, id limit ${n} for update skip locked)
           returning id, type, machine_id as "machineId", payload, created_at as "createdAt"`,
     );
-    return r
-      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
-      .map(({ createdAt: _c, ...j }) => j);
+    r.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
+    return Promise.all(
+      r.map(async ({ createdAt: _c, ...j }) => {
+        // Added here and not to the stored job, where it could be read for as long as the job is kept.
+        const account = j.type === 'create_vm' && j.machineId ? await guestAccount(db, j.machineId) : null;
+        return account ? { ...j, payload: { ...j.payload, account } } : j;
+      }),
+    );
   },
 
   async purgeScheduledDeletions(db) {
@@ -1456,12 +1483,10 @@ export const machines: MachineService = {
         c.db,
         ids
           ? sql`select ${rawCols} from machines where org_id = ${orgId} and id = any(${arr([...new Set(ids)])}::text[])`
-          : sql`select ${rawCols} from machines where org_id = ${orgId} and kind <> 'physical' and status in ('running', 'stopped')`,
+          : sql`select ${rawCols} from machines where org_id = ${orgId} and status in ('running', 'stopped')`,
       );
       if (ids && ms.length !== new Set(ids).size) throw notFound('Machine');
-      const eligible = ms.filter(
-        (m) => m.kind !== 'physical' && m.hostId && m.status !== 'creating' && m.status !== 'deleting',
-      );
+      const eligible = ms.filter((m) => backedUp(m) && m.hostId && m.status !== 'creating' && m.status !== 'deleting');
       if (ids && eligible.length !== ms.length)
         throw new AppError('VALIDATION', 'Some machines cannot be backed up', { reason: 'not_eligible' });
       if (eligible.length === 0) return { jobIds: [] };
@@ -1520,7 +1545,8 @@ export const machines: MachineService = {
                  (select max(x.finished_at) from backups x where x.machine_id = m.id and x.status = 'ok') as "lastOkAt"
           from machines m
           left join lateral (select * from backups b where b.machine_id = m.id order by b.started_at desc limit 1) b on true
-          where m.org_id = ${orgId} and m.kind <> 'physical' and m.status <> 'deleting'
+          where m.org_id = ${orgId} and m.status <> 'deleting'
+            and (m.kind <> 'physical' or (${env.computerBackups} and m.os ~* 'ubuntu|debian|linux'))
           order by m.name`,
     );
     const lastRun = Math.max(0, ...per.map((m) => m.lastOkAt?.getTime() ?? 0));

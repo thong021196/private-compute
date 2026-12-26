@@ -3,6 +3,7 @@ export { type AgentStatus, HostAgent, type HostAgentOptions } from './agent';
 export { Backoff } from './backoff';
 export { runCli } from './commands';
 export { agentWsUrl, defaultConfigPath, type HostConfig, loadConfig, saveConfig } from './config';
+export { backupFiles, restoreFiles } from './desktop/files-backup';
 export * from './drivers';
 export { executeJob } from './jobs';
 export { createLogger, type Logger, silentLogger } from './log';

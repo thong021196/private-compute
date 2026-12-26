@@ -430,11 +430,14 @@ await step('a computer created on a company server opens the same way: only the 
   const hostId = await until('server online', () =>
     psql(`select id from hosts where name = 'MAY-CHU-ABC' and status = 'online' and last_seen_at is not null`),
   );
+  const templateId = await until('its templates', () =>
+    psql(
+      `select t.id from templates t join host_templates ht on ht.template_id = t.id where ht.host_id = '${hostId}' and t.os ilike 'windows%' limit 1`,
+    ),
+  );
   const res = await api(hoang, 'POST', '/machines/provision', {
     target: { type: 'user', userId: psql(`select id from users where email = 'hoang@minhan.vn'`) },
-    templateId: psql(
-      `select t.id from templates t join orgs o on o.id = t.org_id where o.slug = 'minh-an' and t.os ilike 'windows%' limit 1`,
-    ),
+    templateId,
     size: 'small',
     hostId,
   });
@@ -444,6 +447,8 @@ await step('a computer created on a company server opens the same way: only the 
     () => psql(`select id from machines where host_id = '${hostId}' and status = 'running' limit 1`),
     60_000,
   );
+  // The stand-in has only its own account (signing in by itself is tested in tests/e2e/pve-lab): ask for it.
+  psql(`update machines set guest_password = null where id = '${vm}'`);
   await hoang.page.goto(`${BASE}/en/session/${vm}`);
   await loginToDesktop(hoang.page);
   await shot(hoang.page, '10-server-vm');

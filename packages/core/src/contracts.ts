@@ -43,7 +43,7 @@ export interface ListQuery {
 
 // ---------- DTOs ----------
 export interface OrgPolicies {
-  login: { requireMfa: true; passkey: boolean; totp: boolean; sms: boolean; sessionHours: 8 | 12 | 24 };
+  login: { requireMfa: true; passkey: boolean; totp: boolean; sessionHours: 8 | 12 | 24 };
   session: {
     clipboardOut: boolean;
     clipboardIn: boolean;
@@ -52,13 +52,14 @@ export interface OrgPolicies {
     print: boolean;
     watermark: boolean;
     from: 'anywhere' | 'office' | 'office_vpn';
+    /** The gateway closes a screen nobody has touched for this long. */
     idleLockMinutes: 15 | 30 | 60;
     selfAddPhysical: boolean;
     /** Additive: office (and VPN egress) networks, IPv4/IPv6 CIDR. Required when `from` is not 'anywhere'. */
     officeCidrs: string[];
   };
-  remote: { alwaysAsk: true; banner: true; audit: true; vendorSupportUntil: string | null };
-  ai: { employeeAttach: boolean; maxPerMachine: 1 | 2 | 3; keepOn: boolean; blockWeb: true; recordDays: 0 | 30 };
+  remote: { alwaysAsk: true; banner: true; audit: true };
+  ai: { employeeAttach: boolean; maxPerMachine: 1 | 2 | 3 };
   /** Virtual computers are backed up on their own server. */
   backup: { schedule: 'daily_2300' | 'twice_daily' };
 }
@@ -147,11 +148,14 @@ export interface MachineDto {
   owner: { userId: string; name: string } | null;
   agent: { id: string; name: string } | null;
   accessCount: number; // shared machines
-  backupMode: 'local' | 'none' | 'na';
+  /** `files`: an added Ubuntu computer whose files are backed up. */
+  backupMode: 'local' | 'none' | 'na' | 'files';
   lastBackupAt: string | null;
   createdAt: string;
   /** Physical PCs: false until the Private Compute app is installed on the computer (nothing can open it before). */
   linked: boolean;
+  /** Whether AI agents can use it: virtual computers and added Ubuntu computers, not Windows PCs. */
+  aiCapable: boolean;
 }
 
 export interface TemplateDto {
@@ -159,17 +163,20 @@ export interface TemplateDto {
   name: string;
   os: string;
   apps: string;
-  forAgents: boolean;
+  /** AI agents can use computers made from it (Ubuntu). */
+  aiCapable: boolean;
+  /** Servers that have it. */
+  hostIds: string[];
   usedBy: number;
 }
 
 export interface AgentScopes {
   folders: { path: string; mode: 'read' | 'write' }[];
   web: string[]; // allowlist patterns, e.g. "*.minhan.vn"
-  apps: string[];
-  trashOnly: boolean; // never hard-delete files
   hours: 'always' | 'office';
-  emailExternal: boolean;
+  /** See and use the whole screen. Whoever has this can reach what the screen shows, whatever `folders` and `web` say. */
+  screen: boolean;
+  /** Run commands as the computer's account; like `screen`, not limited by `folders` and `web`. */
   shell: boolean;
 }
 
@@ -367,7 +374,7 @@ export interface WhoAmI {
 }
 
 export interface OrgService {
-  createOrg(db: Db, input: { ownerUserId: string; name: string; slug: string; locale?: 'en' | 'vi' }): Promise<OrgDto>;
+  createOrg(db: Db, input: { ownerUserId: string; name: string; slug?: string; locale?: 'en' | 'vi' }): Promise<OrgDto>;
   getOrg(ctx: Ctx): Promise<OrgDto>;
   updateOrg(ctx: Ctx, patch: Partial<Pick<OrgDto, 'name' | 'slug' | 'locale' | 'timezone'>>): Promise<OrgDto>;
   updatePolicies(ctx: Ctx, patch: DeepPartial<OrgPolicies>): Promise<OrgPolicies>;
@@ -499,6 +506,12 @@ export interface HostService {
    * Additive: host agent reconnected (hello) — store its current hardware. Audits `host.capacity_change`
    * (with before/after) only when a value actually changed. Returns the changed field names.
    */
+  /** What a server says new computers can be made from; replaces what it said before. */
+  syncTemplates(
+    db: Db,
+    hostId: string,
+    items: { ref: string; name: string; os: string; apps: string }[],
+  ): Promise<void>;
   updateCapacity(
     db: Db,
     hostId: string,
@@ -550,16 +563,15 @@ export interface MachineService {
   remove(ctx: Ctx, machineId: string, confirmName: string): Promise<{ jobId: string | null }>;
   setAccess(ctx: Ctx, machineId: string, userIds: string[]): Promise<void>; // shared machines only
   listTemplates(ctx: Ctx): Promise<TemplateDto[]>;
-  createTemplate(
-    ctx: Ctx,
-    input: { name: string; os: string; apps: string; forAgents: boolean; sourceRef: string },
-  ): Promise<TemplateDto>;
   /** Desktop access. Owner/shared user → 'use'. Admin/support on employee machine → requires accepted view request. Agent/shared machines → admins can view directly. */
   grantDesktop(
     ctx: Ctx,
     machineId: string,
-    /** Additive: `mode` asks for a view-only (always allowed when any access is) or a control grant. */
-    opts?: { viewRequestId?: string; mode?: 'view' | 'control' },
+    /**
+     * `mode` asks for a view-only (always allowed when any access is) or a control grant. `askSignIn`: the saved
+     * account did not work, let the person type one.
+     */
+    opts?: { viewRequestId?: string; mode?: 'view' | 'control'; askSignIn?: boolean },
   ): Promise<DesktopGrant>;
   requestView(
     ctx: Ctx,
@@ -591,6 +603,8 @@ export interface MachineService {
       result?: Record<string, unknown>;
     },
   ): Promise<void>;
+  /** How the gateway signs in to a computer Private Compute created; null when only its user knows the password. */
+  guestAccount(db: Db, machineId: string): Promise<{ username: string; password: string } | null>;
   claimJobsForHost(
     db: Db,
     hostId: string,
@@ -644,7 +658,7 @@ export interface AgentService {
       name: string;
       tool: string;
       ownerUserId: string;
-      placement: 'new_machine' | 'connect_only' | 'employee_machine';
+      placement: 'new_machine' | 'employee_machine';
       machineId?: string;
       hostId?: string;
       templateId?: string;
@@ -884,7 +898,8 @@ export interface RestoreService {
   restoreFile(
     ctx: Ctx,
     machineId: string,
-    input: { backupId: string; path: string },
+    /** `targetMachineId`: another added computer, when the original one is lost. */
+    input: { backupId: string; path: string; targetMachineId?: string },
   ): Promise<{ jobId: string; batchId: string; folderName: string }>;
   /** Admins: replace the machine's disk in place (type the name), or create a copy on a server with room. */
   restoreMachine(

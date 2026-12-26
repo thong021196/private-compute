@@ -1,6 +1,5 @@
 'use client';
 
-import { normalizeSearch } from '@pc/i18n';
 import { useEffect, useState } from 'react';
 import Link from '@/components/ui/Link';
 import { post } from '@/lib/client-api';
@@ -22,13 +21,6 @@ import {
 
 type Step = 1 | 2 | 3 | 4 | 5;
 
-const slugify = (s: string) =>
-  normalizeSearch(s)
-    .replace(/^(cong ty|cty|company)\s+/, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40);
-
 export function SignupFlow({ initialStep }: { initialStep?: 'org' | null }) {
   const { t, locale } = useT();
   const errMsg = useApiError();
@@ -38,8 +30,6 @@ export function SignupFlow({ initialStep }: { initialStep?: 'org' | null }) {
   const [code, setCode] = useState('');
   const [sso, setSso] = useState<SsoDiscovery | null>(null);
   const [orgName, setOrgName] = useState('');
-  const [slug, setSlug] = useState('');
-  const [slugTouched, setSlugTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [resent, setResent] = useState(false);
@@ -227,7 +217,6 @@ export function SignupFlow({ initialStep }: { initialStep?: 'org' | null }) {
                 run(async () => {
                   const org = await post<{ id: string; name: string }>('/orgs', {
                     name: orgName.trim(),
-                    slug: slug || slugify(orgName),
                     locale,
                   });
                   await post('/orgs/switch', { orgId: org.id }).catch(() => {});
@@ -249,39 +238,18 @@ export function SignupFlow({ initialStep }: { initialStep?: 'org' | null }) {
                   required
                   maxLength={60}
                   value={orgName}
-                  onChange={(e) => {
-                    setOrgName(e.target.value);
-                    if (!slugTouched) setSlug(slugify(e.target.value));
-                  }}
+                  onChange={(e) => setOrgName(e.target.value)}
                   placeholder={t('auth.org.namePh')}
                   // biome-ignore lint/a11y/noAutofocus: first field of the step
                   autoFocus
                 />
-              </label>
-              <label className="field">
-                <span className="lbl">{t('auth.org.slug')}</span>
-                <input
-                  className="input"
-                  required
-                  maxLength={40}
-                  pattern="[a-z0-9\-]{2,40}"
-                  value={slug}
-                  onChange={(e) => {
-                    setSlugTouched(true);
-                    setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''));
-                  }}
-                  aria-describedby="slug-help"
-                />
-                <span className="help" id="slug-help">
-                  {t('auth.org.slugHelp')}
-                </span>
               </label>
               <ErrorNote msg={err} />
               <button
                 type="submit"
                 className="btn btn-primary"
                 style={{ width: '100%' }}
-                disabled={busy || !orgName.trim() || slug.length < 2}
+                disabled={busy || orgName.trim().length < 2}
               >
                 {busy ? <span className="spin" aria-hidden="true" /> : null}
                 {t('auth.org.create')}

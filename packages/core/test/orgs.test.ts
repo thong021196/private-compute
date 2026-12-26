@@ -35,7 +35,7 @@ describe('createOrg', () => {
       locale: 'en',
     });
     expect(org).toMatchObject({ name: 'Acme Corp', slug: 'acme-corp', locale: 'en', plan: 'standard' });
-    expect(org.policies.login).toEqual({ requireMfa: true, passkey: true, totp: true, sms: false, sessionHours: 12 });
+    expect(org.policies.login).toEqual({ requireMfa: true, passkey: true, totp: true, sessionHours: 12 });
     expect(org.policies.session).toMatchObject({
       clipboardOut: false,
       clipboardIn: true,
@@ -46,21 +46,8 @@ describe('createOrg', () => {
     expect(org.policies.ai).toEqual({
       employeeAttach: true,
       maxPerMachine: 1,
-      keepOn: true,
-      blockWeb: true,
-      recordDays: 30,
     });
     expect(org.policies.backup).toEqual({ schedule: 'daily_2300' });
-    const tpls = await rows<{ name: string; forAgents: boolean }>(
-      t.db,
-      sql`select name, for_agents as "forAgents" from templates where org_id = ${org.id} order by name`,
-    );
-    expect(tpls.map((x) => x.name).sort()).toEqual(
-      ['AI agent Linux', 'AI agent Windows', 'Accounting standard', 'Office standard', 'Sales'].sort(),
-    );
-    expect(tpls.filter((x) => x.forAgents)).toHaveLength(2);
-    const vi = await rows<{ name: string }>(t.db, sql`select name from templates where org_id = ${o.orgId}`);
-    expect(vi.map((x) => x.name)).toContain('Văn phòng chuẩn');
     expect((await auditRows(t.db, org.id, 'org.create')).length).toBe(1);
     const m = await one<{ role: string }>(
       t.db,
@@ -113,7 +100,7 @@ describe('policies', () => {
     );
     await expectCode(orgs.updatePolicies(o.ctx.owner, { login: { requireMfa: false as never } }), 'VALIDATION');
     await expectCode(orgs.updatePolicies(o.ctx.owner, { remote: { alwaysAsk: false as never } }), 'VALIDATION');
-    await expectCode(orgs.updatePolicies(o.ctx.owner, { ai: { blockWeb: false as never } }), 'VALIDATION');
+    await expectCode(orgs.updatePolicies(o.ctx.owner, { remote: { audit: false as never } }), 'VALIDATION');
     await expectCode(orgs.updatePolicies(o.ctx.owner, { login: { sessionHours: 5 as never } }), 'VALIDATION');
     await expectCode(orgs.updatePolicies(o.ctx.owner, { session: { evil: true } as never }), 'VALIDATION');
     await expectCode(orgs.updatePolicies(o.ctx.support, { session: { print: true } }), 'FORBIDDEN');

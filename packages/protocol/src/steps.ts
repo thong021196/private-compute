@@ -5,7 +5,7 @@
 export const PROVISION_STEPS = [
   { key: 'reserve_resources', progress: 10 },
   { key: 'create_disk', progress: 35 },
-  { key: 'boot_install_connector', progress: 65 },
+  { key: 'start_computer', progress: 65 },
   { key: 'create_user', progress: 85 },
   { key: 'notify', progress: 100 },
 ] as const;

@@ -3,8 +3,10 @@
  * @pc/core + PostgreSQL instead). Scope checks mirror SPEC §6 closely enough to exercise the
  * gateway's allow/block paths.
  */
+
 import path from 'node:path';
 import type { AgentScopes } from '@pc/core';
+import type { TemplateItem } from '@pc/protocol';
 import type {
   AgentAuth,
   Beat,
@@ -34,10 +36,8 @@ export interface FakeJob extends ClaimedJob {
 export const defaultScopes = (over: Partial<AgentScopes> = {}): AgentScopes => ({
   folders: [{ path: '/data/reports', mode: 'write' }],
   web: ['*.minhan.vn'],
-  apps: [],
-  trashOnly: true,
   hours: 'always',
-  emailExternal: false,
+  screen: true,
   shell: false,
   ...over,
 });
@@ -183,6 +183,19 @@ export class FakeCore implements CoreAdapter {
   async updateCapacity(hostId: string, input: CapacityInput) {
     this.capacityCalls.push({ hostId, input });
     return { changed: [] };
+  }
+  async hostGateway() {
+    return null;
+  }
+  async setHostGateway() {}
+  async clearHostGateway() {}
+  templates = new Map<string, TemplateItem[]>();
+  async syncTemplates(hostId: string, items: TemplateItem[]) {
+    this.templates.set(hostId, items);
+  }
+  accounts = new Map<string, { username: string; password: string }>();
+  async guestAccount(machineId: string) {
+    return this.accounts.get(machineId) ?? null;
   }
   async deliverOutbox(transport: MailTransport) {
     this.mailCalls++;

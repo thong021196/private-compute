@@ -20,7 +20,7 @@ export const POST = handler(
       name: z.string().max(120),
       tool: z.string().max(80),
       ownerUserId: z.string().max(64),
-      placement: z.enum(['new_machine', 'connect_only', 'employee_machine']),
+      placement: z.enum(['new_machine', 'employee_machine']),
       machineId: z.string().max(64).optional(),
       hostId: z.string().max(64).optional(),
       templateId: z.string().max(64).optional(),

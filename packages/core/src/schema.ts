@@ -405,6 +405,8 @@ export const hosts = pgTable(
     cpuPct: integer('cpu_pct').notNull().default(0),
     agentVersion: text('agent_version').notNull().default(''),
     ip: text('ip'),
+    /** With several gateways: the address of the one this server's agent is connected to. */
+    gatewayUrl: text('gateway_url'),
     tokenHash: text('token_hash').notNull().unique(),
     lastSeenAt: ts('last_seen_at'),
     createdAt: createdAt(),
@@ -417,6 +419,7 @@ export const hosts = pgTable(
   ],
 );
 
+/** What new computers can be made from. A template that several servers have under one name is one template. */
 export const templates = pgTable(
   'templates',
   {
@@ -427,11 +430,24 @@ export const templates = pgTable(
     name: text('name').notNull(),
     os: text('os').notNull(),
     apps: text('apps').notNull().default(''),
-    forAgents: boolean('for_agents').notNull().default(false),
-    sourceRef: text('source_ref').notNull().default(''), // driver-specific: proxmox vmid / hyper-v vhdx path
     createdAt: createdAt(),
   },
-  (t) => [index('templates_org_idx').on(t.orgId)],
+  (t) => [uniqueIndex('templates_org_name_os_idx').on(t.orgId, t.name, t.os)],
+);
+
+/** Which server has which template, as that server's agent reported it. */
+export const hostTemplates = pgTable(
+  'host_templates',
+  {
+    hostId: text('host_id')
+      .notNull()
+      .references(() => hosts.id, { onDelete: 'cascade' }),
+    templateId: text('template_id')
+      .notNull()
+      .references(() => templates.id, { onDelete: 'cascade' }),
+    sourceRef: text('source_ref').notNull(), // Proxmox: VM number, Hyper-V: path of the disk
+  },
+  (t) => [primaryKey({ columns: [t.hostId, t.sourceRef] }), index('host_templates_template_idx').on(t.templateId)],
 );
 
 export const machines = pgTable(
@@ -445,6 +461,8 @@ export const machines = pgTable(
     kind: machineKindEnum('kind').notNull(),
     hostId: text('host_id').references(() => hosts.id, { onDelete: 'set null' }),
     templateId: text('template_id'),
+    /** Encrypted. The gateway signs people in to a computer it created, so nobody has to know this password. */
+    guestPassword: text('guest_password'),
     ownerUserId: text('owner_user_id').references(() => users.id, { onDelete: 'set null' }),
     agentId: text('agent_id'),
     os: text('os').notNull().default(''),
@@ -608,6 +626,18 @@ export const backupRuns = pgTable(
   },
   (t) => [primaryKey({ columns: [t.orgId, t.slot] })],
 );
+
+/** File backups of added computers: one encrypted restic repository each (services/computer-backup.ts). */
+export const computerBackups = pgTable('computer_backups', {
+  /** The machine's id. No foreign key: the copies outlive a removed computer by 30 days. */
+  machineId: text('machine_id').primaryKey(),
+  orgId: text('org_id').notNull(),
+  /** Repository password, encrypted (lib/secret-box). */
+  password: text('password').notNull(),
+  usedBytes: bigint('used_bytes', { mode: 'number' }).notNull().default(0),
+  tidiedAt: ts('tidied_at').notNull().defaultNow(),
+  removedAt: ts('removed_at'),
+});
 
 /** Append-only. A trigger (migration 0001) rejects UPDATE and DELETE. */
 export const auditEvents = pgTable(

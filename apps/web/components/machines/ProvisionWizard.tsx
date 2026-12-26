@@ -114,7 +114,7 @@ export function ProvisionWizard({
           groups,
           agents: ap.items.filter((a) => !a.machine && a.status !== 'stopped'),
         });
-        setTplId((cur) => cur ?? templates.find((x) => !x.forAgents)?.id ?? templates[0]?.id ?? null);
+        setTplId((cur) => cur ?? templates[0]?.id ?? null);
         setGroupId((cur) => cur ?? groups[0]?.id ?? null);
       })
       .catch((e) => alive && setLoadErr(errRef.current(e)));
@@ -123,14 +123,19 @@ export function ProvisionWizard({
     };
   }, [errRef]);
 
-  // When switching to/from "AI agent", prefer a matching template.
+  // AI agents work on Ubuntu only. Opened from a server's page: what that server has.
+  const templates = useMemo(
+    () =>
+      (data?.templates ?? []).filter(
+        (x) => (who !== 'agent' || x.aiCapable) && (!initialHost || x.hostIds.includes(initialHost)),
+      ),
+    [data, who, initialHost],
+  );
   useEffect(() => {
     if (!data) return;
-    const cur = data.templates.find((x) => x.id === tplId);
-    if (who === 'agent' && cur && !cur.forAgents) setTplId(data.templates.find((x) => x.forAgents)?.id ?? cur.id);
-    if (who !== 'agent' && cur?.forAgents) setTplId(data.templates.find((x) => !x.forAgents)?.id ?? cur.id);
+    setTplId((cur) => (templates.some((x) => x.id === cur) ? cur : (templates[0]?.id ?? null)));
     if (who === 'agent') setSize((s) => (s === 'large' ? 'medium' : s));
-  }, [who, data, tplId]);
+  }, [who, data, templates]);
 
   const group = data?.groups.find((g) => g.id === groupId) ?? null;
   const count = who === 'group' ? Math.max(1, group?.memberCount ?? 1) : 1;
@@ -148,23 +153,25 @@ export function ProvisionWizard({
     },
     [needRamGb, needDiskGb],
   );
+  const tpl = templates.find((x) => x.id === tplId) ?? null;
   const hostsSorted = useMemo(
     () =>
-      [...(data?.hosts ?? [])].sort(
-        (a, b) => Number(hostFit(b).fits) - Number(hostFit(a).fits) || hostFit(b).freeRamGb - hostFit(a).freeRamGb,
-      ),
-    [data, hostFit],
+      (data?.hosts ?? [])
+        .filter((h) => tpl?.hostIds.includes(h.id))
+        .sort(
+          (a, b) => Number(hostFit(b).fits) - Number(hostFit(a).fits) || hostFit(b).freeRamGb - hostFit(a).freeRamGb,
+        ),
+    [data, hostFit, tpl],
   );
   useEffect(() => {
     if (!data || step !== 3) return;
-    const cur = data.hosts.find((h) => h.id === hostId);
+    const cur = hostsSorted.find((h) => h.id === hostId);
     if (!cur || !hostFit(cur).fits) {
       const best = hostsSorted.find((h) => hostFit(h).fits);
       if (best) setHostId(best.id);
     }
   }, [step, data, hostId, hostFit, hostsSorted]);
 
-  const tpl = data?.templates.find((x) => x.id === tplId) ?? null;
   const host = data?.hosts.find((h) => h.id === hostId) ?? null;
   const hostOk = host ? hostFit(host).fits : false;
   const step4Ok =
@@ -205,6 +212,9 @@ export function ProvisionWizard({
   const succeeded = jobs.filter((j) => j.status === 'succeeded').length;
   const failed = jobs.filter((j) => j.status === 'failed' || j.status === 'cancelled');
   const allDone = !!batch && jobs.length > 0 && succeeded + failed.length === jobs.length;
+  useEffect(() => {
+    if (allDone) router.refresh();
+  }, [allDone, router]);
   const progress = jobs.length
     ? Math.round(jobs.reduce((s, j) => s + (j.status === 'succeeded' ? 100 : j.progress), 0) / jobs.length)
     : 0;
@@ -278,7 +288,7 @@ export function ProvisionWizard({
     [t('provision.p4'), t('provision.p4s')],
     [t('provision.p5'), t('provision.p5s')],
   ];
-  const STEP_KEYS = ['reserve_resources', 'create_disk', 'boot_install_connector', 'create_user', 'notify'];
+  const STEP_KEYS = ['reserve_resources', 'create_disk', 'start_computer', 'create_user', 'notify'];
   const THRESHOLDS = [10, 35, 65, 85, 100];
   // Slowest job decides the shared checklist position.
   const slowest = jobs.length ? jobs.reduce((a, b) => (b.progress < a.progress ? b : a)) : null;
@@ -360,24 +370,22 @@ export function ProvisionWizard({
           ))}
         </OptionGroup>
       ) : step === 2 ? (
-        data.templates.length === 0 ? (
+        templates.length === 0 ? (
           <div className="note warn">
             <Icon name="alert" />
-            <span>{t('provision.noTemplates')}</span>
+            <span>{t(who === 'agent' ? 'provision.noUbuntu' : 'provision.noTemplates')}</span>
           </div>
         ) : (
           <OptionGroup label={titles[2] ?? ''}>
-            {[...data.templates]
-              .sort((a, b) => Number(b.forAgents === (who === 'agent')) - Number(a.forAgents === (who === 'agent')))
-              .map((x) => (
-                <Option
-                  key={x.id}
-                  selected={tplId === x.id}
-                  onSelect={() => setTplId(x.id)}
-                  title={x.name}
-                  desc={`${x.os}${x.apps ? ` · ${x.apps}` : ''}`}
-                />
-              ))}
+            {templates.map((x) => (
+              <Option
+                key={x.id}
+                selected={tplId === x.id}
+                onSelect={() => setTplId(x.id)}
+                title={x.name}
+                desc={`${x.os}${x.apps ? ` · ${x.apps}` : ''}`}
+              />
+            ))}
           </OptionGroup>
         )
       ) : step === 3 ? (

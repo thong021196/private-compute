@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { post } from '@/lib/client-api';
 import { AgentLiveView } from '../agents/AgentLiveView';
-import { mcpConfig } from '../agents/AgentsClient';
+import { HOME_DOCUMENTS, mcpConfig } from '../agents/AgentsClient';
 import { CopyButton } from '../hosts/HostsClient';
 import { Icon } from '../Icon';
 import { useT } from '../i18n/I18nProvider';
@@ -217,7 +217,7 @@ export function LiveToggle({ agent, machineStatus = null }: { agent: AgentDto; m
 
 const MY_TOOLS = ['Hermes Agent', 'Claude Code', 'Codex', 'Other'] as const;
 
-/** Employee: attach their own AI to their own machine (4 steps) → POST /agents (placement employee_machine). */
+/** Employee: attach their own AI to their own machine (3 steps) → POST /agents (placement employee_machine). */
 export function AttachAiLauncher({ machine, userId }: { machine: MachineDto; userId: string }) {
   const { t } = useT();
   const router = useRouter();
@@ -225,15 +225,15 @@ export function AttachAiLauncher({ machine, userId }: { machine: MachineDto; use
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
   const [tool, setTool] = useState<(typeof MY_TOOLS)[number]>('Hermes Agent');
-  const [how, setHow] = useState<'local' | 'mcp'>('local');
   const [docs, setDocs] = useState(true);
+  const [screen, setScreen] = useState(true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [created, setCreated] = useState<{ agent: AgentDto; token: string } | null>(null);
   const first = machine.owner?.name.split(' ').slice(-1)[0] ?? '';
   const defName = t('me.ai.defaultName', { name: first });
   const toolLabel = (x: (typeof MY_TOOLS)[number]) => (x === 'Other' ? t('agents.wiz.tools.Other') : x);
-  const titles = ['', t('me.ai.t1'), t('me.ai.t2'), t('me.ai.t3'), t('me.ai.t4')];
+  const titles = ['', t('me.ai.t1'), t('me.ai.t2'), t('me.ai.t3')];
   const close = () => {
     setStep(0);
     setCreated(null);
@@ -249,24 +249,19 @@ export function AttachAiLauncher({ machine, userId }: { machine: MachineDto; use
         open={step > 0}
         onClose={close}
         overlayClose={step === 1}
-        eyebrow={t('me.ai.stepOf', { n: step, total: 4, machine: machine.name })}
+        eyebrow={t('me.ai.stepOf', { n: step, total: 3, machine: machine.name })}
         title={titles[step]}
-        steps={{ total: 4, current: step }}
+        steps={{ total: 3, current: step }}
         footer={
           <>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              disabled={step <= 1 || step === 4}
-              onClick={() => setStep((s) => s - 1)}
-            >
+            <button type="button" className="btn btn-ghost" disabled={step !== 2} onClick={() => setStep((s) => s - 1)}>
               {t('common.back')}
             </button>
-            {step < 3 ? (
+            {step === 1 ? (
               <button type="button" className="btn btn-primary" onClick={() => setStep((s) => s + 1)}>
                 {t('common.continue')}
               </button>
-            ) : step === 3 ? (
+            ) : step === 2 ? (
               <button
                 type="button"
                 className="btn btn-primary"
@@ -281,10 +276,10 @@ export function AttachAiLauncher({ machine, userId }: { machine: MachineDto; use
                       ownerUserId: userId,
                       placement: 'employee_machine',
                       machineId: machine.id,
-                      scopes: docs ? { folders: [{ path: 'C:\\Users\\Documents', mode: 'write' }] } : { folders: [] },
+                      scopes: { folders: docs ? [{ path: HOME_DOCUMENTS, mode: 'write' }] : [], screen },
                     });
                     setCreated(r);
-                    setStep(4);
+                    setStep(3);
                   } catch (e) {
                     setErr(errMsg(e));
                   } finally {
@@ -331,39 +326,18 @@ export function AttachAiLauncher({ machine, userId }: { machine: MachineDto; use
             </OptionGroup>
           </>
         ) : step === 2 ? (
-          <OptionGroup label={titles[2] ?? ''}>
-            <Option
-              selected={how === 'local'}
-              onSelect={() => setHow('local')}
-              title={t('me.ai.local')}
-              desc={t('me.ai.localD', { machine: machine.name })}
-            />
-            <Option
-              selected={how === 'mcp'}
-              onSelect={() => setHow('mcp')}
-              title={t('me.ai.mcp')}
-              desc={t('me.ai.mcpD')}
-            />
-          </OptionGroup>
-        ) : step === 3 ? (
           <div>
-            <div className="set" style={{ padding: '10px 0', border: 0, minHeight: 0 }}>
-              <span>
-                <span className="t1" style={{ display: 'block' }}>
-                  {t('me.ai.always')}
-                </span>
-                <span className="t2" style={{ display: 'block' }}>
-                  {t('me.ai.alwaysD', { machine: machine.name })}
-                </span>
-              </span>
-              <span className="badge b-green">{t('common.on')}</span>
-            </div>
-            <fieldset className="field" style={{ marginTop: 12, border: 0, padding: 0 }}>
+            <fieldset className="field" style={{ border: 0, padding: 0 }}>
               <legend className="lbl">{t('me.ai.sees')}</legend>
               <label className="check-li">
                 <input type="checkbox" className="chk" checked={docs} onChange={(e) => setDocs(e.target.checked)} />
                 {t('me.ai.docs')}
               </label>
+              <label className="check-li">
+                <input type="checkbox" className="chk" checked={screen} onChange={(e) => setScreen(e.target.checked)} />
+                {t('agents.perm.screen')}
+              </label>
+              <span className="help">{t('agents.perm.screenD')}</span>
             </fieldset>
             <div className="note ai" style={{ marginTop: 12 }}>
               <Icon name="info" />
@@ -377,33 +351,15 @@ export function AttachAiLauncher({ machine, userId }: { machine: MachineDto; use
             ) : null}
           </div>
         ) : created ? (
-          how === 'local' ? (
-            <div style={{ display: 'grid', gap: 12 }}>
-              <div className="note">
-                <Icon name="check" />
-                <span>
-                  {t('me.ai.doneLocal', { tool: created.agent.tool, name: created.agent.name, machine: machine.name })}
-                </span>
-              </div>
-              <p className="small muted" style={{ margin: 0 }}>
-                {t('me.ai.tokenLocal')}
-              </p>
-              <div className="code">{mcpConfig(created.agent.slug, created.agent.mcpUrl, created.token)}</div>
-              <div>
-                <CopyButton text={mcpConfig(created.agent.slug, created.agent.mcpUrl, created.token)} />
-              </div>
+          <div style={{ display: 'grid', gap: 12 }}>
+            <p className="small muted" style={{ margin: 0 }}>
+              {t('me.ai.pasteMcp')}
+            </p>
+            <div className="code">{mcpConfig(created.agent.slug, created.agent.mcpUrl, created.token)}</div>
+            <div>
+              <CopyButton text={mcpConfig(created.agent.slug, created.agent.mcpUrl, created.token)} />
             </div>
-          ) : (
-            <div style={{ display: 'grid', gap: 12 }}>
-              <p className="small muted" style={{ margin: 0 }}>
-                {t('me.ai.pasteMcp')}
-              </p>
-              <div className="code">{mcpConfig(created.agent.slug, created.agent.mcpUrl, created.token)}</div>
-              <div>
-                <CopyButton text={mcpConfig(created.agent.slug, created.agent.mcpUrl, created.token)} />
-              </div>
-            </div>
-          )
+          </div>
         ) : null}
       </Modal>
     </>

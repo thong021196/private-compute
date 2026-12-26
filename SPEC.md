@@ -83,8 +83,8 @@ See `packages/core/src/schema.ts` (authoritative; extend it, don't fork it). Mig
 Defaults:
 - Machine sizes: `small` 2 vCPU / 4 GB / 80 GB, `medium` 4 / 8 / 120, `medium_plus` 4 / 12 / 120 (resize only), `large` 8 / 16 / 200.
 - Host capacity check: `sum(ram_mb of machines on host where status != 'deleting') + requested ≤ host.ram_mb`, and disk likewise against `disk_gb - disk_used_gb`. Violations → `CAPACITY` with `details { freeRamMb, freeDiskGb }`.
-- New org seeds 5 templates: Office standard (Windows 11 Pro), Accounting standard, Sales, AI agent Windows (`forAgents`), AI agent Linux (Ubuntu 24.04, `forAgents`). Template names are stored in the org locale at creation.
-- Default policies (`OrgPolicies` in contracts.ts): passkey ✓, totp ✓, sms ✗, sessionHours 12; clipboardOut ✗, clipboardIn ✓, download ✓, upload ✓, print ✗, watermark ✓, from anywhere, idle 15, selfAddPhysical ✓; remote locked trues, vendorSupportUntil null; ai employeeAttach ✓, maxPerMachine 1, keepOn ✓, blockWeb ✓, recordDays 30; backup daily_2300.
+- Templates are reported by the servers that have them (`host_templates`), never typed in; one name and OS on several servers is one template. AI agents need an Ubuntu one.
+- Default policies (`OrgPolicies` in contracts.ts): passkey ✓, totp ✓, sessionHours 12; clipboardOut ✗, clipboardIn ✓, download ✓, upload ✓, print ✗, watermark ✓, from anywhere, idle 15 (the gateway closes an untouched screen), selfAddPhysical ✓; remote locked trues; ai employeeAttach ✓, maxPerMachine 1; backup daily_2300.
 
 ---
 
@@ -128,7 +128,7 @@ Auth details:
 - Email code: 6 digits, sha256 stored, 10 min expiry, 5 attempts, max 5 codes / 15 min / email → `RATE_LIMITED`. In non-production the code is also written to the outbox (tests read `outbox`).
 - MFA is mandatory: `mfaPassed` becomes true only after TOTP/passkey/recovery; `ctxFromSession` throws `MFA_REQUIRED` otherwise. Signup forces MFA setup.
 - TOTP via `otplib` (30 s, 6 digits, ±1 window). Passkeys via `@simplewebauthn/server` (challenge stored server-side with 5 min expiry). 10 recovery codes (sha256 stored).
-- Desktop grant token: AES-256-CBC with `DESKTOP_TOKEN_KEY`, payload `{ connection: { type: 'rdp' | 'vnc' | 'ssh', settings: {...} } }`, policies mapped to guacd params (`disable-copy`, `disable-paste`, `enable-drive`, `disable-download`, `disable-upload`, printing). Expires in 60 s (must be used to open the tunnel), embeds `machineId`, `userId`, `mode`.
+- Desktop grant token: AES-256-CBC with `DESKTOP_TOKEN_KEY`, payload `{ connection: { type: 'rdp', settings: {...} } }`, policies mapped to guacd params (`disable-copy`, `disable-paste`, `enable-drive`, `disable-download`, `disable-upload`, printing). Expires in 60 s (must be used to open the tunnel), embeds `machineId`, `userId`, `mode`.
 
 Consent rules (`grantDesktop`):
 - owner of employee/physical machine → `use`;
@@ -165,7 +165,7 @@ GET  /api/v1/machines  POST /api/v1/machines/provision  POST /api/v1/machines/ph
 GET|PATCH|DELETE /api/v1/machines/:id  POST /api/v1/machines/:id/resize  PUT /api/v1/machines/:id/access
 POST /api/v1/machines/:id/desktop  POST /api/v1/machines/:id/view-requests  GET /api/v1/machines/:id/backups
 GET  /api/v1/view-requests/pending  POST /api/v1/view-requests/:id/decide {decision}  POST /api/v1/view-requests/:id/end
-GET|POST /api/v1/templates   GET /api/v1/jobs
+GET /api/v1/templates   GET /api/v1/jobs
 GET  /api/v1/backups/status  POST /api/v1/backups/run
 GET  /api/v1/agents  POST /api/v1/agents  GET /api/v1/agents/:id  PATCH /api/v1/agents/:id/scopes
 POST /api/v1/agents/:id/status  POST /api/v1/agents/:id/rotate-token  POST /api/v1/agents/stop-all  POST /api/v1/agents/resume-all
@@ -184,16 +184,18 @@ GET  /api/v1/ops/stats  GET /api/v1/ops/orgs
 - `POST|GET|DELETE /v1/mcp/:agentId` — MCP Streamable HTTP (`@modelcontextprotocol/sdk`), Bearer = agent token. Tools: `screenshot`, `click {x,y,button?}`, `type_text {text}`, `press_keys {keys}`, `list_files {path}`, `read_file {path}`, `write_file {path,content}`, `move_to_trash {path}`, `run_command {command}`, `open_url {url}`. Each call: `agents.authorizeAction` → forward `action` to the host agent running the agent's machine → await `action_result` (30 s timeout) → MCP result. Paused/stopped agents get a tool error.
 - `GET /v1/desktop` WebSocket tunnel to guacd (token from `grantDesktop`). guacd never dials a customer: it connects back to a one-time listener in the gateway, whose other end is a WebSocket the host agent dialled out (`GET /v1/agent/relay?id=`, asked for with the system tool `desktop_connect`).
 - `GET /downloads/windows?code=PCR-…` serves `PrivateCompute-Setup.exe` for ordinary Windows PCs, named after the gateway and the code.
+- Several gateways: `hosts.gateway_url` says which one holds a server's connection; requests about that server (MCP, screens, relays, backup browsing) are passed on to it untouched (`peers.ts`, `GATEWAY_NODE_URL`).
 - `GET /health`, `GET /metrics` (Prometheus text: connected hosts, messages/s, flush latency, RSS).
 
 ## 9. Host agent (`apps/host-agent`)
 
-`pc-host register --server <url> --code PCR-XXXX-XXXX-XXXX --platform proxmox|hyperv|mock [--name]` saves `{ server, hostId, token }` to a config file (0600). `pc-host run` connects, sends `hello` with capacity + VM inventory, heartbeats, executes jobs and actions with exponential-backoff reconnect.
+`pc-host register --server <url> --code PCR-XXXX-XXXX-XXXX --platform proxmox|hyperv|pc|mock [--name]` saves `{ server, hostId, token }` to a config file (0600). `pc-host run` connects, sends `hello` with capacity + VM inventory, heartbeats, executes jobs and actions with exponential-backoff reconnect.
 
-Driver interface: `capacity()`, `inventory()`, `createVm(spec, onProgress)`, `start`, `stop`, `restart`, `resize`, `delete`, `backup`, `action(vmRef, tool, args)`.
+Driver interface: `capacity()`, `inventory()`, `templates()`, `createVm(spec, onProgress)`, `start`, `stop`, `restart`, `resize`, `delete`, `backup`, `action(vmRef, tool, args)`.
 - `mock`: in-memory VMs with realistic delays; actions operate on a per-VM sandbox directory on disk (so scope enforcement is testable end-to-end); screenshot returns a generated PNG.
-- `proxmox`: Proxmox VE REST API with API token (`PVEAPIToken=user@realm!id=secret`): clone template (`POST /nodes/{node}/qemu/{template}/clone`), poll task (`/nodes/{node}/tasks/{upid}/status`), config (`POST /nodes/{node}/qemu/{vmid}/config` cores/memory), resize disk, `status/start|shutdown|reboot`, `DELETE`, backups via `vzdump`. Tested against an in-process fake PVE server implementing these endpoints.
-- `hyperv`: PowerShell command builder (`New-VM`, differencing VHDX from template, `Set-VMProcessor`, `Set-VMMemory`, `Start-VM`, `Stop-VM`, `Restart-VM`, `Remove-VM`, `Checkpoint-VM`/`Export-VM`) executed via an injectable executor; tested by asserting generated commands and parsing fixture outputs.
+- `proxmox`: Proxmox VE REST API with API token (`PVEAPIToken=user@realm!id=secret`): clone template (`POST /nodes/{node}/qemu/{template}/clone`), poll task (`/nodes/{node}/tasks/{upid}/status`), config (`POST /nodes/{node}/qemu/{vmid}/config` cores/memory), resize disk, `status/start|shutdown|reboot`, `DELETE`, backups via `vzdump`. Ubuntu computers contain `pc-host guest`, which the QEMU guest agent runs to set the account's password, unpack restored files and pass AI actions to the desktop service; Windows ones are set up with PowerShell. Tested against an in-process fake PVE server and with real virtual machines in `tests/e2e/pve-lab`.
+- `pc`: one Windows PC or Ubuntu computer. On Ubuntu a service running as the person's account carries out AI actions and file backups.
+- `hyperv`: Windows computers only. PowerShell command builder (`New-VM`, differencing VHDX from template, `Set-VMProcessor`, `Set-VMMemory`, `Start-VM`, `Stop-VM`, `Restart-VM`, `Remove-VM`, `Checkpoint-VM`/`Export-VM`) executed via an injectable executor; tested by asserting generated commands and parsing fixture outputs.
 
 ## 10. Web UI (`apps/web`)
 

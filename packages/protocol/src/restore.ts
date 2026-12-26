@@ -7,6 +7,7 @@
  * - Capability flags a host agent announces in `hello.features` so the gateway only sends what it understands.
  */
 import { z } from 'zod';
+import { repositorySchema } from './repository';
 
 /** Stable, user-translatable failure reasons. The web UI maps each to `errors.job.<CODE>` (EN + VI). */
 export const JOB_ERROR_CODES = [
@@ -105,11 +106,11 @@ export interface BackupListResult {
  */
 export const desktopConnectArgsSchema = z.object({
   relayId: z.string().regex(/^[A-Za-z0-9_-]{20,64}$/),
-  service: z.enum(['rdp', 'ssh']),
+  service: z.literal('rdp'),
 });
 export type DesktopConnectArgs = z.infer<typeof desktopConnectArgsSchema>;
-export type DesktopService = DesktopConnectArgs['service'];
-export const DESKTOP_PORTS: Record<DesktopService, number> = { rdp: 3389, ssh: 22 };
+/** Windows Remote Desktop, and xrdp on Ubuntu. */
+export const RDP_PORT = 3389;
 /** Relay WebSocket on the gateway: `?id=<relayId>`, authenticated with the host token, binary frames only. */
 export const RELAY_PATH = '/v1/agent/relay';
 
@@ -130,6 +131,7 @@ export const restoreFilePayloadSchema = z.looseObject({
     .max(120)
     .refine((n) => !/[\\/:*?"<>|\0]/.test(n), 'invalid folder name'),
   backupId: z.string().max(128).optional(),
+  repository: repositorySchema.optional(),
 });
 export type RestoreFilePayload = z.infer<typeof restoreFilePayloadSchema>;
 

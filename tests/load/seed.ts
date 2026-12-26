@@ -87,7 +87,7 @@ const BUCKETS: [orgs: number, users: number][] = [
 ];
 
 const policies = {
-  login: { requireMfa: true, passkey: true, totp: true, sms: false, sessionHours: 12 },
+  login: { requireMfa: true, passkey: true, totp: true, sessionHours: 12 },
   session: {
     clipboardOut: false,
     clipboardIn: true,
@@ -99,8 +99,8 @@ const policies = {
     idleLockMinutes: 15,
     selfAddPhysical: true,
   },
-  remote: { alwaysAsk: true, banner: true, audit: true, vendorSupportUntil: null },
-  ai: { employeeAttach: true, maxPerMachine: 1, keepOn: true, blockWeb: true, recordDays: 30 },
+  remote: { alwaysAsk: true, banner: true, audit: true },
+  ai: { employeeAttach: true, maxPerMachine: 1 },
   backup: { schedule: 'daily_2300' },
 };
 
@@ -234,8 +234,8 @@ async function main() {
       orgHosts.set(orgId, hs);
       const tplId = `tpl_ld${pad(o)}`;
       const tplAgent = `tpl_la${pad(o)}`;
-      tpls.push([tplId, orgId, 'Office standard', 'Windows 11 Pro', 'Office, Chrome', false, '9000', created]);
-      tpls.push([tplAgent, orgId, 'AI agent Windows', 'Windows 11 Pro', 'Browser, Python, MCP', true, '9001', created]);
+      tpls.push([tplId, orgId, 'Office', 'Windows 11', 'Office, Chrome', created]);
+      tpls.push([tplAgent, orgId, 'Ubuntu', 'Ubuntu', 'Chrome', created]);
       for (const userId of ids) {
         m++;
         machines.push([
@@ -345,10 +345,8 @@ async function main() {
           JSON.stringify({
             folders: [{ path: 'D:\\Data', mode: 'write' }],
             web: ['*.example.com'],
-            apps: [],
-            trashOnly: true,
             hours: 'always',
-            emailExternal: false,
+            screen: true,
             shell: false,
           }),
           created,
@@ -384,12 +382,7 @@ async function main() {
     ],
     hosts,
   );
-  await insert(
-    client,
-    'templates',
-    ['id', 'org_id', 'name', 'os', 'apps', 'for_agents', 'source_ref', 'created_at'],
-    tpls,
-  );
+  await insert(client, 'templates', ['id', 'org_id', 'name', 'os', 'apps', 'created_at'], tpls);
   await insert(
     client,
     'machines',

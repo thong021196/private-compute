@@ -32,6 +32,14 @@ export const env = {
       .filter(Boolean);
     return allowed.length === 0 || allowed.some((a) => (a.startsWith('@') ? email.endsWith(a) : email === a));
   },
+  /** Whether files of added computers are backed up: the installation has storage for them. */
+  get computerBackups(): boolean {
+    return !!process.env.PC_BACKUP_REMOTE;
+  },
+  /** Backup storage one added computer may use (PC_BACKUP_QUOTA_GB, default 50). */
+  get computerBackupQuotaBytes(): number {
+    return Number(process.env.PC_BACKUP_QUOTA_GB || 50) * 1e9;
+  },
   get mailFrom(): string {
     return process.env.MAIL_FROM ?? 'compute.kong.ltd <no-reply@privatecompute.example>';
   },

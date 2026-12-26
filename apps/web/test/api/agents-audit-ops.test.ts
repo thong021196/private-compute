@@ -37,7 +37,8 @@ describe('/agents', () => {
         name: 'Trợ lý Đơn hàng',
         tool: 'ChatGPT',
         ownerUserId: o.member2.userId,
-        placement: 'connect_only',
+        placement: 'new_machine',
+        hostId: o.hostIds[0],
         scopes: { web: ['*.minhan.vn'] },
       },
     });

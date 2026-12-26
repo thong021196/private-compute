@@ -2,9 +2,9 @@
  * Proxmox VE driver (REST API, API-token auth `PVEAPIToken=user@realm!tokenid=secret`).
  *
  * VM lifecycle: clone template → set cores/memory → grow disk → start → wait for the QEMU
- * guest agent → create the user through the in-guest connector. Asynchronous calls return a
+ * guest agent → set the account's password. Asynchronous calls return a
  * UPID which is polled at /nodes/{node}/tasks/{upid}/status until `status=stopped`.
- * Agent actions use the guest agent (file-read/file-write/exec) and `sendkey`.
+ * Inside Ubuntu computers `pc-host guest` does the work (see install-host-agent.sh --template); on Windows, PowerShell.
  */
 import { randomBytes } from 'node:crypto';
 import {
@@ -12,18 +12,28 @@ import {
   type BackupListResult,
   type BackupResult,
   type Capacity,
-  DESKTOP_PORTS,
-  type DesktopService,
   type InventoryItem,
-  MAX_FILE_CONTENT,
   PROVISION_STEPS,
+  RDP_PORT,
   RESTORE_STEPS,
   type RestoreFileResult,
   type RestoreVmResult,
+  type TemplateItem,
   type ToolName,
 } from '@pc/protocol';
+import type { GuestRequest } from '../desktop/guest';
+import { openAnswer } from '../desktop/socket';
 import { formEncode, httpRequest } from '../http';
-import { type Driver, DriverError, type ProgressFn, type RestoreVmInput, sleep, type VmSpec } from './types';
+import {
+  type Driver,
+  DriverError,
+  type GuestAccount,
+  type ProgressFn,
+  type RestoreVmInput,
+  sleep,
+  type VmSpec,
+} from './types';
+import { windowsAccountScript, windowsUnpackScript } from './windows-guest';
 
 export interface ProxmoxOptions {
   baseUrl: string; // https://pve.example:8006
@@ -32,14 +42,12 @@ export interface ProxmoxOptions {
   tokenSecret: string;
   storage?: string; // VM disk storage (default local-lvm)
   backupStorage?: string; // vzdump target (default local)
-  defaultTemplate?: string; // template vmid used when the job carries none
   namePrefix?: string; // default "pc-"
   ca?: string;
   insecureTls?: boolean;
   pollMs?: number; // task poll interval (default 1000)
   taskTimeoutMs?: number; // default 30 min
   guestAgentTimeoutMs?: number; // default 5 min
-  connectorPath?: { linux: string; windows: string };
   /** Disk bus/slot that is grown on resize (default scsi0). */
   disk?: string;
   /** Largest single-file/folder restore streamed into a guest (default 64 MiB; restore the machine for more). */
@@ -47,48 +55,6 @@ export interface ProxmoxOptions {
 }
 
 type Params = Record<string, string | number | boolean | (string | number)[] | undefined>;
-
-const KEY_MAP: Record<string, string> = {
-  ctrl: 'ctrl',
-  control: 'ctrl',
-  alt: 'alt',
-  shift: 'shift',
-  meta: 'meta_l',
-  win: 'meta_l',
-  cmd: 'meta_l',
-  super: 'meta_l',
-  enter: 'ret',
-  return: 'ret',
-  esc: 'esc',
-  escape: 'esc',
-  tab: 'tab',
-  space: 'spc',
-  backspace: 'backspace',
-  delete: 'delete',
-  del: 'delete',
-  insert: 'insert',
-  home: 'home',
-  end: 'end',
-  pageup: 'pgup',
-  pagedown: 'pgdn',
-  up: 'up',
-  down: 'down',
-  left: 'left',
-  right: 'right',
-};
-
-/** Maps ["ctrl","s"] → "ctrl-s" (qemu key names). */
-export function toQemuKeys(keys: string[]): string {
-  return keys
-    .map((k) => {
-      const l = k.toLowerCase();
-      if (KEY_MAP[l]) return KEY_MAP[l];
-      if (/^[a-z0-9]$/.test(l)) return l;
-      if (/^f([1-9]|1[0-2])$/.test(l)) return l;
-      throw new DriverError('INVALID', `unsupported key "${k}"`);
-    })
-    .join('-');
-}
 
 /** Parses the node name out of a UPID (UPID:node:pid:pstart:starttime:type:id:user:). */
 export function upidNode(upid: string): string | null {
@@ -120,6 +86,19 @@ const PVE_TYPE: Record<string, BackupEntry['type']> = { d: 'dir', v: 'dir', f: '
 const NOT_PBS_RE =
   /not .*proxmox backup server|not a pbs|file.restore.*(not|un)supported|no such (method|path)|not implemented/i;
 
+/** The guest agent accepts 64 KiB of input per command. */
+const CHUNK = 60_000;
+const GUEST = '/usr/local/bin/pc-host';
+
+/** "/drive-scsi0.img.fidx/part/1/home/pc/a.txt" → "/home/pc/a.txt" on the disk that holds it. */
+export function guestPathOf(p: string): string {
+  const m = /^\/[^/]+\.fidx\/(?:part\/\d+|lvm\/[^/]+\/[^/]+|zpool\/[^/]+|raw)(\/.+)$/.exec(p);
+  if (!m) throw new DriverError('INVALID', 'pick a file or a folder inside the backup');
+  return m[1] as string;
+}
+
+const OS_NAME: Record<string, string> = { win11: 'Windows 11', win10: 'Windows 10', l26: 'Ubuntu' };
+
 export function dnsName(prefix: string, raw: string): string {
   const slug = raw
     .normalize('NFD')
@@ -134,8 +113,7 @@ export function dnsName(prefix: string, raw: string): string {
 
 export class ProxmoxDriver implements Driver {
   readonly platform = 'proxmox' as const;
-  private readonly o: Required<Omit<ProxmoxOptions, 'ca' | 'defaultTemplate'>> &
-    Pick<ProxmoxOptions, 'ca' | 'defaultTemplate'>;
+  private readonly o: Required<Omit<ProxmoxOptions, 'ca'>> & Pick<ProxmoxOptions, 'ca'>;
   private ips = new Map<string, string>();
   private osType = new Map<string, string>();
 
@@ -148,10 +126,6 @@ export class ProxmoxDriver implements Driver {
       pollMs: 1000,
       taskTimeoutMs: 30 * 60_000,
       guestAgentTimeoutMs: 5 * 60_000,
-      connectorPath: {
-        linux: '/usr/local/bin/pc-connector',
-        windows: 'C:\\Program Files\\PrivateCompute\\pc-connector.exe',
-      },
       disk: 'scsi0',
       maxFileRestoreBytes: 64 * 1024 * 1024,
       ...opts,
@@ -279,13 +253,35 @@ export class ProxmoxDriver implements Driver {
       });
   }
 
-  async desktopTarget(ref: string, service: DesktopService) {
+  /** Every Proxmox template that has the guest agent switched on: without it a new computer cannot be set up. */
+  async templates(): Promise<TemplateItem[]> {
+    const list = await this.api<{ vmid: number; template?: number }[]>('GET', this.nodePath('/qemu'));
+    const found: TemplateItem[] = [];
+    for (const { vmid, template } of list) {
+      if (!template) continue;
+      const cfg = await this.api<{ name?: string; ostype?: string; agent?: string | number; description?: string }>(
+        'GET',
+        this.vmPath(String(vmid), '/config'),
+      );
+      if (!/^(1|enabled=1)/.test(String(cfg.agent ?? ''))) continue;
+      const ostype = cfg.ostype ?? 'l26';
+      found.push({
+        ref: String(vmid),
+        name: (cfg.name ?? `Template ${vmid}`).slice(0, 100),
+        os: OS_NAME[ostype] ?? (/^w/.test(ostype) ? 'Windows' : 'Linux'),
+        apps: (cfg.description ?? '').trim().split('\n')[0]?.slice(0, 200) ?? '',
+      });
+    }
+    return found;
+  }
+
+  async desktopTarget(ref: string) {
     const st = await this.vmStatus(ref);
     if (st.status !== 'running') throw new DriverError('NOT_RUNNING', 'The computer is not running.');
     const ip = await this.guestIp(ref); // live: the address can change while the agent runs
     if (!ip) throw new DriverError('TIMEOUT', 'The computer has no network address yet. It may still be starting.');
     this.ips.set(ref, ip);
-    return { host: ip, port: DESKTOP_PORTS[service] };
+    return { host: ip, port: RDP_PORT };
   }
 
   // ---------- lifecycle ----------
@@ -306,9 +302,8 @@ export class ProxmoxDriver implements Driver {
 
   async createVm(spec: VmSpec, onProgress: ProgressFn) {
     const [reserve, disk, boot, user] = PROVISION_STEPS;
-    const template = spec.templateRef && /^\d+$/.test(spec.templateRef) ? spec.templateRef : this.o.defaultTemplate;
-    if (!template)
-      throw new DriverError('INVALID', 'no Proxmox template configured for this machine', 'TEMPLATE_MISSING');
+    const template = spec.templateRef ?? '';
+    if (!/^\d+$/.test(template)) throw new DriverError('INVALID', 'this template has no VM number', 'TEMPLATE_MISSING');
 
     onProgress(reserve.key, reserve.progress);
     const cap = await this.capacity();
@@ -348,24 +343,11 @@ export class ProxmoxDriver implements Driver {
 
       onProgress(boot.key, boot.progress);
       await this.waitTask(await this.api('POST', this.vmPath(vmid, '/status/start')));
-      await this.waitForGuestAgent(vmid);
-      const ip = await this.guestIp(vmid);
-      if (ip) this.ips.set(vmid, ip);
+      const ip = await this.waitForBoot(vmid);
 
       onProgress(user.key, user.progress);
-      if (spec.userEmail) {
-        const res = await this.exec(vmid, [
-          await this.connector(vmid),
-          'add-user',
-          '--email',
-          spec.userEmail,
-          '--name',
-          spec.userName ?? spec.userEmail,
-        ]);
-        if (res.exitCode !== 0)
-          throw new DriverError('BACKEND', `could not create the user account: ${res.stderr.trim()}`);
-      }
-      return { externalRef: vmid, ...(ip ? { ip } : {}) };
+      if (spec.account) await this.setAccount(vmid, spec.account);
+      return { externalRef: vmid, ip };
     } catch (e) {
       await this.delete(vmid).catch(() => undefined); // best-effort cleanup of the half-created VM
       throw e;
@@ -382,6 +364,22 @@ export class ProxmoxDriver implements Driver {
         if (Date.now() > deadline) throw new DriverError('TIMEOUT', 'the machine did not report back (guest agent)');
         if (e instanceof DriverError && (e.code === 'DENIED' || e.errorCode === 'AUTH_FAILED')) throw e;
       }
+      await sleep(this.o.pollMs);
+    }
+  }
+
+  /** Until the computer can be opened: its guest agent answers and it has an address. */
+  private async waitForBoot(vmid: string): Promise<string> {
+    await this.waitForGuestAgent(vmid);
+    const deadline = Date.now() + this.o.guestAgentTimeoutMs;
+    for (;;) {
+      const ip = await this.guestIp(vmid);
+      if (ip) {
+        this.ips.set(vmid, ip);
+        return ip;
+      }
+      if (Date.now() > deadline)
+        throw new DriverError('TIMEOUT', 'the machine got no network address (is there a DHCP server on its network?)');
       await sleep(this.o.pollMs);
     }
   }
@@ -541,9 +539,8 @@ export class ProxmoxDriver implements Driver {
   }
 
   /**
-   * Restores a file or folder into the running guest: the archive is streamed to the in-guest connector in chunks
-   * (guest-agent exec input) and unpacked by `pc-connector restore-archive`, which maps the archive path to the
-   * guest's volume, creates "<folderName>" (or "<folderName> (2)" …) next to the original and never overwrites.
+   * Restores a file or folder into the running guest: the archive is copied in through the guest agent and unpacked
+   * into "<folderName>" (or "<folderName> (2)" …) next to the original; nothing is overwritten.
    */
   async restoreFile(
     ref: string,
@@ -555,39 +552,33 @@ export class ProxmoxDriver implements Driver {
     onProgress(RESTORE_STEPS.opening_backup, 15);
     const archive = await this.downloadFromBackup(input.location, input.path);
     onProgress(RESTORE_STEPS.copying_files, 40);
-    const win = await this.isWindows(ref);
-    const conn = win ? this.o.connectorPath.windows : this.o.connectorPath.linux;
-    const tmp = win
-      ? `C:\\Windows\\Temp\\pc-restore-${randomBytes(6).toString('hex')}.tar`
-      : `/tmp/pc-restore-${randomBytes(6).toString('hex')}.tar`;
-    const CHUNK = 45 * 1024;
-    for (let off = 0; off < archive.length || off === 0; off += CHUNK) {
-      const part = archive.subarray(off, off + CHUNK).toString('base64');
-      const r = await this.exec(ref, [conn, 'append-file', '--base64', tmp], { input: part, timeoutMs: 60_000 });
-      if (r.exitCode !== 0) throw new DriverError('BACKEND', r.stderr.trim() || `connector exit code ${r.exitCode}`);
-      if (archive.length === 0) break;
-      onProgress(
-        RESTORE_STEPS.copying_files,
-        40 + Math.round((Math.min(off + CHUNK, archive.length) / archive.length) * 45),
+    const archive64 = archive.toString('base64');
+    const sent = (share: number) => onProgress(RESTORE_STEPS.copying_files, 40 + Math.round(share * 45));
+    const guestPath = guestPathOf(input.path);
+    if (!(await this.isWindows(ref))) {
+      const file = await this.upload(ref, archive64, sent);
+      return (await this.askGuest(
+        ref,
+        { do: 'unpack', file, path: guestPath, folderName: input.folderName },
+        10 * 60_000,
+      )) as RestoreFileResult;
+    }
+    const file = `C:\\Windows\\Temp\\pc-${randomBytes(8).toString('hex')}`;
+    for (let at = 0; at < archive64.length; at += CHUNK) {
+      await this.powershell(
+        ref,
+        `[IO.File]::AppendAllText('${file}', [Console]::In.ReadToEnd())`,
+        archive64.slice(at, at + CHUNK),
       );
+      sent(Math.min(1, (at + CHUNK) / archive64.length));
     }
-    const r = await this.exec(
+    const answer = await this.powershell(
       ref,
-      [conn, 'restore-archive', '--archive', tmp, '--source', input.path, '--folder', input.folderName],
-      { timeoutMs: 10 * 60_000 },
+      windowsUnpackScript,
+      b64(JSON.stringify({ file, path: guestPath, folderName: input.folderName })),
+      10 * 60_000,
     );
-    if (r.exitCode !== 0) throw new DriverError('BACKEND', r.stderr.trim() || `connector exit code ${r.exitCode}`);
-    let out: Partial<RestoreFileResult> = {};
-    try {
-      out = JSON.parse(r.stdout) as Partial<RestoreFileResult>;
-    } catch {
-      throw new DriverError('BACKEND', 'unexpected answer from the connector');
-    }
-    return {
-      restoredTo: String(out.restoredTo ?? ''),
-      bytes: Number(out.bytes) || archive.length,
-      items: Number(out.items) || 1,
-    };
+    return JSON.parse(Buffer.from(answer, 'base64').toString('utf8')) as RestoreFileResult;
   }
 
   /**
@@ -614,9 +605,7 @@ export class ProxmoxDriver implements Driver {
       );
       onProgress(RESTORE_STEPS.starting, 85);
       await this.start(vmid);
-      await this.waitForGuestAgent(vmid);
-      const ip = await this.guestIp(vmid);
-      if (ip) this.ips.set(vmid, ip);
+      const ip = await this.waitForBoot(vmid);
       this.osType.delete(vmid);
       return { externalRef: vmid, ...(ip ? { ip } : {}) };
     }
@@ -647,10 +636,8 @@ export class ProxmoxDriver implements Driver {
       );
       onProgress(RESTORE_STEPS.starting, 85);
       await this.start(vmid);
-      await this.waitForGuestAgent(vmid);
-      const ip = await this.guestIp(vmid);
-      if (ip) this.ips.set(vmid, ip);
-      return { externalRef: vmid, ...(ip ? { ip } : {}) };
+      const ip = await this.waitForBoot(vmid);
+      return { externalRef: vmid, ip };
     } catch (e) {
       await this.delete(vmid).catch(() => undefined);
       throw e;
@@ -666,10 +653,6 @@ export class ProxmoxDriver implements Driver {
       this.osType.set(vmid, t);
     }
     return /^(win|w2k)/.test(t);
-  }
-
-  private async connector(vmid: string) {
-    return (await this.isWindows(vmid)) ? this.o.connectorPath.windows : this.o.connectorPath.linux;
   }
 
   async exec(
@@ -697,97 +680,59 @@ export class ProxmoxDriver implements Driver {
     }
   }
 
+  /**
+   * Asks the Private Compute service inside an Ubuntu computer (`pc-host guest`, which the template contains). Requests
+   * and answers are base64: the guest agent interface is only reliable for ASCII, and takes 64 KiB at a time.
+   */
+  private async askGuest(ref: string, request: GuestRequest, timeoutMs = 60_000): Promise<unknown> {
+    const input = b64(JSON.stringify(request));
+    let r: Awaited<ReturnType<typeof this.exec>>;
+    if (input.length <= CHUNK) r = await this.exec(ref, [GUEST, 'guest'], { input, timeoutMs });
+    else {
+      const file = await this.upload(ref, input);
+      r = await this.exec(ref, ['/bin/sh', '-c', `${GUEST} guest <"$0"; rc=$?; rm -f "$0"; exit $rc`, file], {
+        timeoutMs,
+      });
+    }
+    if (r.exitCode === 127) throw new DriverError('UNSUPPORTED', 'this computer was not made from an Ubuntu template');
+    if (r.exitCode !== 0) throw new DriverError('BACKEND', r.stderr.trim().slice(0, 300) || `exit code ${r.exitCode}`);
+    return openAnswer(Buffer.from(r.stdout, 'base64').toString('utf8'));
+  }
+
+  /** Writes text into a new root-only file of an Ubuntu computer. */
+  private async upload(ref: string, text: string, onSent?: (share: number) => void): Promise<string> {
+    const file = `/run/pc-${randomBytes(8).toString('hex')}`;
+    for (let at = 0; at < text.length; at += CHUNK) {
+      const input = text.slice(at, at + CHUNK);
+      const r = await this.exec(ref, ['/bin/sh', '-c', 'umask 077; cat >>"$0"', file], { input });
+      if (r.exitCode !== 0) throw new DriverError('BACKEND', r.stderr.trim() || 'could not copy into the computer');
+      onSent?.(Math.min(1, (at + CHUNK) / text.length));
+    }
+    return file;
+  }
+
+  /** Windows needs nothing installed: every Windows has PowerShell. */
+  private async powershell(ref: string, script: string, input: string, timeoutMs = 120_000): Promise<string> {
+    const encoded = Buffer.from(script, 'utf16le').toString('base64');
+    const r = await this.exec(ref, ['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], {
+      input,
+      timeoutMs,
+    });
+    if (r.exitCode !== 0) throw new DriverError('BACKEND', r.stderr.trim().slice(0, 300) || `exit code ${r.exitCode}`);
+    return r.stdout.trim();
+  }
+
+  private async setAccount(ref: string, account: GuestAccount) {
+    if (await this.isWindows(ref)) await this.powershell(ref, windowsAccountScript, JSON.stringify(account));
+    else await this.askGuest(ref, { do: 'account', ...account });
+  }
+
+  /** AI agents work on the desktop of Ubuntu computers. */
   async action(ref: string, tool: ToolName, args: Record<string, unknown>): Promise<unknown> {
     const st = await this.vmStatus(ref);
     if (st.status !== 'running') throw new DriverError('NOT_RUNNING', 'machine is not running');
-    const win = await this.isWindows(ref);
-    const conn = win ? this.o.connectorPath.windows : this.o.connectorPath.linux;
-    const run = async (cmd: string[], input?: string, timeoutMs?: number) => {
-      const r = await this.exec(ref, cmd, { input, timeoutMs });
-      if (r.exitCode !== 0) throw new DriverError('BACKEND', r.stderr.trim() || `exit code ${r.exitCode}`);
-      return r.stdout;
-    };
-    switch (tool) {
-      case 'screenshot': {
-        const b64 = (await run([conn, 'screenshot', '--format', 'png-base64'])).trim();
-        return { mimeType: 'image/png', data: b64 };
-      }
-      case 'click':
-        await run([
-          conn,
-          'click',
-          String(args.x),
-          String(args.y),
-          String(args.button ?? 'left'),
-          args.double ? '2' : '1',
-        ]);
-        return { clicked: { x: args.x, y: args.y, button: args.button ?? 'left' } };
-      case 'type_text':
-        await run([conn, 'type', '--stdin'], String(args.text));
-        return { typed: String(args.text).length };
-      case 'press_keys': {
-        const key = toQemuKeys(args.keys as string[]);
-        await this.api('PUT', this.vmPath(ref, '/sendkey'), { key });
-        return { pressed: args.keys };
-      }
-      case 'list_files': {
-        const p = String(args.path);
-        const out = await run(
-          win ? [conn, 'list', p] : ['find', p, '-mindepth', '1', '-maxdepth', '1', '-printf', '%y\\t%s\\t%T@\\t%f\\n'],
-        );
-        if (win) return { path: p, entries: JSON.parse(out || '[]') };
-        const entries = out
-          .split('\n')
-          .filter(Boolean)
-          .map((line) => {
-            const [t, size, mtime, ...name] = line.split('\t');
-            return {
-              name: name.join('\t'),
-              type: t === 'd' ? 'dir' : t === 'f' ? 'file' : 'other',
-              size: Number(size) || 0,
-              modifiedAt: new Date(Number(mtime) * 1000).toISOString(),
-            };
-          })
-          .sort((a, b) => a.name.localeCompare(b.name));
-        return { path: p, entries };
-      }
-      case 'read_file': {
-        const r = await this.api<{ content: string; truncated?: number | boolean }>(
-          'GET',
-          this.vmPath(ref, '/agent/file-read'),
-          {
-            file: String(args.path),
-          },
-        );
-        if (r.truncated || Buffer.byteLength(r.content) > MAX_FILE_CONTENT) {
-          throw new DriverError('INVALID', 'file is larger than 1 MiB');
-        }
-        return { path: args.path, content: r.content, size: Buffer.byteLength(r.content) };
-      }
-      case 'write_file': {
-        const content = String(args.content);
-        if (Buffer.byteLength(content) > 60 * 1024) {
-          // The guest agent caps file-write at 60 KiB per call: stream larger files through the connector.
-          await run([conn, 'write', String(args.path)], content, 60_000);
-        } else {
-          await this.api('POST', this.vmPath(ref, '/agent/file-write'), { file: String(args.path), content });
-        }
-        return { path: args.path, bytes: Buffer.byteLength(content) };
-      }
-      case 'move_to_trash':
-        await run(win ? [conn, 'trash', String(args.path)] : ['gio', 'trash', '--', String(args.path)]);
-        return { path: args.path, trashed: true };
-      case 'run_command': {
-        const cmd = win ? ['cmd.exe', '/d', '/c', String(args.command)] : ['/bin/sh', '-c', String(args.command)];
-        return this.exec(ref, cmd, { timeoutMs: (Number(args.timeoutSec) || 30) * 1000 });
-      }
-      case 'open_url':
-        await run(
-          win ? ['rundll32.exe', 'url.dll,FileProtocolHandler', String(args.url)] : ['xdg-open', String(args.url)],
-        );
-        return { opened: args.url };
-      default:
-        throw new DriverError('UNSUPPORTED', `unknown tool ${String(tool)}`);
-    }
+    if (await this.isWindows(ref)) throw new DriverError('UNSUPPORTED', 'AI agents can use Ubuntu computers only');
+    const limit = tool === 'run_command' ? (Number(args.timeoutSec) || 30) * 1000 + 15_000 : 60_000;
+    return this.askGuest(ref, { do: 'action', tool, args }, limit);
   }
 }

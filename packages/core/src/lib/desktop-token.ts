@@ -25,7 +25,7 @@ export function decryptDesktopToken<T = unknown>(token: string, key: Buffer = de
 }
 
 export interface DesktopTokenPayload {
-  connection: { type: 'rdp' | 'vnc' | 'ssh'; settings: Record<string, string | number | boolean> };
+  connection: { type: 'rdp'; settings: Record<string, string | number | boolean> };
   machineId: string;
   hostId: string | null;
   userId: string;
@@ -38,8 +38,12 @@ export interface DesktopTokenPayload {
   sid: string | null;
   /** Epoch ms after which an accepted view/control session must end; null = no limit. */
   until: number | null;
+  /** A screen without input for this long is closed; null while only watching. */
+  idleMinutes: number | null;
   /** True: this person watches the owner's live session and must never sign in on their own (consent views). */
   joinOnly: boolean;
+  /** Ask for a user name and password even when the system has an account for this computer. */
+  askSignIn: boolean;
   /** Expiry, epoch milliseconds. The gateway must reject tokens after this instant. */
   exp: number;
   jti: string;

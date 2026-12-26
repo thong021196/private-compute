@@ -1,6 +1,7 @@
 import 'server-only';
 import {
   createT,
+  formatBytes,
   formatCalendar,
   formatDate,
   formatDateTime,
@@ -44,6 +45,7 @@ export function serverFmt(locale: Locale, timeZone: string) {
   return {
     num: (n: number) => formatNumber(n, locale),
     dec: (n: number, d = 1) => formatDecimal(n, locale, d),
+    bytes: (n: number) => formatBytes(n, locale),
     ram: (mb: number) => formatRam(mb, locale),
     disk: (gb: number) => formatDisk(gb, locale),
     date: (d: string | Date) => formatDate(d, locale, timeZone),

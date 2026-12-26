@@ -50,10 +50,15 @@ restore() {
   age -d -i "$key" "$file" | tar -C "$work" -xf -
   systemctl stop private-compute-web private-compute-gateway
   install -m 0640 -o root -g privatecompute "$work/env" "$ENV_FILE"
-  chmod 0711 "$work" && chown postgres "$work/db.dump"
-  runuser -u postgres -- dropdb --if-exists --force pc
-  runuser -u postgres -- createdb -O privatecompute pc
-  runuser -u postgres -- pg_restore --exit-on-error --no-owner --role=privatecompute --dbname=pc "$work/db.dump"
+  DATABASE_URL="$(sed -n 's/^DATABASE_URL=//p' "$ENV_FILE")"
+  if [[ $DATABASE_URL == *host=/var/run/postgresql* ]]; then
+    chmod 0711 "$work" && chown postgres "$work/db.dump"
+    runuser -u postgres -- dropdb --if-exists --force pc
+    runuser -u postgres -- createdb -O privatecompute -T template0 -E UTF8 --locale=C.UTF-8 pc
+    runuser -u postgres -- pg_restore --exit-on-error --no-owner --role=privatecompute --dbname=pc "$work/db.dump"
+  else
+    pg_restore --exit-on-error --clean --if-exists --no-owner --dbname="$DATABASE_URL" "$work/db.dump"
+  fi
   systemctl start private-compute-gateway private-compute-web
   echo "restored $(basename "$file")"
 }

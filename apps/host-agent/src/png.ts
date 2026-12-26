@@ -51,21 +51,6 @@ export function encodePng(width: number, height: number, rgb: Uint8Array): Buffe
   ]);
 }
 
-/** Converts little-endian RGB565 (Hyper-V thumbnail format) to RGB888. */
-export function rgb565ToRgb(src: Uint8Array): Uint8Array {
-  const out = new Uint8Array((src.length / 2) * 3);
-  for (let i = 0, o = 0; i + 1 < src.length; i += 2, o += 3) {
-    const v = (src[i] ?? 0) | ((src[i + 1] ?? 0) << 8);
-    const r = (v >> 11) & 0x1f;
-    const g = (v >> 5) & 0x3f;
-    const b = v & 0x1f;
-    out[o] = (r << 3) | (r >> 2);
-    out[o + 1] = (g << 2) | (g >> 4);
-    out[o + 2] = (b << 3) | (b >> 2);
-  }
-  return out;
-}
-
 /**
  * Renders a simple synthetic desktop: background, a taskbar, a window whose title bar
  * colour encodes `seed`, and a cursor marker at the last click.

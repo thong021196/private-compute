@@ -87,7 +87,6 @@ export function Sidebar({ variant, org, orgs, user, counts = {}, crossLink }: Si
               count: counts.fleet,
               hash: true,
             },
-            { key: 'rollout', href: `${base}/ops#rollout`, icon: 'git', label: t('nav.opRollout'), hash: true },
           ];
   const isActive = (it: Item) => {
     if (it.hash) return false;

@@ -121,8 +121,9 @@
     },
     "backupMode": {
       "local": "On its server",
+      "files": "Files, encrypted, away from the computer",
       "none": "Not turned on",
-      "na": "Not applicable"
+      "na": "Not backed up"
     },
     "mfa": {
       "passkey": "Passkey",
@@ -168,7 +169,6 @@
     "opHealth": "Platform health",
     "opOrgs": "Organizations",
     "opFleet": "Customer servers",
-    "opRollout": "Releases",
     "switchOrg": "Switch organization",
     "yourOrgs": "Your organizations",
     "createOrg": "Create organization",
@@ -393,12 +393,12 @@
       "s1T": "Connect a server",
       "s1D": "Paste one command on a Windows or Linux server. The system checks the hardware for you.",
       "s2T": "Provision computers",
-      "s2D": "Pick a person, a template and a server with room. The computer is ready with its apps in about 3 minutes.",
+      "s2D": "Pick a person, a template and a server with room. The computer comes with its apps, ready in a few minutes.",
       "s2a": "Reserve CPU and RAM",
       "s2b": "Create the disk from a template",
       "s2c": "Email the invitation",
       "s3T": "Work from anywhere",
-      "s3D": "Employees open their computer in a browser. AI agents connect over MCP or SSH and work around the clock.",
+      "s3D": "Employees open their computer in a browser. AI agents connect over MCP and work around the clock.",
       "browser": "Browser",
       "app": "Installable app"
     },
@@ -427,7 +427,7 @@
       "consentT": "Screen viewing needs consent",
       "consentD": "The user accepts on their computer, always sees a banner, and every session is logged.",
       "aiT": "Least privilege for AI",
-      "aiD": "Each agent sees only the folders, apps and websites you allow.",
+      "aiD": "You choose what each agent may use: folders, websites, the screen, commands.",
       "backupT": "Nightly backups",
       "backupD": "Virtual computers are copied every night. Get back one file or the whole computer.",
       "dlpT": "Data stays inside",
@@ -453,9 +453,9 @@
       "q2": "Can compute.kong.ltd see our data?",
       "a2": "No. Computers and files live on your servers. Our operations team only sees health and usage numbers.",
       "q3": "Where do AI agents get data from?",
-      "a3": "Only from the folders, apps and websites you allow. What the AI processes follows the terms of the AI provider you choose.",
+      "a3": "From the folders and websites you allow and, if you let it use the screen, from whatever is open there. What the AI processes follows the terms of the AI provider you choose.",
       "q4": "Where are backups stored?",
-      "a4": "In the backup storage of your own server. Put it on a NAS or another machine so a failed server doesn’t take the copies with it. PCs people add themselves are not backed up.",
+      "a4": "In the backup storage of your own server. Put it on a NAS or another machine so a failed server doesn’t take the copies with it. Files on Ubuntu computers people add can be encrypted and backed up daily, once storage for them is set up.",
       "q5": "What if a server fails?",
       "a5": "You get an alert when it disconnects. Restore the computers from the latest copy on another server that can reach the same backup storage."
     },
@@ -516,12 +516,12 @@
       "t": "Backups",
       "s1": "Virtual computers on your servers are backed up every night. Set the time on the Backups page.",
       "s2": "To restore, open the computer’s page and go to its backups. Take back one file or the whole computer.",
-      "s3": "Office PCs and VPSs you add yourself are not backed up. Keep important files somewhere else too."
+      "s3": "Windows PCs you add yourself are not backed up. Files on added Ubuntu computers are backed up only when the Backups page says so. Keep important files somewhere else too."
     },
     "help": {
       "t": "When something goes wrong",
       "q1": "The sign-in code doesn’t arrive",
-      "a1": "Check the spam folder, then request a new code. Only the newest code works.",
+      "a1": "Check the spam folder, then request a new code. The three latest codes work until they expire.",
       "q2": "I lost my phone",
       "a2": "Sign in with a recovery code. No codes left? An admin can reset your sign-in from your page under People.",
       "q3": "A computer shows as disconnected",
@@ -602,8 +602,6 @@
       "sub": "You can change this later in Settings.",
       "name": "Organization name",
       "namePh": "Minh An Co.",
-      "slug": "Short name",
-      "slugHelp": "Used in the names of your AI agents. Lowercase letters, numbers and hyphens.",
       "create": "Create organization"
     },
     "done": {
@@ -865,7 +863,7 @@
       "granted": "Has access",
       "noteShared": "One person at a time. The next person sees the computer is busy.",
       "noteEmployee": "Employee computers have one user. To share, provision a shared computer.",
-      "noteAgent": "The AI agent only sees the folders, apps and websites it’s allowed."
+      "noteAgent": "The AI agent can only use what you allow: folders, websites, the screen, commands."
     },
     "consent": {
       "title": "View the screen to help",
@@ -907,10 +905,12 @@
       "blocked": "Off"
     },
     "bk": {
-      "physical": "Physical PCs aren’t backed up as a whole like virtual computers. To keep data safe, save files in a shared folder on the server or use Windows Backup.",
+      "physical": "This computer isn’t backed up. Keep a second copy of important files elsewhere.",
       "last": "Last backup",
       "notOn": "Backup not turned on",
       "where": "Stored",
+      "daily": "The person’s files, once a day while the computer is on",
+      "emptyFiles": "No backups yet. The first one starts within a few minutes while the computer is on.",
       "byPolicy": "Per company policy",
       "list": "Backups",
       "when": "When",
@@ -934,7 +934,7 @@
       "sizeRestart": "The computer restarts when the size changes",
       "resized": "Resizing. The computer will restart",
       "deleteT": "Delete computer",
-      "deleteVm": "Deletes the virtual computer and its disk. Backups are kept for 30 more days.",
+      "deleteVm": "Deletes the virtual computer and its disk. This can’t be undone here; copies already in the server’s backup storage stay there.",
       "deletePhys": "Removes the physical PC from compute.kong.ltd. The PC and its data stay intact.",
       "deleteLabel": "Type the computer name to confirm",
       "deleteBtn": "Delete computer",
@@ -962,6 +962,7 @@
       "whereNoteShort": "It goes into a new “Restored” folder next to the original. Nothing is overwritten.",
       "start": "Restore",
       "fileDone": "Restored to {path}",
+      "target": "Put it on",
       "needsRunning": "Turn the computer on first: files are copied into the running computer.",
       "vmTitle": "Restore the whole computer",
       "vmS1": "Choose a backup",
@@ -1010,20 +1011,17 @@
     "use": "Use this template",
     "noApps": "No extra software",
     "emptyT": "No templates yet",
-    "emptyD": "Create a template from a computer that already has your software installed.",
-    "create": "Create template",
-    "createHint": "The source image stays on your server",
-    "save": "Create template",
-    "created": "Created template {name}",
-    "name": "Name",
-    "namePh": "Office standard",
-    "os": "Operating system",
-    "apps": "Software included",
-    "appsPh": "Office, Zalo, Chrome, office printer",
-    "source": "Source image on the server",
-    "sourceHelp": "Proxmox: the template VM ID. Hyper-V: the path to the template .vhdx.",
-    "forAgents": "For AI agents",
-    "forAgentsD": "Shown first when provisioning a computer for an AI agent"
+    "emptyD": "Make one on your server as described below. It appears here by itself within a minute.",
+    "emptyMember": "Your admin prepares them on the server.",
+    "how": {
+      "title": "How to make a template",
+      "ubuntu": "Ubuntu, ready-made",
+      "ubuntuD": "Paste this in the shell of your Proxmox server. It downloads Ubuntu, installs a desktop and a browser and makes the template. It takes 10 to 30 minutes. AI agents need this one.",
+      "copy": "Copy command",
+      "windows": "Windows, with your own licence and software",
+      "proxmox": "Proxmox: set up a virtual machine with Windows Pro and the software people need, install the QEMU guest agent from the VirtIO drivers disc, turn on “QEMU Guest Agent” in its options, prepare it with Sysprep and choose “Convert to template”.",
+      "hyperv": "Hyper-V: prepare a virtual machine the same way and copy its .vhdx disk to C:\\ProgramData\\PrivateCompute\\Templates."
+    }
   },
   "provision": {
     "stepOf": "Step {n} of {total}",
@@ -1045,7 +1043,8 @@
       "agent": "AI agent",
       "agentD": "A dedicated computer where an AI agent works, with its own identity."
     },
-    "noTemplates": "No templates yet. Create one on the Templates tab first.",
+    "noTemplates": "No templates yet. The Templates tab shows how to make one.",
+    "noUbuntu": "AI agents need an Ubuntu computer, and there is no Ubuntu template yet. The Templates tab shows how to make one.",
     "noHosts": "No server connected yet. Connect a server first.",
     "noGroups": "No groups yet. Create one on the People page.",
     "hostOffline": "Disconnected, can’t create computers here right now",
@@ -1083,22 +1082,22 @@
       "backup": "Backup",
       "backupV": "Every night on this server"
     },
-    "eta": "Each computer takes about 3 minutes. You can close this window; the work keeps running and you’ll be notified.",
+    "eta": "It takes a few minutes, depending on the server’s disk. You can close this window; the work keeps running and the people get an email when their computer is ready.",
     "createOne": "Create computer",
     "createMany": "Create {count} computers",
     "runInBackground": "Close, keep running",
     "p1": "Reserve CPU and RAM on the server",
     "p2": "Create the disk from the template",
-    "p3": "Start the computer and install the connector",
+    "p3": "Start the computer",
     "p3s": "The computer reports in when ready",
-    "p4": "Set up the user’s account",
-    "p4s": "Sign in with the company account",
-    "p5": "Email the invitation to open it",
+    "p4": "Set up the account",
+    "p4s": "The browser signs in by itself, no password to remember",
+    "p5": "Email the people it is for",
     "p5s": "They can open it right away in a browser",
     "readyCount": "{ok} of {total} computers ready",
     "failed": "{count, plural, one {# computer couldn’t be created} other {# computers couldn’t be created}}: {error}",
-    "allReady": "Ready. The user has been emailed.",
-    "toastOne": "Created {name} and emailed the invitation",
+    "allReady": "Ready. The people it is for have been emailed.",
+    "toastOne": "Created {name}",
     "toastMany": "Created {count} computers for {group}",
     "toastPartial": "{ok} of {total} computers created. Check the ones that failed"
   },
@@ -1408,7 +1407,7 @@
     "emptyFilterT": "No agents match",
     "emptyFilterD": "Try another filter or search by the person in charge.",
     "p1T": "Least privilege.",
-    "p1D": "Agents only see the folders, apps and websites they’re allowed.",
+    "p1D": "You choose what an agent may use: folders, websites, the screen, commands.",
     "p2T": "Stop instantly.",
     "p2D": "The person in charge can pause, take over or stop at any time.",
     "p3T": "Always visible.",
@@ -1436,7 +1435,6 @@
       "inCharge": "In charge: {name}",
       "doing": "Working on",
       "assignedBy": "Assigned by {name}",
-      "trashNote": "The agent never deletes files permanently, it only moves them to the Trash. This limit is set on the Permissions tab.",
       "logEmpty": "Every action the agent takes, allowed or blocked, shows up here."
     },
     "live": {
@@ -1470,20 +1468,14 @@
       "addWeb": "Add website",
       "add": "Add",
       "limits": "Limits",
-      "trashOnly": "Move to Trash only, never delete permanently",
-      "trashOnlyD": "Applies to every folder",
       "hours": "Allowed hours",
       "hoursD": "Outside these hours the agent rests",
       "always": "All day",
       "office": "08:00 – 18:00",
-      "email": "Send email outside the company",
-      "emailD": "Each email is logged with its content",
+      "screen": "See and use the screen",
+      "screenD": "The agent can click and type anywhere on the screen. The folder and website limits don’t apply there.",
       "shell": "Run commands",
-      "shellD": "Allows the run_command tool. Off by default",
-      "apps": "Apps it can open",
-      "appsFoot": "Other apps won’t open",
-      "noApps": "No apps listed",
-      "addApp": "Add app",
+      "shellD": "Runs as the computer’s account. The folder and website limits don’t apply. Off by default.",
       "save": "Save permissions",
       "saved": "Permissions saved"
     },
@@ -1519,34 +1511,40 @@
         "ChatGPTD": "OpenAI · uses the screen and MCP",
         "HermesD": "Open source · runs continuously, good for recurring work",
         "Other": "Other AI",
-        "OtherD": "Any AI that can talk MCP or SSH"
+        "OtherD": "Any AI that can talk MCP"
       },
       "newMachine": "A new dedicated computer",
-      "newMachineD": "Created from the AI agent template on a server with room. The most common choice.",
-      "connectOnly": "Connect only, no screen",
-      "connectOnlyD": "The AI runs elsewhere and only uses folders and commands over MCP or SSH.",
+      "newMachineD": "Made from the Ubuntu template on a server with room. The most common choice.",
+      "existing": "A computer already added",
+      "existingD": "An Ubuntu computer somebody already uses. That person is in charge of the agent.",
+      "computer": "Computer",
+      "computerHelp": "Only Ubuntu computers that belong to someone. AI can’t use Windows computers yet.",
+      "noComputers": "No Ubuntu computer yet. Add one in Computers.",
       "host": "Server",
+      "noHosts": "No server with an Ubuntu template",
       "hostHelp": "A small computer: 2 vCPU · 4 GB RAM · 80 GB disk.",
       "employeeNote": "Employees who want their own AI on the computer they use can attach it from their page. That agent still shows up here, so you can watch and stop it.",
       "owner": "Person in charge",
       "webHelp": "Separate sites with commas. Leave empty to block the web.",
       "create": "Create agent",
       "pasteInto": "Paste this into {tool}’s MCP configuration. The token is shown only once.",
-      "machineCreating": "{name} is being created in the background, about 3 minutes."
+      "machineCreating": "{name} is being created in the background. It takes a few minutes."
     }
   },
   "backups": {
     "title": "Backups",
-    "sub": "Virtual computers are copied every night. Restore one file or the whole computer.",
+    "sub": "Virtual computers are copied every night: restore one file or the whole computer.",
     "runNow": "Back up now",
     "started": "Backing up {count, plural, one {# computer} other {# computers}}. People keep working as usual",
     "where": "Copies are kept in the backup storage of the server each computer runs on. Point that storage at a NAS or another machine so a failed server doesn’t take the copies with it. The system doesn’t delete old copies: set a limit on the storage itself.",
+    "computers": "Files on added Ubuntu computers are encrypted and copied once a day while the computer is on. Copies are kept for 7 days, 5 weeks and 6 months. Windows PCs aren’t backed up yet.",
+    "computersOff": "Computers people add themselves aren’t backed up: this installation has no storage for them yet.",
     "stat": {
       "last": "Last backup",
       "none": "No backup yet"
     },
     "sch": {
-      "title": "Schedule",
+      "title": "Virtual computers",
       "when": "Back up at",
       "daily": "Every day at 23:00",
       "twice": "Twice a day",
@@ -1561,9 +1559,9 @@
         "none": "Not run yet",
         "pending": "Waiting for tonight"
       },
-      "emptyT": "No virtual computers yet",
-      "emptyD": "Backups start automatically for every new computer.",
-      "foot": "{count, plural, one {# virtual computer} other {# virtual computers}}. Physical PCs aren’t backed up as a whole.",
+      "emptyT": "Nothing to back up yet",
+      "emptyD": "Virtual computers are backed up automatically.",
+      "foot": "{count, plural, one {# computer} other {# computers}}",
       "restoreLink": "Restore files from each computer’s page",
       "restore": "Restore",
       "restoreFor": "Restore {name}"
@@ -1823,9 +1821,6 @@
       "nameT": "Organization name",
       "nameD": "Shown on the sign-in page, invitation emails and invoices.",
       "nameFoot": "Up to 60 characters",
-      "slugT": "Short name",
-      "slugD": "Part of each AI agent’s identity. Everyone signs in at {host}.",
-      "slugFoot": "Lowercase letters, numbers and hyphens",
       "regionT": "Time zone and language",
       "timezone": "Time zone",
       "tzHcm": "GMT+7 · Ho Chi Minh City / Hanoi",
@@ -2019,6 +2014,7 @@
       "openT": "Opening computers",
       "openFoot": "Applies to every computer",
       "from": "Can be opened from",
+      "idle": "Close a computer’s screen when nobody touches it for",
       "cidrs": "Office networks",
       "cidrsD": "Public IP ranges of the office and company VPN, one per line (CIDR)",
       "selfAdd": "Let employees add their own office PC",
@@ -2031,10 +2027,7 @@
       "ask": "Always ask the user first",
       "askD": "Applies to every role, including the owner",
       "banner": "Always show a banner while someone is viewing",
-      "audit": "Log every viewing session",
-      "vendor": "Let the compute.kong.ltd team help remotely",
-      "vendorD": "Up to 24 hours, then turns off by itself. The support team still needs the user’s consent. Ask support to start a session.",
-      "vendorOn": "Allowed until {when}. The support team still needs the user’s consent."
+      "audit": "Log every viewing session"
     },
     "ai": {
       "title": "AI agents",
@@ -2042,8 +2035,7 @@
       "foot": "Applies to every AI agent",
       "attach": "Let employees attach AI to their own computer",
       "attachD": "The AI runs with that computer’s permissions and appears in the AI agents list",
-      "max": "Maximum AI per computer",
-      "blockWeb": "Block websites outside the allowlist"
+      "max": "Maximum AI per computer"
     },
     "billing": {
       "sub": "Only the owner can see billing.",
@@ -2089,7 +2081,6 @@
       "empty": "You’re not in charge of any AI yet. Attach one to your computer above.",
       "none": "No AI on this computer",
       "notAllowed": "Your company doesn’t allow attaching your own AI",
-      "runs247": "runs 24/7 on this computer",
       "stop": "Stop AI",
       "watch": "Watch the AI work",
       "hide": "Hide",
@@ -2097,29 +2088,20 @@
       "attachBtn": "Attach AI",
       "stepOf": "Step {n} of {total} · {machine}",
       "t1": "Name it and pick the AI",
-      "t2": "How it runs",
-      "t3": "24/7 and limits",
-      "t4": "Done",
+      "t2": "What it may use",
+      "t3": "Connect your AI",
       "name": "AI name",
       "defaultName": "{name}’s assistant",
       "tools": {
-        "hermes": "Open source, runs continuously on the computer",
-        "claude": "By Anthropic, runs in a terminal window",
-        "codex": "By OpenAI, runs in a terminal window",
-        "other": "Any agent that installs on Windows"
+        "hermes": "Open source, made for work that runs all day",
+        "claude": "By Anthropic",
+        "codex": "By OpenAI",
+        "other": "Any AI that can use MCP"
       },
-      "local": "Run right on this computer",
-      "localD": "Install the AI on {machine}. It keeps running when you close your laptop",
-      "mcp": "An outside AI connects over MCP",
-      "mcpD": "Claude or ChatGPT on the web, or another computer, controls this one",
-      "always": "Run 24/7, even when I close my laptop",
-      "alwaysD": "{machine} stays on, on the company server",
       "sees": "The AI can see",
       "docs": "My Documents folder · edit",
       "visible": "This AI appears in your company’s AI agents list. You’re in charge; admins can watch and stop it.",
-      "doneLocal": "{tool} is set up on {machine} as {name}. Give it tasks right on the computer.",
-      "tokenLocal": "The AI uses this connection to act on the computer. The token is shown only once.",
-      "pasteMcp": "Paste this into the MCP configuration of the AI you use. The token is shown only once."
+      "pasteMcp": "Paste this into the MCP configuration of the AI you use, on any computer. To work around the clock, that AI must stay running. The token is shown only once."
     },
     "folders": {
       "empty": "No shared folders yet.",
@@ -2189,7 +2171,8 @@
     "newCode": "Get a new code",
     "ok": "{name} is connected and can be opened from any browser.",
     "name": "Computer name",
-    "noBackup": "Office PCs aren’t backed up as a whole. Keep important files in a shared folder.",
+    "backup": "The files on this computer are backed up once a day.",
+    "noBackup": "This computer isn’t backed up. Keep a second copy of important files elsewhere.",
     "added": "Added {name}",
     "assignT": "Who uses this computer",
     "assignD": "Only this person can open it. Changing the person closes any open session.",
@@ -2206,12 +2189,12 @@
     },
     "linuxSteps": {
       "s1": "Run this command on that computer",
-      "s1d": "For a VPS, sign in to it over SSH as root first. The command installs the desktop, Google Chrome and the connection; it takes a few minutes.",
+      "s1d": "For a VPS: on your PC open PowerShell (Windows) or Terminal (Mac), type ssh root@ and the VPS’s IP address, press Enter and type its password. Then paste this command. It takes a few minutes.",
       "s2": "Note the user name and password it prints",
       "s2d": "They appear once, at the end. The person signs in to the computer with them.",
       "s3": "Leave the computer on",
       "s3d": "It appears here by itself. No port is opened on it.",
-      "needs": "Needs Ubuntu 24.04 and at least 4 GB of memory. Better for one person per computer."
+      "needs": "Needs Ubuntu 24.04, at least 4 GB of memory and 5 GB of free disk. Use a separate computer for each person, not a server that runs your website or other services: whoever opens it can reach them."
     }
   },
   "session": {
@@ -2262,12 +2245,13 @@
       "TIMEOUT": "The computer took too long to answer. Try again.",
       "NOT_IN_USE": "Nobody is using this computer right now, so there is no screen to watch. Try again when the person has it open.",
       "ENDED": "This session has ended.",
+      "IDLE": "Closed because nobody touched it for a while. The computer keeps running and everything is still open on it.",
       "SERVICE_DOWN": "The connection was interrupted. Try again in a moment.",
       "BUSY": "Someone signed in to this computer from another place, so this session was closed."
     },
     "cred": {
       "title": "Sign in to {name}",
-      "desc": "Use the account you sign in to that computer with. compute.kong.ltd never stores this password.",
+      "desc": "Use the account you sign in to that computer with. compute.kong.ltd does not store what you type here.",
       "user": "User name",
       "userHelp": "Windows company account: DOMAIN\\name",
       "password": "Password",
@@ -2289,40 +2273,12 @@
       "offline": "{count} disconnected",
       "allOnline": "All online"
     },
-    "slo": {
-      "title": "Service level objectives (SLO)",
-      "sub": "Live where measured here; the rest come from the load and uptime reports.",
-      "metric": "Metric",
-      "target": "Target",
-      "actual": "Actual",
-      "state": "Status",
-      "open": "Computers open successfully",
-      "openP95": "Time to open a computer, p95",
-      "le": "≤ {v}",
-      "latency": "Screen latency, p95",
-      "backup": "Nightly backups succeed",
-      "api": "Admin console response, p99",
-      "heartbeat": "Servers reporting on time",
-      "met": "Met",
-      "near": "Near the limit",
-      "inReport": "In scale report"
-    },
     "fleet": {
       "title": "Customer fleet",
       "online": "Servers online",
       "upToDate": "Organizations on the latest agent",
       "machinesPerHost": "Computers per server",
-      "foot": "From live heartbeats"
-    },
-    "ro": {
-      "title": "Server software release {v}",
-      "sub": "Rolled out in waves, outside each customer’s working hours. Stops automatically if errors exceed 0.1%.",
-      "latest": "Updated",
-      "waiting": "Waiting for their maintenance window",
-      "orgs": "{count} organizations",
-      "n1": "Updates run only outside working hours",
-      "n2": "No session is interrupted by an update",
-      "n3": "Servers report back right after updating"
+      "foot": "From what the servers report. To update a server’s software, run its install command again."
     },
     "searchHint": "Search by name or address",
     "search": "Search organizations",
@@ -2354,7 +2310,7 @@
       "since": "Customer since",
       "hostsOk": "{count} · all online",
       "hostsOff": "{count} · {off} disconnected",
-      "noAccess": "Support access: not granted. The customer must turn on “Let the compute.kong.ltd team help” in settings, for up to 24 hours, and the user still has to accept.",
+      "noAccess": "You see numbers only: this company’s screens and files can’t be opened from here.",
       "pick": "Select an organization to see details."
     }
   }

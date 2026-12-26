@@ -36,6 +36,18 @@ const guacdData: string[] = [];
 const mails: { to: string; subject: string; messageId: string }[] = [];
 
 const q = async <T>(text: string, params: unknown[] = []) => (await t.db.$client.query(text, params)).rows as T[];
+/** A template the mock server reported after it connected. */
+const templateOn = async (host: string, os: string) =>
+  (
+    await until(async () => {
+      const r = await q<{ id: string }>(
+        `select t.id from templates t join host_templates ht on ht.template_id = t.id
+         where ht.host_id = $1 and ht.source_ref like 'mock-%' and t.os like $2 limit 1`,
+        [host, `${os}%`],
+      );
+      return r[0];
+    })
+  ).id;
 
 beforeAll(async () => {
   t = await createTestDb();
@@ -168,7 +180,7 @@ describe('real core + PostgreSQL', () => {
   it('provisions a machine end to end: machines.provision → NOTIFY → run_job → mock VM → machine running', async () => {
     const res = await machines.provision(org.ctx.admin, {
       target: { type: 'user', userId: org.member.userId },
-      templateId: org.templateIds[0] as string,
+      templateId: await templateOn(hostId, 'Windows'),
       size: 'small',
       hostId,
     });
@@ -237,8 +249,12 @@ describe('real core + PostgreSQL', () => {
     );
     const r = await gw.mail.run();
     expect(r.ran).toBe(true);
-    expect(r.report).toMatchObject({ claimed: 1, sent: 1, failed: 0 });
-    expect(mails.at(-1)).toMatchObject({ to: 'lan@minhan.vn', subject: 'Mã đăng nhập Private Compute' });
+    // The other one tells the person whose computer was created above that it is ready.
+    expect(r.report).toMatchObject({ claimed: 2, sent: 2, failed: 0 });
+    expect(mails.map((m) => m.subject).sort()).toEqual([
+      expect.stringMatching(/^Máy tính của bạn ở .* đã sẵn sàng$/),
+      'Mã đăng nhập Private Compute',
+    ]);
     const [row] = await q<{ sent_at: Date | null; body: string }>('select sent_at, body from outbox where id = $1', [
       'out_gwtest1',
     ]);
@@ -274,13 +290,9 @@ describe('real core + PostgreSQL', () => {
       });
       agentId = a.agentId;
       token = a.token;
-      const [tpl] = await q<{ id: string }>(
-        "select id from templates where org_id = $1 and for_agents and os ilike '%ubuntu%' limit 1",
-        [org.orgId],
-      );
       const res = await machines.provision(org.ctx.admin, {
         target: { type: 'agent', agentId },
-        templateId: tpl?.id as string,
+        templateId: await templateOn(hostId, 'Ubuntu'),
         size: 'small',
         hostId,
       });
@@ -365,7 +377,7 @@ describe('real core + PostgreSQL', () => {
   it('maintenance deletes machines past the offboarding grace period and purges expired sessions', async () => {
     const res = await machines.provision(org.ctx.admin, {
       target: { type: 'user', userId: org.member2.userId },
-      templateId: org.templateIds[0] as string,
+      templateId: await templateOn(hostId, 'Windows'),
       size: 'small',
       hostId,
     });
@@ -420,7 +432,7 @@ describe('real core + PostgreSQL', () => {
       expect(check.payload).toMatchObject({
         machineId: m?.id,
         userId: org.member.userId,
-        connection: { type: expect.stringMatching(/rdp|vnc|ssh/) },
+        connection: { type: 'rdp' },
       });
     const open = (tok: string) =>
       new Promise<number | 'open'>((resolve) => {

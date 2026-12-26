@@ -57,8 +57,6 @@ M = {
     'sub': ('You can change this later in Settings.', 'Đổi được sau trong Cài đặt.'),
     'name': ('Organization name', 'Tên doanh nghiệp'),
     'namePh': ('Minh An Co.', 'Công ty Minh An'),
-    'slug': ('Short name', 'Tên ngắn'),
-    'slugHelp': ('Used in the names of your AI agents. Lowercase letters, numbers and hyphens.', 'Dùng trong tên định danh của AI agent. Chữ thường không dấu, số và dấu gạch ngang.'),
     'create': ('Create organization', 'Tạo doanh nghiệp'),
   },
   'done': {

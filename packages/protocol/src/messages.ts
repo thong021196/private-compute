@@ -41,6 +41,16 @@ export const inventoryItemSchema = z.object({
 });
 export type InventoryItem = z.infer<typeof inventoryItemSchema>;
 
+/** A prepared computer on the server that new computers are copied from. */
+export const templateItemSchema = z.object({
+  ref: z.string().min(1).max(500),
+  name: z.string().min(1).max(100),
+  os: z.string().min(1).max(80),
+  apps: z.string().max(200),
+});
+export type TemplateItem = z.infer<typeof templateItemSchema>;
+export const MAX_TEMPLATES = 200;
+
 /** Hard cap on inventory length per message (a single host never runs more VMs than this). */
 export const MAX_INVENTORY = 2000;
 
@@ -78,6 +88,8 @@ export const heartbeatSchema = z.object({
   cpuPct: z.number().min(0).max(100),
   diskUsedGb: z.number().int().min(0).max(10_000_000),
   inventory: z.array(inventoryItemSchema).max(MAX_INVENTORY).optional(),
+  /** Everything new computers can be made from; sent after connecting and when it changes. */
+  templates: z.array(templateItemSchema).max(MAX_TEMPLATES).optional(),
 });
 
 export const jobStatusSchema = z.enum(['running', 'succeeded', 'failed']);

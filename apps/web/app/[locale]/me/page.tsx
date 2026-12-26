@@ -156,13 +156,15 @@ export default async function MePage({ params }: { params: Promise<{ locale: str
                       <a href="#apps" className="btn btn-secondary">
                         {t('me.openApp')}
                       </a>
-                      {own && m.kind !== 'physical' ? (
-                        <MyRestoreFileButton machine={{ id: m.id, name: m.name, status: m.status, ramMb: m.ramMb }} />
+                      {own && m.backupMode !== 'na' ? (
+                        <MyRestoreFileButton
+                          machine={{ id: m.id, name: m.name, kind: m.kind, status: m.status, ramMb: m.ramMb }}
+                        />
                       ) : null}
                       {own && m.kind !== 'physical' ? <RestartIcon machine={m} /> : null}
                     </div>
                   </div>
-                  {own && m.kind === 'employee' ? (
+                  {own && m.kind !== 'agent' && m.aiCapable ? (
                     <div
                       style={{
                         display: 'flex',
@@ -200,7 +202,7 @@ export default async function MePage({ params }: { params: Promise<{ locale: str
                           >
                             <span className="small" style={{ flex: 1, minWidth: 0 }}>
                               <strong className="ai-t">{a.name}</strong> · {a.tool} ·{' '}
-                              {pol.ai.keepOn ? t('me.ai.runs247') : t(`common.agentStatus.${a.status}`)}
+                              {t(`common.agentStatus.${a.status}`)}
                             </span>
                             {a.owner.userId === userId && a.status !== 'stopped' ? (
                               <MyAgentToggle agent={a} action="stop" />

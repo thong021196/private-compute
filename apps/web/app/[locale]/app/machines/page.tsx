@@ -4,9 +4,9 @@ import { Suspense } from 'react';
 import { Icon } from '@/components/Icon';
 import { I18nProvider } from '@/components/i18n/I18nProvider';
 import { AddPcLauncher } from '@/components/machines/AddPc';
-import { CreateTemplate } from '@/components/machines/CreateTemplate';
 import { MachineTable } from '@/components/machines/MachineTable';
 import { ProvisionLauncher } from '@/components/machines/ProvisionWizard';
+import { TemplateHelp } from '@/components/machines/TemplateHelp';
 import { Header } from '@/components/shell/Header';
 import Link from '@/components/ui/Link';
 import { LinkTabs } from '@/components/ui/LinkTabs';
@@ -66,7 +66,7 @@ export default async function MachinesPage({
           </div>
           {manage ? (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {view === 'templates' ? <CreateTemplate /> : <AddPcLauncher gatewayUrl={publicUrls().gatewayUrl} admin />}
+              {view === 'all' ? <AddPcLauncher gatewayUrl={publicUrls().gatewayUrl} admin /> : null}
               <Suspense fallback={null}>
                 <ProvisionLauncher />
               </Suspense>
@@ -127,7 +127,7 @@ export default async function MachinesPage({
             {templates.length === 0 ? (
               <div className="card empty">
                 <div className="h3">{t('templates.emptyT')}</div>
-                <div className="small muted">{t('templates.emptyD')}</div>
+                <div className="small muted">{t(manage ? 'templates.emptyD' : 'templates.emptyMember')}</div>
               </div>
             ) : (
               <div className="grid g3">
@@ -135,8 +135,8 @@ export default async function MachinesPage({
                   <div className="card" key={tp.id}>
                     <div className="card-b">
                       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                        <span className={`otile${tp.forAgents ? ' ai' : ''}`}>
-                          <Icon name={tp.forAgents ? 'ai' : 'layers'} />
+                        <span className={`otile${tp.aiCapable ? ' ai' : ''}`}>
+                          <Icon name={tp.aiCapable ? 'ai' : 'layers'} />
                         </span>
                         <div style={{ minWidth: 0 }}>
                           <h2 className="h3">{tp.name}</h2>
@@ -163,6 +163,7 @@ export default async function MachinesPage({
                 ))}
               </div>
             )}
+            {manage ? <TemplateHelp gatewayUrl={publicUrls().gatewayUrl} open={templates.length === 0} /> : null}
           </>
         )}
       </main>

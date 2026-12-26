@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MockDriver } from '../src/drivers/mock';
 import { DriverError, type VmSpec } from '../src/drivers/types';
-import { crc32, encodePng, rgb565ToRgb } from '../src/png';
+import { crc32, encodePng } from '../src/png';
 import { Sandbox } from '../src/sandbox';
 
 const spec = (over: Partial<VmSpec> = {}): VmSpec => ({
@@ -15,9 +15,7 @@ const spec = (over: Partial<VmSpec> = {}): VmSpec => ({
   ramMb: 4096,
   diskGb: 80,
   templateRef: null,
-  kind: 'employee',
-  userEmail: 'lan@minhan.vn',
-  userName: 'Trần Lan',
+  account: null,
   ...over,
 });
 
@@ -34,12 +32,7 @@ describe('MockDriver', () => {
     const d = new MockDriver({ dataDir: dir, stepMs: 1 });
     const steps: [string, number][] = [];
     const res = await d.createVm(spec(), (s, p) => steps.push([s, p]));
-    expect(steps.map((s) => s[0])).toEqual([
-      'reserve_resources',
-      'create_disk',
-      'boot_install_connector',
-      'create_user',
-    ]);
+    expect(steps.map((s) => s[0])).toEqual(['reserve_resources', 'create_disk', 'start_computer', 'create_user']);
     expect(res.externalRef).toMatch(/^mock-1-/);
     expect(res.ip).toMatch(/^10\.20\./);
     const inv = await d.inventory();
@@ -63,7 +56,7 @@ describe('MockDriver', () => {
   it('refuses VMs that do not fit and cleans up after a failed step', async () => {
     const d = new MockDriver({ dataDir: dir, stepMs: 1, capacity: { ramMb: 8192 } });
     await expect(d.createVm(spec({ ramMb: 16384 }), () => {})).rejects.toMatchObject({ code: 'CAPACITY' });
-    d.setFailAtStep('boot_install_connector');
+    d.setFailAtStep('start_computer');
     await expect(d.createVm(spec(), () => {})).rejects.toThrow(/simulated failure/);
     expect(await d.inventory()).toEqual([]);
     expect(await fs.readdir(path.join(dir, 'vms'))).toEqual([]);
@@ -170,13 +163,6 @@ describe('png', () => {
     expect(png.subarray(12, 16).toString()).toBe('IHDR');
     expect(png.subarray(-8, -4).toString()).toBe('IEND');
     expect(() => encodePng(2, 2, new Uint8Array(3))).toThrow(/mismatch/);
-  });
-
-  it('converts RGB565 to RGB888', () => {
-    // pure red 0xF800, pure green 0x07E0, pure blue 0x001F (little endian)
-    expect([...rgb565ToRgb(new Uint8Array([0x00, 0xf8, 0xe0, 0x07, 0x1f, 0x00]))]).toEqual([
-      255, 0, 0, 0, 255, 0, 0, 0, 255,
-    ]);
   });
 });
 

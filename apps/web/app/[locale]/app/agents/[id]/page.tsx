@@ -140,12 +140,6 @@ export default async function AgentDetail({
                   ))}
                 </div>
               </section>
-              {a.scopes.trashOnly ? (
-                <div className="note ai">
-                  <Icon name="info" />
-                  <span>{t('agents.d.trashNote')}</span>
-                </div>
-              ) : null}
             </div>
           </div>
         ) : null}

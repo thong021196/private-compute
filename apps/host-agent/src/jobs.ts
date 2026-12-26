@@ -48,9 +48,7 @@ export async function executeJob(driver: Driver, job: JobSpec, emit: JobEmit): P
             ramMb: p.ramMb,
             diskGb: p.diskGb,
             templateRef: p.templateRef ?? null,
-            kind: p.kind,
-            userEmail: p.userEmail ?? null,
-            userName: p.userName ?? null,
+            account: p.account ?? null,
           },
           running,
         );
@@ -96,7 +94,7 @@ export async function executeJob(driver: Driver, job: JobSpec, emit: JobEmit): P
       case 'backup': {
         const p = backupPayloadSchema.parse(job.payload);
         running(JOB_STEPS.backing_up, 10);
-        const res = await driver.backup(p.externalRef);
+        const res = await driver.backup(p.externalRef, p.repository);
         ok({ ...res });
         return;
       }
@@ -115,7 +113,7 @@ export async function executeJob(driver: Driver, job: JobSpec, emit: JobEmit): P
         running(RESTORE_STEPS.preparing, 5);
         const res = await driver.restoreFile(
           p.externalRef,
-          { location: p.location, path: p.path, folderName: p.folderName },
+          { location: p.location, path: p.path, folderName: p.folderName, repository: p.repository },
           running,
         );
         ok({ ...res });

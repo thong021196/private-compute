@@ -23,7 +23,7 @@ export interface OutgoingMail {
   subject: string;
   text: string;
   html?: string;
-  messageId: string;
+  messageId?: string;
   headers: Record<string, string>;
 }
 

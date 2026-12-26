@@ -278,13 +278,11 @@ export function CreateGroup({ templates }: { templates: TemplateDto[] }) {
             <span className="lbl">{t('people.groups.template')}</span>
             <select className="input" value={tpl} onChange={(e) => setTpl(e.target.value)}>
               <option value="">{t('people.groups.noTemplate')}</option>
-              {templates
-                .filter((x) => !x.forAgents)
-                .map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.name}
-                  </option>
-                ))}
+              {templates.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
             </select>
           </label>
           <label className="set" style={{ padding: 0, border: 0, minHeight: 0 }}>

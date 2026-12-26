@@ -48,7 +48,13 @@ export { AGENT_TOKEN_PREFIX, agents } from './services/agents';
 export { audit } from './services/audit';
 export { auth, SESSION_COOKIE } from './services/auth';
 export { dueSlot, runScheduledBackups, SCHEDULE_HOURS, type ScheduleReport } from './services/backup-schedule';
-export { HOST_TOKEN_PREFIX, hosts, normalizeRegistrationCode } from './services/hosts';
+export {
+  type ComputerBackups,
+  computerBackups,
+  type Repository,
+  type RepositoryPass,
+} from './services/computer-backup';
+export { HOST_TOKEN_PREFIX, hosts, normalizeRegistrationCode, PC_REF } from './services/hosts';
 export { machines, SIZES } from './services/machines';
 export {
   createSmtpTransport,
@@ -61,7 +67,7 @@ export {
 } from './services/mailer';
 export { members } from './services/members';
 export { operator } from './services/operator';
-export { orgs, starterTemplates } from './services/orgs';
+export { orgs } from './services/orgs';
 export {
   BACKUP_LIST_AUDIENCE,
   type BackupBrowseRequest,

@@ -96,8 +96,9 @@ M = {
   },
   'backupMode': {
     'local': ('On its server', 'Trên máy chủ'),
+    'files': ('Files, encrypted, away from the computer', 'File, có mã hoá, lưu ngoài máy'),
     'none': ('Not turned on', 'Chưa bật'),
-    'na': ('Not applicable', 'Không áp dụng'),
+    'na': ('Not backed up', 'Không sao lưu'),
   },
   'mfa': {
     'passkey': ('Passkey', 'Passkey'),

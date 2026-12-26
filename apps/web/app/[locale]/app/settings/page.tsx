@@ -21,7 +21,6 @@ export default async function SettingsGeneral({ params }: { params: Promise<{ lo
   const org = await loadAdminShell().then((s) => s.org);
   const base = `/${locale}/app`;
   const manage = canManage(role);
-  const host = (process.env.APP_URL ?? 'http://localhost:3000').replace(/^https?:\/\//, '').replace(/\/$/, '');
   // The person who runs this installation (deploy/setup.sh asks for it).
   const supportEmail = process.env.ADMIN_EMAIL;
   return (
@@ -45,16 +44,6 @@ export default async function SettingsGeneral({ params }: { params: Promise<{ lo
               field="name"
               value={org.name}
               maxLength={60}
-              canEdit={manage}
-            />
-            <OrgFieldCard
-              id="org-slug"
-              title={t('settings.general.slugT')}
-              desc={t('settings.general.slugD', { host })}
-              foot={t('settings.general.slugFoot')}
-              field="slug"
-              value={org.slug}
-              maxLength={40}
               canEdit={manage}
             />
             <RegionCard timezone={org.timezone} locale={org.locale} canEdit={manage} />

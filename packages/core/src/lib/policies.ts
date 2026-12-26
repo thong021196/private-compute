@@ -9,7 +9,7 @@ export const MAX_OFFICE_CIDRS = 100;
 /** SPEC §4 default policies. */
 export function defaultPolicies(): OrgPolicies {
   return {
-    login: { requireMfa: true, passkey: true, totp: true, sms: false, sessionHours: 12 },
+    login: { requireMfa: true, passkey: true, totp: true, sessionHours: 12 },
     session: {
       clipboardOut: false,
       clipboardIn: true,
@@ -22,8 +22,8 @@ export function defaultPolicies(): OrgPolicies {
       selfAddPhysical: true,
       officeCidrs: [],
     },
-    remote: { alwaysAsk: true, banner: true, audit: true, vendorSupportUntil: null },
-    ai: { employeeAttach: true, maxPerMachine: 1, keepOn: true, blockWeb: true, recordDays: 30 },
+    remote: { alwaysAsk: true, banner: true, audit: true },
+    ai: { employeeAttach: true, maxPerMachine: 1 },
     backup: { schedule: 'daily_2300' },
   };
 }
@@ -33,7 +33,6 @@ const policiesSchema = z.strictObject({
     requireMfa: z.literal(true),
     passkey: z.boolean(),
     totp: z.boolean(),
-    sms: z.boolean(),
     sessionHours: z.union([z.literal(8), z.literal(12), z.literal(24)]),
   }),
   session: z.strictObject({
@@ -52,14 +51,10 @@ const policiesSchema = z.strictObject({
     alwaysAsk: z.literal(true),
     banner: z.literal(true),
     audit: z.literal(true),
-    vendorSupportUntil: z.iso.datetime({ offset: true }).nullable(),
   }),
   ai: z.strictObject({
     employeeAttach: z.boolean(),
     maxPerMachine: z.union([z.literal(1), z.literal(2), z.literal(3)]),
-    keepOn: z.boolean(),
-    blockWeb: z.literal(true),
-    recordDays: z.union([z.literal(0), z.literal(30)]),
   }),
   backup: z.strictObject({ schedule: z.enum(['daily_2300', 'twice_daily']) }),
 });
@@ -84,13 +79,20 @@ function deepMerge(base: unknown, patch: unknown): unknown {
 const policyCache = new Map<string, OrgPolicies>();
 const POLICY_CACHE_MAX = 5_000;
 
+/** `stored` over `defaults`, for the settings that exist today: ones since removed are still in older rows. */
+function overDefaults(defaults: Record<string, unknown>, stored: unknown): Record<string, unknown> {
+  if (!isPlainObject(stored)) return defaults;
+  return Object.fromEntries(
+    Object.entries(defaults).map(([k, d]) => [k, isPlainObject(d) ? overDefaults(d, stored[k]) : (stored[k] ?? d)]),
+  );
+}
+
 /** Stored settings merged over defaults (new keys appear for old orgs). */
 export function readPolicies(settings: unknown, orgId: string): OrgPolicies {
   const key = `${orgId}\u0000${JSON.stringify(settings ?? null)}`;
   const hit = policyCache.get(key);
   if (hit) return structuredClone(hit);
-  const merged = deepMerge(defaultPolicies(), isPlainObject(settings) ? settings : {});
-  const r = policiesSchema.safeParse(merged);
+  const r = policiesSchema.safeParse(overDefaults({ ...defaultPolicies() }, settings));
   const value = r.success ? (r.data as OrgPolicies) : defaultPolicies();
   if (policyCache.size >= POLICY_CACHE_MAX) policyCache.clear();
   policyCache.set(key, structuredClone(value));

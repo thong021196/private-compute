@@ -6,22 +6,11 @@ describe('office PC driver', () => {
   const d = new PcDriver({ rdpPort: 3390 });
   it('shares exactly this computer, on loopback, RDP only', async () => {
     expect(await d.inventory()).toEqual([{ externalRef: THIS_PC, status: 'running' }]);
-    expect(await d.desktopTarget(THIS_PC, 'rdp')).toEqual({ host: '127.0.0.1', port: 3390 });
-    await expect(d.desktopTarget('192.168.1.9', 'rdp')).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    await expect(d.desktopTarget(THIS_PC, 'ssh')).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    expect(await d.desktopTarget(THIS_PC)).toEqual({ host: '127.0.0.1', port: 3390 });
+    await expect(d.desktopTarget('192.168.1.9')).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
   it('runs nothing on the computer and never deletes or creates anything', async () => {
-    for (const op of [
-      'createVm',
-      'start',
-      'stop',
-      'restart',
-      'resize',
-      'delete',
-      'backup',
-      'restoreVm',
-      'action',
-    ] as const)
+    for (const op of ['createVm', 'start', 'stop', 'restart', 'resize', 'delete', 'backup', 'restoreVm'] as const)
       await expect((d[op] as () => Promise<unknown>)()).rejects.toMatchObject({ code: 'UNSUPPORTED' });
   });
   it('reports sane capacity', async () => {

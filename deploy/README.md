@@ -65,6 +65,19 @@ RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY=...
 
 Try it: `systemctl start private-compute-backup && journalctl -u private-compute-backup -n 5`.
 
+**Files of the Ubuntu computers people add** are not part of that. To back them up too, name a place for them in the same
+file and run `setup.sh` again:
+
+```sh
+PC_BACKUP_REMOTE=offsite:bucket-name/computers
+PC_BACKUP_QUOTA_GB=50
+```
+
+It uses the same `RCLONE_CONFIG_…` lines. Each computer uploads what changed once a day while it is on, encrypted with its
+own password. It can add copies but never delete them. The server drops old ones weekly and keeps 7 days, 5 weeks and 6
+months. Files are restored in the app, on the same computer or on the one that replaces it. The passwords are in the
+database, so the recovery key above opens these copies too. Copies of a removed computer are deleted after 30 days.
+
 **Restore**, on the same server or on a new one where `setup.sh` ran with the same domain:
 
 ```sh
@@ -72,6 +85,26 @@ sudo bash /opt/private-compute/app/deploy/backup.sh restore backup.tar.age recov
 ```
 
 This covers what Private Compute keeps (accounts, companies, permissions, audit log), not the computers people work on.
+
+### Several servers
+
+With two or more servers, one can fail or be restarted while people keep working. You need, all on one private network:
+
+- a PostgreSQL 16 database that has a standby of its own, such as a managed database. If it stops, everything stops;
+- a load balancer that has the HTTPS certificate for your domain, sends `X-Forwarded-For` and passes on WebSockets;
+- the servers, set up like this:
+
+```sh
+# the first one asks its questions once
+sudo bash deploy/setup.sh --database-url 'postgres://user:password@10.0.0.10/pc' --node-address 10.0.0.2
+# every other one gets a copy of the first one's /etc/private-compute/env, then
+sudo bash deploy/setup.sh --node-address 10.0.0.3
+```
+
+The load balancer sends to port 80 of each and checks `/api/v1/health`. No session affinity is needed: whichever server a
+request reaches passes it to the one that has the computer. When a server goes down, the computers' software connects to
+another one within seconds and open screens reconnect by themselves. **Only the load balancer and the servers may reach
+ports 80 and 4000**: use the provider's private network and firewall. Upgrade one server after the other.
 
 ## 2. Run it with Docker Compose
 
@@ -172,7 +205,7 @@ curl -fsSL https://gw.example.com/install/linux | sudo sh -s -- --code PCR-XXXX-
 
 The installer:
 
-1. installs Node.js 22 in `/opt/private-compute/node` (SHA-256 checked against nodejs.org);
+1. installs Node.js 22 in `/opt/pc-host/node` (SHA-256 checked against nodejs.org);
 2. downloads `pc-host` from the gateway (`/downloads/pc-host.mjs`, SHA-256 checked);
 3. on Proxmox VE creates the user `pc-host@pve` with roles `PVEVMAdmin`, `PVEDatastoreUser`, `PVEAuditor`
    (and `PVESDNUser` on PVE 8) and an API token, and trusts `/etc/pve/pve-root-ca.pem`;
@@ -181,7 +214,7 @@ The installer:
 
 Options: `--server URL`, `--name NAME`, `--platform proxmox|pc|mock`, `--pve-token-id ID --pve-token-secret SECRET`
 (use an existing token), `--pve-node`, `--pve-storage` (default `local-lvm`), `--pve-backup-storage` (default `local`),
-`--pve-template VMID`, `--no-service`, `--uninstall [--purge]`. Re-running the installer upgrades the agent.
+`--pve-bridge` (default `vmbr0`), `--no-service`, `--uninstall [--purge]`. Re-running the installer upgrades the agent.
 
 Day-to-day:
 
@@ -190,6 +223,28 @@ pc-host status                 # connection, last heartbeat, running jobs
 journalctl -u pc-host -f       # logs (JSON)
 systemctl restart pc-host
 ```
+
+#### Templates
+
+New computers are copies of a template. Whatever templates the server has appear in **Computers › Templates** by themselves.
+
+**Ubuntu**, made for you (10 to 30 minutes):
+
+```sh
+curl -fsSL https://gw.example.com/install/linux | sudo sh -s -- --ubuntu-template
+```
+
+It downloads Ubuntu 24.04's cloud image (checksum checked), installs the Xfce desktop, Google Chrome and the Private Compute
+service in it, and registers it as the Proxmox VE template `ubuntu-desktop`. Run it again for a fresh one. `--pve-storage` and
+`--pve-bridge` choose where its computers go.
+
+**Windows**, with your licence and software: set up a virtual machine with Windows Pro, install the QEMU guest agent from the
+VirtIO drivers disc, turn on *QEMU Guest Agent* in its options, run Sysprep with an answer file that skips the first-start
+questions, and convert it to a template. The first line of the template's notes is shown as its software.
+
+When a computer is made, its account `pc` gets a random password that only the system knows, stored encrypted: people open
+the computer without typing one. The computer must be able to get an address by DHCP, and the server must reach its port 3389.
+AI agents work on Ubuntu computers only.
 
 ### Windows Server / Hyper-V
 
@@ -211,11 +266,15 @@ Restart-Service pc-host
 Uninstall-PcHost            # add -Purge to delete the configuration
 ```
 
-AI agent file and command actions on Hyper-V use PowerShell Direct and need a guest administrator
-credential readable by the service account (LocalSystem). Create it once from a SYSTEM context, for example:
+It makes Windows computers from the `.vhdx` disks in `C:\ProgramData\PrivateCompute\Templates` (choose another folder with
+`--template-path`). Each is a template; a `.txt` file of the same name can say what software it has. Prepare the disk with
+Sysprep as above.
+
+Setting up the account in a new computer uses PowerShell Direct and needs a guest administrator credential readable by the
+service account (LocalSystem). Create it once from a SYSTEM context, for example:
 
 ```powershell
-$cred = Get-Credential   # guest administrator account of your agent templates
+$cred = Get-Credential   # administrator account inside your templates
 $xml = 'C:\ProgramData\PrivateCompute\guest-credential.xml'
 $tmp = "$env:TEMP\pc-cred.xml"; $cred | Export-Clixml $tmp   # temporary, user-encrypted
 # Re-export as SYSTEM so DPAPI binds it to the service account:
@@ -230,7 +289,11 @@ Register-ScheduledTask -TaskName pc-cred -Action $action -User SYSTEM -RunLevel 
 Choose **Add a computer**, then **Ubuntu computer or VPS**, copy the command and run it as root on that machine (Ubuntu 24.04,
 at least 4 GB of memory). It installs the Xfce desktop, Google Chrome and `pc-host`, creates the account `pc` and prints its
 password **once**. The desktop listens on that machine only; no port is opened. `--user NAME` picks another account name.
-`--uninstall --purge` removes the connection.
+`--uninstall --purge` removes the connection; the desktop and the person's files stay.
+
+Services already running on the machine are not restarted, and no installed package is removed. Still, give each person a
+machine of their own rather than a server that runs your website: whoever opens the desktop can reach the services on it.
+If the SSH connection drops halfway, run the same command again.
 
 ### Office PCs (Windows Pro, Enterprise)
 
@@ -265,8 +328,9 @@ results in `tests/load/results/gateway-scale.json`.
 ## 5. What was validated where
 
 - Gateway, host agent, drivers and protocol: unit + integration tests (real PostgreSQL, real WebSockets, MCP SDK client).
-- Proxmox driver: against an in-process fake of the Proxmox VE REST API. Hyper-V driver: generated PowerShell is
-  asserted and fixture outputs parsed. Neither was run on real hardware in CI.
+- Proxmox driver: against an in-process fake of the Proxmox VE REST API, and with real QEMU virtual machines behind a small
+  stand-in for that API (`tests/e2e/pve-lab`). Hyper-V driver: generated PowerShell is asserted and fixture outputs parsed.
+  Neither was run on a real Proxmox VE or Hyper-V server, and no Windows virtual computer was started.
 - `install-host-agent.sh`: executed end to end in tests (download, checksum, wrapper, registration as an
   unprivileged user, agent connects, upgrade, uninstall) with `--no-service`; the systemd unit is reviewed.
 - `install-host-agent.ps1`, the Dockerfiles and `docker-compose.yml`: reviewed and syntax-checked (YAML parsed);

@@ -222,7 +222,7 @@ describe('/machines', () => {
     expect(del.json.jobId).toBeTruthy();
   });
 
-  it('physical PCs (201), templates ({ items }, 201)', async () => {
+  it('physical PCs (201), templates ({ items })', async () => {
     const p = await call(pcCodes, 'POST', '/api/v1/machines/physical/codes', { cookie: sid.member, body: {} });
     expect(p.status).toBe(201);
     expect(p.json.code).toMatch(/^PCR-/);
@@ -230,14 +230,6 @@ describe('/machines', () => {
     expect(st.json).toEqual({ machine: null, expired: false });
     const l = await call(templates, 'GET', '/api/v1/templates', { cookie: sid.member });
     expect(l.json.items.length).toBeGreaterThanOrEqual(5);
-    const c = await call(templates, 'POST', '/api/v1/templates', {
-      cookie: sid.admin,
-      body: { name: 'Thiết kế', os: 'Windows 11 Pro', apps: 'Figma' },
-    });
-    expect(c.status).toBe(201);
-    expect(
-      (await call(templates, 'POST', '/api/v1/templates', { cookie: sid.member, body: { name: 'x', os: 'y' } })).status,
-    ).toBe(403);
   });
 });
 

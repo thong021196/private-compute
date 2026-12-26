@@ -21,17 +21,15 @@ export function OrgFieldCard({
   value,
   maxLength,
   canEdit,
-  normalize,
 }: {
   id: string;
   title: string;
   desc: string;
   foot: string;
-  field: 'name' | 'slug';
+  field: 'name';
   value: string;
   maxLength: number;
   canEdit: boolean;
-  normalize?: (v: string) => string;
 }) {
   const { t } = useT();
   const router = useRouter();
@@ -39,7 +37,7 @@ export function OrgFieldCard({
   const errMsg = useApiError();
   const [v, setV] = useState(value);
   const [busy, setBusy] = useState(false);
-  const clean = (normalize ? normalize(v) : v).trim();
+  const clean = v.trim();
   return (
     <form
       className="card"

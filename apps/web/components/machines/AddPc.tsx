@@ -315,7 +315,7 @@ function AddPcWizard({
             />
           </label>
           <p className="small muted" style={{ margin: 0 }}>
-            {t('addpc.noBackup')}
+            {machine?.backupMode === 'files' ? t('addpc.backup') : t('addpc.noBackup')}
           </p>
           {err ? (
             <div className="note err" role="alert">

@@ -1,6 +1,6 @@
 'use client';
 
-import type { BackupEntryDto, JobDto, RestoreTargetDto } from '@pc/core';
+import type { BackupEntryDto, JobDto, MachineDto, RestoreTargetDto } from '@pc/core';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from '@/components/ui/Link';
@@ -25,6 +25,7 @@ export interface RestoreBackup {
 interface MachineInfo {
   id: string;
   name: string;
+  kind: string;
   status: string;
   ramMb: number;
 }
@@ -296,7 +297,20 @@ export function RestoreFileWizard({
   const [run, setRun] = useState<{ batchId: string; folderName: string } | null>(null);
   const [restoredTo, setRestoredTo] = useState<string | null>(null);
   const router = useRouter();
+  // Files of an added computer can go to another one, for when the first is lost.
+  const [others, setOthers] = useState<{ id: string; name: string }[]>([]);
   const running = machine.status === 'running';
+  const [target, setTarget] = useState(running ? machine.id : '');
+  useEffect(() => {
+    if (machine.kind !== 'physical') return;
+    get<{ items: MachineDto[] }>(`/machines${qs({ kind: 'physical', limit: 100 })}`)
+      .then((r) => {
+        const usable = r.items.filter((m) => m.id !== machine.id && m.backupMode === 'files' && m.status === 'running');
+        setOthers(usable);
+        setTarget((now) => now || (usable[0]?.id ?? ''));
+      })
+      .catch(() => {});
+  }, [machine]);
   const start = async () => {
     if (!backupId || !entry) return;
     setBusy(true);
@@ -307,6 +321,7 @@ export function RestoreFileWizard({
         {
           backupId,
           path: entry.path,
+          targetMachineId: target === machine.id ? undefined : target,
         },
       );
       setRun({ batchId: r.batchId, folderName: r.folderName });
@@ -339,7 +354,7 @@ export function RestoreFileWizard({
                 {t('common.continue')}
               </button>
             ) : (
-              <button type="button" className="btn btn-primary" disabled={!entry || busy || !running} onClick={start}>
+              <button type="button" className="btn btn-primary" disabled={!entry || busy || !target} onClick={start}>
                 {busy ? <span className="spin" aria-hidden="true" /> : <Icon name="download" />}
                 {t('machines.restore.start')}
               </button>
@@ -362,13 +377,26 @@ export function RestoreFileWizard({
         </>
       ) : step === 2 && backupId ? (
         <div style={{ display: 'grid', gap: 12 }}>
-          {!running ? (
+          {!target ? (
             <div className="note warn">
               <Icon name="alert" />
               <span>{t('machines.restore.needsRunning')}</span>
             </div>
           ) : null}
           <BackupBrowser machineId={machine.id} backupId={backupId} selected={entry} onSelect={setEntry} />
+          {others.length > 0 ? (
+            <label className="field">
+              <span className="lbl">{t('machines.restore.target')}</span>
+              <select className="input" value={target} onChange={(e) => setTarget(e.target.value)}>
+                {running ? <option value={machine.id}>{machine.name}</option> : null}
+                {others.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <div className="note">
             <Icon name="info" />
             <span>{t('machines.restore.whereNoteShort')}</span>

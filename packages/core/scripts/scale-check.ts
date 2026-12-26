@@ -39,8 +39,8 @@ await db.execute(sql`
          (case when g % 50 = 1 then 'owner' when g % 10 = 2 then 'admin' when g % 10 = 3 then 'support' else 'member' end)::role,
          (case when g % 40 = 0 then 'invited' else 'active' end)::member_status, now() - (g || ' seconds')::interval
   from generate_series(1, 10000) g;
-  insert into templates (id, org_id, name, os, for_agents)
-  select 'tpl_s' || g || '_' || k, 'org_s' || g, 'Template ' || k, 'Windows 11 Pro', k > 3 from generate_series(1, 3000) g, generate_series(1, 5) k;
+  insert into templates (id, org_id, name, os)
+  select 'tpl_s' || g || '_' || k, 'org_s' || g, 'Template ' || k, 'Windows 11' from generate_series(1, 3000) g, generate_series(1, 5) k;
   insert into hosts (id, org_id, name, platform, status, os, cpu_cores, ram_mb, disk_gb, disk_used_gb, agent_version, token_hash, last_seen_at, created_at)
   select 'hst_s' || g, 'org_s' || (1 + (g % 3000)), 'Máy chủ ' || g, 'mock', (case when g % 97 = 0 then 'offline' else 'online' end)::host_status, 'Mock',
          16, 65536, 2000, 500, case when g % 13 = 0 then '2.3.0' else '2.4.1' end, 'tok_s' || g, now(), now() - (g || ' seconds')::interval

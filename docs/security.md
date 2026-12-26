@@ -19,12 +19,12 @@ Every control below is enforced in `packages/core` (so the web API, the gateway 
 - Desktop tokens are AES-256-CBC, valid 60 s, single use, and carry the session policies (clipboard in/out, file transfer, printing, watermark). Office-network policies (`officeCidrs`, IPv4/IPv6) block desktop grants from outside.
 
 ## AI agents (least agency)
-- Each agent has its own identity and token (hashed), a responsible human, and scopes: allowed folders (read/write), web allowlist, apps, shell on/off, trash-only deletes, hours.
+- Each agent has its own identity and token (hashed), a responsible human, and scopes: allowed folders (read/write), web allowlist, screen, shell on/off, hours. `screen` and `shell` reach whatever the computer's account can reach; the folder and web lists bound the other tools. Deleting always means moving to the trash.
 - Paths are normalised before checks (`..`, alternate data streams, 8.3 names, UNC shares); the host agent re-checks with `realpath` inside a per-machine sandbox. Every decision is audited `ok` or `blocked`.
 - Humans can watch live, pause, take control, stop one agent, or stop all agents in the organisation instantly.
 
 ## Data protection
-- Secrets that must be reversible (TOTP secrets, SSO client secrets, PKCE verifiers) are encrypted with AES-256-GCM envelopes bound to their row, keyed by `DATA_ENC_KEY` with key-id rotation (`DATA_ENC_PREVIOUS_KEYS`). Production refuses to start without the key.
+- Secrets that must be reversible (TOTP secrets, SSO client secrets, PKCE verifiers, passwords of created computers and of file backups) are encrypted with AES-256-GCM envelopes bound to their row, keyed by `DATA_ENC_KEY` with key-id rotation (`DATA_ENC_PREVIOUS_KEYS`). Production refuses to start without the key.
 - Everything else sensitive (session tokens, host and agent tokens, email codes, recovery codes, SCIM tokens) is stored as SHA-256 hashes.
 - Customer files, machine disks and their backups stay on the customer's servers and storage.
 
@@ -33,12 +33,12 @@ Every control below is enforced in `packages/core` (so the web API, the gateway 
 
 ## Transport and infrastructure
 - Hosts connect outbound only (TLS WebSocket); no inbound ports on customer networks, for screens too. A relay id is random, single use, valid for seconds and only for the host it was issued to; the listener guacd connects to accepts guacd's address only.
-- Windows passwords typed to open a screen are held in memory for that connection, never stored or logged.
+- Passwords typed to open a screen are held in memory for that connection, never stored or logged. A computer created from a template has a random password that no person knows; it never reaches the browser.
+- With several gateways, they trust each other's private network: ports 80 and 4000 of the servers must be closed to everyone but them and the load balancer.
 - Every right to an open screen is revocable at once: sign-out, offboarding, role change, consent ended, computer reassigned or company closed end the tunnel (instant notice, plus a check every 60 s). Host tokens are validated at upgrade; malformed messages close the socket (4400); failed token attempts are rate-limited per IP.
 - Security headers and a Content-Security-Policy are set by the web app; `X-Powered-By` is disabled; logs redact tokens.
 
 ## Known limits
-- Watching an AI agent's Windows computer opens a Windows session, so it asks for that computer's Windows password.
 - The RDP certificate of a computer is not pinned: the leg between the agent and a virtual machine inside the customer's network trusts that network (for an office PC the leg is loopback).
 - The Windows installer is unsigned until you build it with your own code-signing certificate; host agents do not update themselves.
 - SSO is OIDC only (no SAML) and there is no "require SSO" switch yet; email-code sign-in still works (with MFA) in SSO organisations.

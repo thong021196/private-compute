@@ -37,6 +37,11 @@ export function normalizeAgentPath(input: string): NormalizedPath | null {
     return { style: 'win', norm, cmp: norm.toLowerCase() };
   }
 
+  // "~" is the home folder of the computer's account, whatever its name; ".." cannot leave it.
+  if (raw === '~' || raw.startsWith('~/')) {
+    const norm = `~${path.posix.normalize(`/${raw.slice(2)}`).replace(/\/+$/, '')}`;
+    return { style: 'posix', norm, cmp: norm };
+  }
   if (!raw.startsWith('/')) return null;
   let norm = path.posix.normalize(raw);
   if (norm.length > 1) norm = norm.replace(/\/+$/g, '');
@@ -122,15 +127,13 @@ export function urlAllowed(
 export const DEFAULT_SCOPES: AgentScopes = {
   folders: [],
   web: [],
-  apps: [],
-  trashOnly: true,
   hours: 'always',
-  emailExternal: false,
+  screen: true,
   shell: false,
 };
 
 /** Tool → required capability. */
-export const TOOL_KIND: Record<string, 'screen' | 'read' | 'write' | 'trash' | 'shell' | 'web' | 'delete'> = {
+export const TOOL_KIND: Record<string, 'screen' | 'read' | 'write' | 'trash' | 'shell' | 'web'> = {
   screenshot: 'screen',
   click: 'screen',
   type_text: 'screen',
@@ -139,7 +142,6 @@ export const TOOL_KIND: Record<string, 'screen' | 'read' | 'write' | 'trash' | '
   read_file: 'read',
   write_file: 'write',
   move_to_trash: 'trash',
-  delete_file: 'delete',
   run_command: 'shell',
   open_url: 'web',
 };
@@ -162,7 +164,7 @@ export function withinOfficeHours(now: Date, timezone: string): boolean {
  */
 export function decideAction(
   input: { status: string; orgHalted: boolean; scopes: AgentScopes; timezone: string; now: Date },
-  action: { tool: string; path?: string; url?: string; app?: string },
+  action: { tool: string; path?: string; url?: string },
 ): { allowed: true } | { allowed: false; reason: string } {
   if (input.orgHalted) return { allowed: false, reason: 'org_agents_stopped' };
   if (input.status !== 'active') return { allowed: false, reason: `agent_${input.status}` };
@@ -171,24 +173,14 @@ export function decideAction(
   const s = input.scopes;
   if (s.hours === 'office' && !withinOfficeHours(input.now, input.timezone))
     return { allowed: false, reason: 'outside_hours' };
-  if (action.app !== undefined && action.app !== '') {
-    const app = action.app.trim().toLowerCase();
-    if (!s.apps.some((a) => a.trim().toLowerCase() === app)) return { allowed: false, reason: 'app_not_allowed' };
-  }
   switch (kind) {
     case 'screen':
-      return { allowed: true };
+      return s.screen ? { allowed: true } : { allowed: false, reason: 'screen_not_allowed' };
     case 'read':
     case 'write':
     case 'trash': {
       if (!action.path) return { allowed: false, reason: 'path_required' };
       const r = pathAllowed(action.path, s.folders, kind === 'read' ? 'read' : 'write');
-      return r.allowed ? { allowed: true } : r;
-    }
-    case 'delete': {
-      if (s.trashOnly) return { allowed: false, reason: 'trash_only' };
-      if (!action.path) return { allowed: false, reason: 'path_required' };
-      const r = pathAllowed(action.path, s.folders, 'write');
       return r.allowed ? { allowed: true } : r;
     }
     case 'shell':

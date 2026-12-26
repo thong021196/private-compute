@@ -180,6 +180,34 @@ describe('screen relay', () => {
     await until(() => gw.metrics.render().includes('pc_gateway_desktop_relays_active 0'));
   });
 
+  it('signs in to a computer the system created by itself, and asks when that account did not work', async () => {
+    core.accounts.set('mch_1', { username: 'pc', password: 'Pc1-secret' });
+    const b = browser();
+    await until(() => b.has('name', 'computer said pong'));
+    expect(b.has('required')).toBe(false);
+    expect(JSON.stringify(b.got)).not.toContain('Pc1-secret');
+    expect(guacd.connects[0]).toMatchObject({ username: 'pc', password: 'Pc1-secret' });
+    b.ws.close();
+    await until(() => gw.desktop?.active === 0);
+    const typed = browser({ askSignIn: true });
+    await until(() => typed.has('name', 'computer said pong'));
+    expect([...guacd.connects, ...guacd2.connects].map((c) => c.username).sort()).toEqual(['lan', 'pc']);
+    typed.ws.close();
+  });
+
+  it('closes a screen nobody touches; touching it keeps it open', async () => {
+    const minutes = 0.4 / 60;
+    const b = browser({ idleMinutes: minutes });
+    const used = browser({ idleMinutes: minutes, machineId: 'mch_2', userId: 'usr_2' });
+    const hand = setInterval(() => used.ws.send(enc('mouse', 1, 1, 0)), 100);
+    await b.closed;
+    expect(b.has('error', 'IDLE')).toBe(true);
+    expect(used.has('error')).toBe(false);
+    clearInterval(hand);
+    await used.closed;
+    expect(used.has('error', 'IDLE')).toBe(true);
+  });
+
   it('a screen size that guacd lost is recovered before anything is drawn', async () => {
     guacd.loseSize = true;
     const b = browser();

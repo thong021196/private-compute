@@ -52,12 +52,13 @@ M['err'] = {
   'TIMEOUT': ('The computer took too long to answer. Try again.', 'Máy trả lời quá lâu. Thử lại.'),
   'NOT_IN_USE': ('Nobody is using this computer right now, so there is no screen to watch. Try again when the person has it open.', 'Hiện không có ai mở máy này nên chưa có màn hình để xem. Thử lại khi người dùng đang mở máy.'),
   'ENDED': ('This session has ended.', 'Phiên này đã kết thúc.'),
+  'IDLE': ('Closed because nobody touched it for a while. The computer keeps running and everything is still open on it.', 'Đã đóng vì một lúc lâu không ai chạm vào. Máy vẫn chạy, mọi thứ vẫn mở nguyên.'),
   'SERVICE_DOWN': ('The connection was interrupted. Try again in a moment.', 'Kết nối bị gián đoạn. Thử lại sau ít phút.'),
   'BUSY': ('Someone signed in to this computer from another place, so this session was closed.', 'Có người vừa đăng nhập máy này từ nơi khác nên phiên này đã đóng.'),
 }
 M['cred'] = {
   'title': ('Sign in to {name}', 'Đăng nhập vào {name}'),
-  'desc': ('Use the account you sign in to that computer with. compute.kong.ltd never stores this password.', 'Dùng tài khoản đăng nhập của chính máy đó. compute.kong.ltd không lưu mật khẩu này.'),
+  'desc': ('Use the account you sign in to that computer with. compute.kong.ltd does not store what you type here.', 'Dùng tài khoản đăng nhập của chính máy đó. compute.kong.ltd không lưu những gì bạn gõ ở đây.'),
   'user': ('User name', 'Tên đăng nhập'),
   'userHelp': ('Windows company account: DOMAIN\\name', 'Tài khoản Windows công ty: DOMAIN\\tên'),
   'password': ('Password', 'Mật khẩu'),

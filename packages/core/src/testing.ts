@@ -12,6 +12,7 @@ import { newId } from './ids';
 import { randomToken, sha256 } from './lib/crypto';
 import { one, rows } from './lib/sql';
 import { migrationsHash, runMigrations } from './migrations';
+import { hosts } from './services/hosts';
 import { orgs } from './services/orgs';
 
 const BASE_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? 'postgres://pc@127.0.0.1:54329/pc';
@@ -250,6 +251,14 @@ export async function addMember(
   );
 }
 
+/** Every test server has these; four Windows ones and an Ubuntu one, in this order in `templateIds`. */
+const TEST_TEMPLATES = ['Kế toán', 'Kho', 'Sales', 'Văn phòng', 'Ubuntu'].map((name) => ({
+  ref: `ref-${name}`,
+  name,
+  os: name === 'Ubuntu' ? 'Ubuntu' : 'Windows 11',
+  apps: '',
+}));
+
 export async function createHost(
   db: Db,
   orgId: string,
@@ -271,6 +280,7 @@ export async function createHost(
         values (${hostId}, ${orgId}, ${h.name ?? `Host ${rnd()}`}, ${h.platform === 'pc' ? 'pc' : 'server'}, ${h.platform ?? 'mock'}::platform, ${h.status ?? 'online'}::host_status, 'Mock OS',
                 ${h.cpuCores ?? 16}, ${h.ramMb ?? 65536}, ${h.diskGb ?? 2000}, ${h.diskUsedGb ?? 100}, ${h.agentVersion ?? '2.4.1'}, ${sha256(token)}, now())`,
   );
+  if (h.platform !== 'pc') await hosts.syncTemplates(db, hostId, TEST_TEMPLATES);
   return { hostId, token };
 }
 
@@ -324,10 +334,8 @@ export async function createAgentRow(
   const scopes = {
     folders: [],
     web: [],
-    apps: [],
-    trashOnly: true,
     hours: 'always',
-    emailExternal: false,
+    screen: true,
     shell: false,
     ...(a.scopes ?? {}),
   };
@@ -373,7 +381,7 @@ export async function seedOrg(db: Db, opts: SeedOrgOptions = {}): Promise<Seeded
     hostTokens.push(r.token);
   }
   const templateIds = (
-    await rows<{ id: string }>(db, sql`select id from templates where org_id = ${org.id} order by created_at, name`)
+    await rows<{ id: string }>(db, sql`select id from templates where org_id = ${org.id} order by os desc, name`)
   ).map((t) => t.id);
 
   const machineIds: SeededOrg['machineIds'] = {};
@@ -393,6 +401,7 @@ export async function seedOrg(db: Db, opts: SeedOrgOptions = {}): Promise<Seeded
       kind: 'employee',
       hostId,
       ownerUserId: member.userId,
+      os: 'Ubuntu',
       templateId: templateIds[0],
     });
     machineIds.shared = await createMachine(db, org.id, {
@@ -421,7 +430,6 @@ export async function seedOrg(db: Db, opts: SeedOrgOptions = {}): Promise<Seeded
             { path: 'D:\\KeToan\\MauBieu', mode: 'read' },
           ],
           web: ['hoadondientu.gdt.gov.vn', '*.minhan.vn'],
-          apps: ['File Explorer', 'Excel'],
         },
       });
       agentId = a.agentId;

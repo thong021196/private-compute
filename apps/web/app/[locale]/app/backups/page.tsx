@@ -1,4 +1,4 @@
-import { machines } from '@pc/core';
+import { env, machines } from '@pc/core';
 import type { Metadata } from 'next';
 import { ScheduleCard } from '@/components/backups/BackupsClient';
 import { Icon } from '@/components/Icon';
@@ -50,6 +50,10 @@ export default async function BackupsPage({ params }: { params: Promise<{ locale
             <Icon name="info" />
             <span>{t('backups.where')}</span>
           </div>
+          <div className="note">
+            <Icon name="info" />
+            <span>{env.computerBackups ? t('backups.computers') : t('backups.computersOff')}</span>
+          </div>
 
           <section aria-labelledby="pm-h">
             <h2 id="pm-h" className="h2" style={{ marginBottom: 12 }}>
@@ -82,9 +86,7 @@ export default async function BackupsPage({ params }: { params: Promise<{ locale
                         </Link>
                       </td>
                       <td className="num">{m.lastAt ? fmt.short(m.lastAt) : t('common.dash')}</td>
-                      <td className="r num">
-                        {m.sizeBytes ? `${fmt.dec(m.sizeBytes / 1024 ** 3)} GB` : t('common.dash')}
-                      </td>
+                      <td className="r num">{m.sizeBytes ? fmt.bytes(m.sizeBytes) : t('common.dash')}</td>
                       <td>
                         <Status
                           tone={
