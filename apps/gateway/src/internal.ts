@@ -8,7 +8,7 @@
  * the `backup_browse` capability, then asks the host agent to list the folder (`backup_list` system tool).
  * Errors carry a stable `error.code` (HOST_OFFLINE, TIMEOUT, NOT_FOUND, UNSUPPORTED, …) that core maps to reasons.
  */
-import { internalKey, PC_REF, verifyInternalToken } from '@pc/core';
+import { internalKey, verifyInternalToken } from '@pc/core';
 import { AGENT_FEATURES, normalizeJobErrorCode } from '@pc/protocol';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ComputerBackupStore } from './computer-backups';
@@ -35,7 +35,7 @@ export function registerInternalRoutes(
   deps: {
     hub: Hub;
     peers: Peers;
-    /** File backups of added computers are read here: the computer itself may be gone. */
+    /** File backups are read here: the computer itself may be gone. */
     computerBackups: ComputerBackupStore | null;
     log: Log;
     metrics: Metrics;
@@ -71,7 +71,7 @@ export function registerInternalRoutes(
     const location = typeof t.location === 'string' ? t.location : '';
     const path = typeof t.path === 'string' ? t.path : '/';
     if (!externalRef || !location) return reply.code(400).send(fail('INVALID_REQUEST', 'Incomplete request'));
-    if (externalRef === PC_REF) {
+    if (t.filesOnly === true) {
       const entries =
         deps.computerBackups && (await deps.computerBackups.list(t.orgId, String(t.machineId), location, path));
       return entries ? reply.send({ path, entries }) : reply.code(404).send(fail('NOT_FOUND', 'No such backup'));

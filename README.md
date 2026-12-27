@@ -4,7 +4,7 @@
 
 [Tiếng Việt](README.vi.md)
 
-A business connects its own servers (Windows Server with Hyper-V, or Linux with Proxmox VE). Private Compute turns
+A business connects its own servers (a VPS or server with Ubuntu, Windows Server with Hyper-V, or Linux with Proxmox VE). Private Compute turns
 them into one private computer per employee and one per AI agent. Everyone opens their computer from any browser.
 Machines and data stay on the company's hardware, and a full audit log records who did what.
 
@@ -36,7 +36,7 @@ colour only for status, one primary action per screen and object pages with prop
  Screen in the browser ──WebSocket──▶ gateway ⇄ guacd
                                         ▲
  pc-host on each server or office PC ──WebSocket (outbound only: control and screens)──┘
-     drivers: Hyper-V (PowerShell) · Proxmox VE (REST API) · this PC (Windows installer, or Ubuntu) · mock
+     drivers: Ubuntu server (Incus) · Hyper-V (PowerShell) · Proxmox VE (REST API) · this PC (Windows installer, or Ubuntu) · mock
 ```
 
 | Workspace | Role |
@@ -89,7 +89,7 @@ npm run dev -w @pc/host-agent -- run --config /tmp/pc-host.json
 ## Deploy
 
 See [deploy/README.md](deploy/README.md): one command for a new server (HTTPS, backups), Docker Compose, TLS
-reverse proxy, environment variables (`.env.example`), and the host-agent installers for Linux/Proxmox
+reverse proxy, environment variables (`.env.example`), and the host-agent installers for Ubuntu and Proxmox
 (`install-host-agent.sh`) and Windows Server/Hyper-V (`install-host-agent.ps1`).
 
 Passkeys need the app to be served from a host name (or `localhost`). Browsers reject an IP address as the WebAuthn
@@ -118,7 +118,9 @@ bash scripts/ci.sh --scale           # + 3,000 orgs / 10,000 users, 4,200 hosts 
 - Host agents do not update themselves: run the installer again.
 - SSO is OpenID Connect (Google, Microsoft Entra ID, any OIDC provider). SAML and a "require SSO" switch are not built.
 - Prices are not set: the site says "to be announced".
-- Virtual computers are backed up on their own server. Files on added Ubuntu computers are backed up when `PC_BACKUP_REMOTE` is set; Windows PCs are not backed up. AI agents work on Ubuntu computers only.
+- An Ubuntu server gives people Ubuntu computers, not Windows. They share the server's kernel, so one server is for one company
+  ([docs/security.md](docs/security.md)). It was tested on a real Ubuntu 24.04 in QEMU, not yet on a rented VPS.
+- Virtual computers are backed up on their own server. Files on added Ubuntu computers and on those of an Ubuntu server are backed up when `PC_BACKUP_REMOTE` is set; Windows PCs are not backed up. AI agents work on Ubuntu computers only.
 - Several servers can run behind a load balancer (deploy/README.md); the PostgreSQL database and the load balancer are yours to
   keep available. A screen that was open on the failed server comes back after some 10 seconds.
 - Single-file restore on Proxmox needs a Proxmox Backup Server storage.

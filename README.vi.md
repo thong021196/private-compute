@@ -4,7 +4,7 @@
 
 [English](README.md)
 
-Doanh nghiệp kết nối máy chủ của mình (Windows Server có Hyper-V, hoặc Linux có Proxmox VE). Private Compute biến
+Doanh nghiệp kết nối máy chủ của mình (VPS hoặc máy chủ Ubuntu, Windows Server có Hyper-V, hoặc Linux có Proxmox VE). Private Compute biến
 chúng thành mỗi nhân viên một máy tính riêng, mỗi AI agent một máy tính riêng. Ai cũng mở máy của mình từ bất kỳ
 trình duyệt nào. Máy và dữ liệu nằm trên phần cứng của công ty, nhật ký hoạt động ghi lại đầy đủ ai đã làm gì.
 
@@ -36,7 +36,7 @@ và chỉ với bàn phím.
  Màn hình trong trình duyệt ──WebSocket──▶ gateway ⇄ guacd
                                          ▲
  pc-host trên máy chủ hoặc PC văn phòng ──WebSocket (chỉ gọi ra: điều khiển và màn hình)──┘
-     driver: Hyper-V (PowerShell) · Proxmox VE (REST API) · chính PC này (bộ cài Windows, hoặc Ubuntu) · mock
+     driver: máy chủ Ubuntu (Incus) · Hyper-V (PowerShell) · Proxmox VE (REST API) · chính PC này (bộ cài Windows, hoặc Ubuntu) · mock
 ```
 
 | Thư mục | Vai trò |
@@ -89,7 +89,7 @@ npm run dev -w @pc/host-agent -- run --config /tmp/pc-host.json
 ## Triển khai
 
 Xem [deploy/README.vi.md](deploy/README.vi.md): một lệnh cho máy chủ mới (HTTPS, sao lưu), Docker Compose,
-reverse proxy có TLS, biến môi trường (`.env.example`), và bộ cài host agent cho Linux/Proxmox
+reverse proxy có TLS, biến môi trường (`.env.example`), và bộ cài host agent cho Ubuntu và Proxmox
 (`install-host-agent.sh`) và Windows Server/Hyper-V (`install-host-agent.ps1`).
 
 Passkey cần ứng dụng chạy dưới một tên miền (hoặc `localhost`). Trình duyệt không chấp nhận địa chỉ IP làm định danh
@@ -118,7 +118,9 @@ bash scripts/ci.sh --scale           # + thử tải 3.000 doanh nghiệp / 10.0
 - Host agent không tự cập nhật: chạy lại bộ cài.
 - SSO dùng OpenID Connect (Google, Microsoft Entra ID, mọi nhà cung cấp OIDC). Chưa có SAML và công tắc "bắt buộc SSO".
 - Chưa có giá: trang web ghi "Công bố sau".
-- Máy ảo được sao lưu trên máy chủ của chính nó. File trên máy Ubuntu tự thêm được sao lưu khi đã đặt `PC_BACKUP_REMOTE`; PC Windows chưa được sao lưu. AI agent chỉ dùng máy Ubuntu.
+- Máy chủ Ubuntu cấp cho mỗi người một máy Ubuntu, không phải Windows. Các máy dùng chung phần lõi của máy chủ, nên mỗi máy chủ chỉ dành cho
+  một công ty ([docs/security.md](docs/security.md)). Đã thử trên Ubuntu 24.04 thật trong QEMU, chưa thử trên VPS đi thuê.
+- Máy ảo được sao lưu trên máy chủ của chính nó. File trên máy Ubuntu tự thêm và trên máy của máy chủ Ubuntu được sao lưu khi đã đặt `PC_BACKUP_REMOTE`; PC Windows chưa được sao lưu. AI agent chỉ dùng máy Ubuntu.
 - Chạy được nhiều máy chủ sau bộ cân bằng tải (deploy/README.vi.md); database PostgreSQL và bộ cân bằng tải do bạn lo dự phòng.
   Màn hình đang mở trên máy chủ hỏng tự hiện lại sau khoảng 10 giây.
 - Khôi phục một tệp trên Proxmox cần kho Proxmox Backup Server.

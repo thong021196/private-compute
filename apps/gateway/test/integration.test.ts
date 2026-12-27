@@ -7,7 +7,7 @@ import fs from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
 import type { HostAgent } from '@pc/host-agent';
-import { encodeHostMessage } from '@pc/protocol';
+import { AGENT_VERSION, encodeHostMessage } from '@pc/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { encryptDesktopToken } from '../src/desktop';
@@ -67,7 +67,7 @@ describe('host registration (POST /v1/hosts/register)', () => {
       cpuCores: 16,
       ramMb: 65536,
       diskGb: 2000,
-      agentVersion: '1.0.0',
+      agentVersion: AGENT_VERSION,
     };
     const res = await fetch(`${url}/v1/hosts/register`, {
       method: 'POST',
@@ -183,7 +183,7 @@ describe('host agent WebSocket (/v1/agent)', () => {
         ramMb: 131072,
         diskGb: 4000,
         diskUsedGb: 40,
-        agentVersion: '1.0.0',
+        agentVersion: AGENT_VERSION,
         os: expect.stringMatching(/^Mock hypervisor/),
       },
     });

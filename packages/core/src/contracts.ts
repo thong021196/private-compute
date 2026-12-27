@@ -5,6 +5,7 @@
  * event for every mutation, and throws AppError (see errors.ts) on failure.
  */
 import type { Db } from './db';
+import type { SizeKey } from './services/machines';
 
 // ---------- Context ----------
 export type Role = 'owner' | 'admin' | 'support' | 'member';
@@ -112,7 +113,7 @@ export interface HostDto {
   id: string;
   name: string;
   location: string;
-  platform: 'hyperv' | 'proxmox' | 'mock';
+  platform: 'hyperv' | 'proxmox' | 'incus' | 'mock';
   status: 'registering' | 'online' | 'offline';
   os: string;
   cpuCores: number;
@@ -121,6 +122,8 @@ export interface HostDto {
   ramAllocatedMb: number;
   diskGb: number;
   diskUsedGb: number;
+  /** What new computers can still get. */
+  diskFreeGb: number;
   machineCount: number;
   agentVersion: string;
   lastSeenAt: string | null;
@@ -480,7 +483,7 @@ export interface HostService {
     input: {
       code: string;
       name: string;
-      platform: 'hyperv' | 'proxmox' | 'mock' | 'pc';
+      platform: 'hyperv' | 'proxmox' | 'incus' | 'mock' | 'pc';
       os: string;
       cpuCores: number;
       ramMb: number;
@@ -551,14 +554,14 @@ export interface MachineService {
         | { type: 'shared'; name: string; userIds: string[] }
         | { type: 'agent'; agentId?: string; name?: string };
       templateId: string;
-      size: 'small' | 'medium' | 'large'; // 2/4GB/80, 4/8GB/120, 8/16GB/200
+      size: SizeKey;
       hostId: string;
     },
   ): Promise<{ batchId: string; machineIds: string[]; jobIds: string[] }>;
   /** Physical PCs only: who uses this computer (admin). Open sessions on it end. */
   assignOwner(ctx: Ctx, machineId: string, userId: string | null): Promise<MachineDto>;
   power(ctx: Ctx, machineIds: string[], action: 'start' | 'stop' | 'restart'): Promise<{ jobIds: string[] }>;
-  resize(ctx: Ctx, machineId: string, size: 'small' | 'medium' | 'medium_plus' | 'large'): Promise<{ jobId: string }>;
+  resize(ctx: Ctx, machineId: string, size: SizeKey): Promise<{ jobId: string }>;
   rename(ctx: Ctx, machineId: string, name: string): Promise<MachineDto>;
   remove(ctx: Ctx, machineId: string, confirmName: string): Promise<{ jobId: string | null }>;
   setAccess(ctx: Ctx, machineId: string, userIds: string[]): Promise<void>; // shared machines only
@@ -662,7 +665,7 @@ export interface AgentService {
       machineId?: string;
       hostId?: string;
       templateId?: string;
-      size?: 'small' | 'medium' | 'large';
+      size?: SizeKey;
       task?: string;
       scopes?: Partial<AgentScopes>;
     },

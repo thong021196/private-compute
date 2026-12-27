@@ -28,6 +28,7 @@ import { decryptSecret, encryptSecret, SECRET_CONTEXT } from '../lib/secret-box'
 import { arr, one, rows, searchWhere, where } from '../lib/sql';
 import { cleanName, defaultMachineName } from '../lib/text';
 import { dbTx, inTx } from '../lib/tx';
+import { FILES_BACKED_UP, filesBackedUp, freeDiskGb } from '../lib/ubuntu-servers';
 import { actorFields, recordAudit, writeAudit } from './audit';
 import { loadOrg, loadPolicies } from './orgs';
 import { applyRestoreJobResult } from './restores';
@@ -36,12 +37,15 @@ import { applyRestoreJobResult } from './restores';
 // Sizes and constants
 // ---------------------------------------------------------------------------------------------
 export const SIZES = {
+  /** For work in the browser. Not enough for Windows. */
+  basic: { vcpu: 2, ramMb: 3072, diskGb: 40 },
   small: { vcpu: 2, ramMb: 4096, diskGb: 80 },
   medium: { vcpu: 4, ramMb: 8192, diskGb: 120 },
   medium_plus: { vcpu: 4, ramMb: 12288, diskGb: 120 },
   large: { vcpu: 8, ramMb: 16384, diskGb: 200 },
 } as const;
 export type SizeKey = keyof typeof SIZES;
+export const sizeSchema = z.enum(Object.keys(SIZES) as [SizeKey, ...SizeKey[]]);
 
 const VIEW_REQUEST_TTL_MS = 5 * 60_000;
 const VIEW_SESSION_TTL_MS = 2 * 3_600_000;
@@ -66,6 +70,7 @@ type MachineRow = {
   diskGb: number;
   hostId: string | null;
   hostStatus: string | null;
+  hostPlatform: string | null;
   hostName: string | null;
   location: string | null;
   templateId: string | null;
@@ -81,7 +86,7 @@ type MachineRow = {
 };
 
 const machineColumns = sql`m.id, m.name, m.kind, m.status, m.os, m.vcpu, m.ram_mb as "ramMb", m.disk_gb as "diskGb",
-    m.host_id as "hostId", h.name as "hostName", h.status as "hostStatus", m.location, m.template_id as "templateId",
+    m.host_id as "hostId", h.name as "hostName", h.status as "hostStatus", h.platform as "hostPlatform", m.location, m.template_id as "templateId",
     m.owner_user_id as "ownerId", u.name as "ownerName", ag.id as "agentId", ag.name as "agentName",
     (select count(*)::int from machine_access ma where ma.machine_id = m.id) as "accessCount",
     m.backup_mode as "backupMode", m.last_backup_at as "lastBackupAt", m.created_at as "createdAt", m.created_at::text as _ck`;
@@ -97,7 +102,12 @@ export const linuxOs = (column: SQL) => sql`${column} ~* 'ubuntu|linux|debian'`;
 /** An AI agent acts through the desktop service inside the computer, which exists for Ubuntu only. */
 export const aiCapable = (m: { os: string }) => isLinux(m.os);
 
-const backedUp = (m: { kind: string; os: string }) => m.kind !== 'physical' || (env.computerBackups && isLinux(m.os));
+/** What is backed up of this computer, and where to. */
+function backupOf(r: { backupMode: MachineDto['backupMode']; hostPlatform: string | null; os: string }) {
+  if (!FILES_BACKED_UP.includes(r.hostPlatform)) return r.backupMode;
+  if (env.computerBackups && isLinux(r.os)) return 'files';
+  return r.hostPlatform === 'pc' ? 'na' : 'none';
+}
 
 export function toMachineDto(r: MachineRow): MachineDto {
   // An office PC is its own "server": that technical row is not shown as a place the computer runs on.
@@ -120,7 +130,7 @@ export function toMachineDto(r: MachineRow): MachineDto {
     owner: r.ownerId ? { userId: r.ownerId, name: r.ownerName ?? '' } : null,
     agent: r.agentId ? { id: r.agentId, name: r.agentName ?? '' } : null,
     accessCount: r.accessCount,
-    backupMode: phys ? (backedUp(r) ? 'files' : 'na') : r.backupMode,
+    backupMode: backupOf(r),
     lastBackupAt: r.lastBackupAt ? r.lastBackupAt.toISOString() : null,
     createdAt: r.createdAt.toISOString(),
   };
@@ -163,11 +173,13 @@ type RawMachine = {
   diskGb: number;
   externalRef: string | null;
   backupMode: MachineDto['backupMode'];
+  hostPlatform: string | null;
   meta: Record<string, unknown>;
 };
 
 const rawCols = sql`id, org_id as "orgId", name, kind, status, host_id as "hostId", owner_user_id as "ownerUserId", agent_id as "agentId",
-  os, vcpu, ram_mb as "ramMb", disk_gb as "diskGb", external_ref as "externalRef", backup_mode as "backupMode", meta`;
+  os, vcpu, ram_mb as "ramMb", disk_gb as "diskGb", external_ref as "externalRef", backup_mode as "backupMode", meta,
+  (select h.platform from hosts h where h.id = host_id) as "hostPlatform"`;
 
 async function rawMachine(db: Db, orgId: string, machineId: string, lock = false): Promise<RawMachine> {
   const r = await one<RawMachine>(
@@ -244,25 +256,26 @@ export interface HostCapacity {
 
 /** Locks the host row and computes free capacity (SPEC §4). */
 export async function lockHostCapacity(db: Db, orgId: string, hostId: string): Promise<HostCapacity> {
-  const h = await one<{ id: string; name: string; status: string; ramMb: number; diskGb: number; diskUsedGb: number }>(
+  const h = await one<{ id: string; name: string; status: string; ramMb: number }>(
     db,
-    sql`select id, name, status, ram_mb as "ramMb", disk_gb as "diskGb", disk_used_gb as "diskUsedGb"
+    sql`select id, name, status, ram_mb as "ramMb"
         from hosts where id = ${hostId} and org_id = ${orgId} and kind = 'server' for update`,
   );
   if (!h) throw notFound('Host');
-  const used = await one<{ ram: number; pendingDisk: number }>(
+  // Counted after the lock is held: what others have just made is included.
+  const now = await one<{ ram: number; freeDiskGb: number }>(
     db,
-    sql`select coalesce(sum(ram_mb) filter (where status <> 'deleting'), 0)::int as ram,
-               coalesce(sum(disk_gb) filter (where status = 'creating'), 0)::int as "pendingDisk"
-        from machines where host_id = ${hostId}`,
+    sql`select (select coalesce(sum(ram_mb), 0) from machines where host_id = h.id and status <> 'deleting')::int as ram,
+               ${freeDiskGb} as "freeDiskGb"
+        from hosts h where h.id = ${hostId}`,
   );
   return {
     id: h.id,
     name: h.name,
     status: h.status,
     ramMb: h.ramMb,
-    freeRamMb: h.ramMb - (used?.ram ?? 0),
-    freeDiskGb: h.diskGb - h.diskUsedGb - (used?.pendingDisk ?? 0),
+    freeRamMb: h.ramMb - (now?.ram ?? 0),
+    freeDiskGb: now?.freeDiskGb ?? 0,
   };
 }
 
@@ -276,6 +289,12 @@ function assertCapacity(cap: HostCapacity, ramMb: number, diskGb: number): void 
       hostId: cap.id,
     });
   }
+}
+
+/** For an Ubuntu computer nobody chose a size for: small, or basic where only that fits. */
+export async function smallestComfortable(db: Db, orgId: string, hostId: string): Promise<SizeKey> {
+  const cap = await lockHostCapacity(db, orgId, hostId);
+  return SIZES.small.ramMb <= cap.freeRamMb && SIZES.small.diskGb <= cap.freeDiskGb ? 'small' : 'basic';
 }
 
 export interface MachineSpec {
@@ -329,6 +348,8 @@ export async function provisionMachines(
       field: 'templateId',
       reason: 'needs_ubuntu',
     });
+  if (input.size === 'basic' && !isLinux(tpl.os))
+    throw new AppError('VALIDATION', 'This size is for Ubuntu only', { field: 'size', reason: 'needs_ubuntu' });
   const n = input.specs.length;
   assertCapacity(cap, size.ramMb * n, size.diskGb * n);
   const batchId = newId('bat');
@@ -355,6 +376,7 @@ export async function provisionMachines(
     );
   }
   const actorId = c.actor.type === 'user' ? c.actor.userId : null;
+  const { timezone: timeZone } = await loadOrg(c.db, orgId);
   const jobIds = await createJobs(
     c.db,
     input.specs.map((s, i) => ({
@@ -371,6 +393,7 @@ export async function provisionMachines(
         vcpu: size.vcpu,
         ramMb: size.ramMb,
         diskGb: size.diskGb,
+        timeZone,
       },
       createdBy: actorId,
     })),
@@ -598,7 +621,7 @@ export const machines: MachineService = {
           z.object({ type: z.literal('agent'), agentId: idSchema.optional(), name: machineNameSchema.optional() }),
         ]),
         templateId: idSchema,
-        size: z.enum(['small', 'medium', 'large']),
+        size: sizeSchema,
         hostId: idSchema,
       }),
       input,
@@ -737,13 +760,15 @@ export const machines: MachineService = {
   async resize(ctx, machineId, size) {
     requireAdmin(ctx);
     const orgId = orgOf(ctx);
-    const sz = parse(z.enum(['small', 'medium', 'medium_plus', 'large']), size);
+    const sz = parse(sizeSchema, size);
     return inTx(ctx, async (c) => {
       const m = await rawMachine(c.db, orgId, parse(idSchema, machineId), true);
       if (m.kind === 'physical' || !m.hostId)
         throw new AppError('VALIDATION', 'Physical PCs cannot be resized', { reason: 'physical' });
       if (m.status === 'creating' || m.status === 'deleting')
         throw new AppError('CONFLICT', 'Machine is busy', { reason: `machine_${m.status}` });
+      if (sz === 'basic' && !isLinux(m.os))
+        throw new AppError('VALIDATION', 'This size is for Ubuntu only', { field: 'size', reason: 'needs_ubuntu' });
       const target = SIZES[sz];
       const diskGb = Math.max(m.diskGb, target.diskGb); // disks never shrink
       const cap = await lockHostCapacity(c.db, orgId, m.hostId);
@@ -1486,7 +1511,14 @@ export const machines: MachineService = {
           : sql`select ${rawCols} from machines where org_id = ${orgId} and status in ('running', 'stopped')`,
       );
       if (ids && ms.length !== new Set(ids).size) throw notFound('Machine');
-      const eligible = ms.filter((m) => backedUp(m) && m.hostId && m.status !== 'creating' && m.status !== 'deleting');
+      const eligible = ms.filter(
+        (m) =>
+          m.hostId &&
+          m.status !== 'creating' &&
+          m.status !== 'deleting' &&
+          // Files are copied by the computer itself, so it has to be on.
+          (!FILES_BACKED_UP.includes(m.hostPlatform) || (backupOf(m) === 'files' && m.status === 'running')),
+      );
       if (ids && eligible.length !== ms.length)
         throw new AppError('VALIDATION', 'Some machines cannot be backed up', { reason: 'not_eligible' });
       if (eligible.length === 0) return { jobIds: [] };
@@ -1543,10 +1575,10 @@ export const machines: MachineService = {
       ctx.db,
       sql`select m.id, m.name, coalesce(b.finished_at, b.started_at) as "lastAt", b.size_bytes::text as "sizeBytes", b.status,
                  (select max(x.finished_at) from backups x where x.machine_id = m.id and x.status = 'ok') as "lastOkAt"
-          from machines m
+          from machines m left join hosts h on h.id = m.host_id
           left join lateral (select * from backups b where b.machine_id = m.id order by b.started_at desc limit 1) b on true
           where m.org_id = ${orgId} and m.status <> 'deleting'
-            and (m.kind <> 'physical' or (${env.computerBackups} and m.os ~* 'ubuntu|debian|linux'))
+            and (${filesBackedUp} is not true or (${env.computerBackups} and ${linuxOs(sql`m.os`)}))
           order by m.name`,
     );
     const lastRun = Math.max(0, ...per.map((m) => m.lastOkAt?.getTime() ?? 0));

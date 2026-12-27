@@ -66,7 +66,7 @@ export interface JobUpdateInput {
 export interface RegisterHostInput {
   code: string;
   name: string;
-  platform: 'hyperv' | 'proxmox' | 'mock' | 'pc';
+  platform: 'hyperv' | 'proxmox' | 'incus' | 'mock' | 'pc';
   os: string;
   cpuCores: number;
   ramMb: number;

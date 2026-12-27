@@ -14,7 +14,7 @@ import { one, rows, searchWhere, where } from '../lib/sql';
 import { cleanName, slugify } from '../lib/text';
 import { inTx } from '../lib/tx';
 import { recordAudit, writeAudit } from './audit';
-import { aiCapable, linuxOs, provisionMachines } from './machines';
+import { aiCapable, linuxOs, provisionMachines, sizeSchema, smallestComfortable } from './machines';
 import { loadPolicies } from './orgs';
 
 export const AGENT_TOKEN_PREFIX = 'pc_live_';
@@ -201,7 +201,7 @@ export const agents: AgentService = {
         machineId: idSchema.optional(),
         hostId: idSchema.optional(),
         templateId: idSchema.optional(),
-        size: z.enum(['small', 'medium', 'large']).optional(),
+        size: sizeSchema.optional(),
         task: z.string().trim().max(300).optional(),
         scopes: scopesPatchSchema.optional(),
       }),
@@ -281,7 +281,7 @@ export const agents: AgentService = {
           const res = await provisionMachines(c, {
             specs: [{ name: `AI-${p.name}`.slice(0, 40), kind: 'agent', ownerUserId: null, agentId: id }],
             templateId,
-            size: p.size ?? 'small',
+            size: p.size ?? (await smallestComfortable(c.db, orgId, p.hostId)),
             hostId: p.hostId,
           });
           machineId = res.machineIds[0] ?? null;

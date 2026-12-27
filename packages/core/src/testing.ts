@@ -193,7 +193,7 @@ export interface SeedOrgOptions {
     diskGb?: number;
     diskUsedGb?: number;
     status?: 'online' | 'offline' | 'registering';
-    platform?: 'mock' | 'hyperv' | 'proxmox' | 'pc';
+    platform?: 'mock' | 'hyperv' | 'proxmox' | 'incus' | 'pc';
     agentVersion?: string;
   }[];
   /** Creates running machines: one employee machine for owner/member, one shared machine, one agent machine. */
@@ -268,7 +268,7 @@ export async function createHost(
     diskGb?: number;
     diskUsedGb?: number;
     status?: 'online' | 'offline' | 'registering';
-    platform?: 'mock' | 'hyperv' | 'proxmox' | 'pc';
+    platform?: 'mock' | 'hyperv' | 'proxmox' | 'incus' | 'pc';
     cpuCores?: number;
     agentVersion?: string;
   } = {},

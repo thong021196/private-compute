@@ -305,7 +305,7 @@ function AddAgentWizard({ onClose, me }: { onClose: () => void; me: Person }) {
                     {h.name} ·{' '}
                     {t('provision.free', {
                       ram: fmt.dec(Math.max(0, (h.ramMb - h.ramAllocatedMb) / 1024), 0),
-                      disk: fmt.num(Math.max(0, h.diskGb - h.diskUsedGb)),
+                      disk: fmt.num(h.diskFreeGb),
                     })}
                   </option>
                 ))}

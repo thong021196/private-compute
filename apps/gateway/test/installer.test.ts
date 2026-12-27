@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { AGENT_VERSION } from '@pc/protocol';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Gateway } from '../src/server';
 import { FakeCore } from './fake-core';
@@ -122,7 +123,7 @@ describe.skipIf(!canRun)('Linux installer (install-host-agent.sh)', () => {
     expect(res.stderr).toBe('');
     expect(res.code).toBe(0);
     const out = res.stdout;
-    expect(out).toContain('Installed pc-host 1.0.0');
+    expect(out).toContain(`Installed pc-host ${AGENT_VERSION}`);
     expect(out).toContain('This server is connected');
     const cfgPath = path.join(dir, 'etc', 'config.json');
     const st = fs.statSync(cfgPath);

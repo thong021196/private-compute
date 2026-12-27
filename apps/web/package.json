@@ -12,6 +12,7 @@
   "dependencies": {
     "@pc/core": "*",
     "@pc/i18n": "*",
+    "@pc/protocol": "*",
     "@simplewebauthn/browser": "14.2.0",
     "geist": "1.10.0",
     "guacamole-common-js": "1.6.0",

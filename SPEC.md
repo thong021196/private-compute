@@ -1,6 +1,6 @@
 # Private Compute — Engineering Specification v1
 
-Self-hosted computers for humans and AI agents. A business connects its own servers (Windows Hyper-V or Linux Proxmox VE); Private Compute turns them into one private computer per employee and per AI agent, opened from any browser, with consent-based support, least-privilege AI agents, 3-2-1-1-0 backups and an immutable audit log.
+Self-hosted computers for humans and AI agents. A business connects its own servers (Ubuntu server or VPS, Windows Hyper-V or Linux Proxmox VE); Private Compute turns them into one private computer per employee and per AI agent, opened from any browser, with consent-based support, least-privilege AI agents, 3-2-1-1-0 backups and an immutable audit log.
 
 This document is the contract between all workstreams. **Read it fully before writing code.**
 
@@ -43,7 +43,7 @@ apps/web         Next.js 16 (App Router, React 19). UI for /, /app, /me, /ops, /
 apps/gateway     Fastify 5 + ws. Host-agent WebSocket (/v1/agent), host registration, job dispatch,
                  heartbeat coalescing, offline sweeper, MCP server for AI agents (/v1/mcp/:agentId),
                  desktop tunnel + screen relay (/v1/desktop ⇄ guacd ⇄ /v1/agent/relay)
-apps/host-agent  CLI `pc-host` installed on customer hosts. Drivers: proxmox | hyperv | mock
+apps/host-agent  CLI `pc-host` installed on customer hosts. Drivers: proxmox | hyperv | incus | pc | mock
 packages/core    Drizzle schema + migrations, domain services (contracts.ts), RBAC, audit, auth
 packages/protocol Zod schemas for gateway⇄host-agent messages and MCP tool arguments
 packages/i18n    en.json / vi.json, `t()` helpers, parity test
@@ -189,11 +189,12 @@ GET  /api/v1/ops/stats  GET /api/v1/ops/orgs
 
 ## 9. Host agent (`apps/host-agent`)
 
-`pc-host register --server <url> --code PCR-XXXX-XXXX-XXXX --platform proxmox|hyperv|pc|mock [--name]` saves `{ server, hostId, token }` to a config file (0600). `pc-host run` connects, sends `hello` with capacity + VM inventory, heartbeats, executes jobs and actions with exponential-backoff reconnect.
+`pc-host register --server <url> --code PCR-XXXX-XXXX-XXXX --platform proxmox|hyperv|incus|pc|mock [--name]` saves `{ server, hostId, token }` to a config file (0600). `pc-host run` connects, sends `hello` with capacity + VM inventory, heartbeats, executes jobs and actions with exponential-backoff reconnect.
 
 Driver interface: `capacity()`, `inventory()`, `templates()`, `createVm(spec, onProgress)`, `start`, `stop`, `restart`, `resize`, `delete`, `backup`, `action(vmRef, tool, args)`.
 - `mock`: in-memory VMs with realistic delays; actions operate on a per-VM sandbox directory on disk (so scope enforcement is testable end-to-end); screenshot returns a generated PNG.
 - `proxmox`: Proxmox VE REST API with API token (`PVEAPIToken=user@realm!id=secret`): clone template (`POST /nodes/{node}/qemu/{template}/clone`), poll task (`/nodes/{node}/tasks/{upid}/status`), config (`POST /nodes/{node}/qemu/{vmid}/config` cores/memory), resize disk, `status/start|shutdown|reboot`, `DELETE`, backups via `vzdump`. Ubuntu computers contain `pc-host guest`, which the QEMU guest agent runs to set the account's password, unpack restored files and pass AI actions to the desktop service; Windows ones are set up with PowerShell. Tested against an in-process fake PVE server and with real virtual machines in `tests/e2e/pve-lab`.
+- `incus`: an Ubuntu server or VPS shared out as system containers through the Incus REST API on loopback, with a client certificate restricted to one project. Create from the image `ubuntu-desktop`, limits for CPU, memory, processes and disk, start/stop/live resize/delete, `pc-host guest` through `exec`. Files are backed up off the server, not whole computers. Tested against an in-process fake and on a real Ubuntu server in `tests/e2e/vps-lab`.
 - `pc`: one Windows PC or Ubuntu computer. On Ubuntu a service running as the person's account carries out AI actions and file backups.
 - `hyperv`: Windows computers only. PowerShell command builder (`New-VM`, differencing VHDX from template, `Set-VMProcessor`, `Set-VMMemory`, `Start-VM`, `Stop-VM`, `Restart-VM`, `Remove-VM`, `Checkpoint-VM`/`Export-VM`) executed via an injectable executor; tested by asserting generated commands and parsing fixture outputs.
 

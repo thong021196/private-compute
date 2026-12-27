@@ -134,9 +134,11 @@
     "platform": {
       "hyperv": "Windows · Hyper-V",
       "proxmox": "Linux · Proxmox VE",
+      "incus": "Ubuntu",
       "mock": "Máy chủ thử nghiệm"
     },
     "size": {
+      "basic": "Cơ bản",
       "small": "Nhỏ",
       "medium": "Vừa",
       "medium_plus": "Vừa+",
@@ -236,6 +238,8 @@
       "multi_org_user": "Người này còn thuộc doanh nghiệp khác nên không đặt lại đăng nhập ở đây được. Nhờ họ dùng mã khôi phục, hoặc liên hệ hỗ trợ.",
       "role": "Vai trò của bạn không làm được việc này với người này.",
       "physical": "Máy thật quản lý tại chỗ nên không làm được việc này.",
+      "files_only": "Máy này chỉ sao lưu file. Hãy khôi phục file sang một máy khác.",
+      "needs_ubuntu": "Chỉ dùng được với Ubuntu.",
       "machine_creating": "Máy đang được tạo.",
       "machine_stopped": "Máy đang tắt. Bật máy trước.",
       "machine_error": "Máy đang gặp lỗi. Khôi phục từ bản sao lưu hoặc liên hệ hỗ trợ.",
@@ -942,7 +946,7 @@
     "how": {
       "title": "Cách tạo mẫu máy",
       "ubuntu": "Ubuntu, làm sẵn",
-      "ubuntuD": "Dán lệnh này vào cửa sổ dòng lệnh của máy chủ Proxmox. Lệnh tải Ubuntu, cài màn hình làm việc và trình duyệt rồi tạo mẫu. Mất 10 đến 30 phút. AI agent cần mẫu này.",
+      "ubuntuD": "Máy chủ Ubuntu tự tạo mẫu này. Với Proxmox, dán lệnh vào cửa sổ dòng lệnh của máy chủ. Muốn có bản mới thì chạy lại lúc nào cũng được. Lệnh tải Ubuntu, cài màn hình làm việc và trình duyệt rồi tạo mẫu. Mất 10 đến 30 phút. AI agent cần mẫu này.",
       "copy": "Sao chép lệnh",
       "windows": "Windows, dùng bản quyền và phần mềm của bạn",
       "proxmox": "Proxmox: tạo một máy ảo Windows bản Pro và cài phần mềm mọi người cần, cài QEMU guest agent từ đĩa VirtIO, bật “QEMU Guest Agent” trong phần Options, chuẩn bị bằng Sysprep rồi chọn “Convert to template”.",
@@ -969,7 +973,7 @@
       "agent": "AI agent",
       "agentD": "Máy riêng để AI agent làm việc, có danh tính riêng."
     },
-    "noTemplates": "Chưa có mẫu máy. Xem cách tạo ở tab Mẫu máy.",
+    "noTemplates": "Chưa có mẫu máy. Máy chủ Ubuntu tự tạo mẫu trong 20 phút sau khi kết nối. Loại máy chủ khác thì xem cách tạo ở tab Mẫu máy.",
     "noUbuntu": "AI agent cần máy Ubuntu mà hiện chưa có mẫu Ubuntu. Xem cách tạo ở tab Mẫu máy.",
     "noHosts": "Chưa có máy chủ. Kết nối máy chủ trước.",
     "noGroups": "Chưa có nhóm. Tạo nhóm ở trang Thành viên.",
@@ -1065,8 +1069,6 @@
       "hcConn": "Kết nối về Private Compute",
       "hcConnOk": "Báo mỗi 30 giây",
       "hcConnOff": "Không báo về",
-      "hcVirt": "Ảo hoá trên CPU",
-      "hcVirtOk": "Đang bật",
       "hcDisk": "Dung lượng ổ đĩa",
       "hcDiskOk": "Còn nhiều",
       "hcDiskWarn": "Đã dùng {pct}%, nên dọn bớt",
@@ -1105,6 +1107,8 @@
       "t3": "Kiểm tra máy chủ",
       "t4": "Đặt tên",
       "os": {
+        "incus": "VPS hoặc máy chủ chạy Ubuntu",
+        "incusD": "Dùng được cả VPS đi thuê. Chia ra mỗi người một máy Ubuntu riêng. Cài bằng một dòng lệnh.",
         "hyperv": "Windows có Hyper-V",
         "hypervD": "Windows Server hoặc Windows 11 Pro. Cài bằng PowerShell.",
         "proxmox": "Linux có Proxmox VE",
@@ -1113,6 +1117,8 @@
         "freshD": "Cài Proxmox VE từ ổ USB, rồi chạy lệnh ở bước sau."
       },
       "minimum": "Tối thiểu 8 lõi CPU, 32 GB RAM, ổ SSD 1 TB, cắm dây mạng. Mỗi nhân viên dùng khoảng 4 đến 8 GB RAM.",
+      "minimumUbuntu": "Dùng máy trống, cài Ubuntu 24.04, chỉ cho công ty bạn. Nên có từ 4 lõi CPU, 8 GB RAM, ổ 150 GB trở lên. Mỗi người dùng 3 đến 8 GB RAM. Cần Windows thì chọn loại khác.",
+      "ubuntuIntro": "Với VPS: trên máy của bạn mở PowerShell (Windows) hoặc Terminal (Mac), gõ ssh root@ rồi địa chỉ IP của VPS, bấm Enter và gõ mật khẩu của VPS. Sau đó dán lệnh này. Cài hết khoảng 20 phút. Mã dùng một lần, hết hạn sau 24 giờ.",
       "cmdIntro": "Mở {shell} trên máy chủ với quyền quản trị, dán lệnh dưới đây. Mã dùng một lần, hết hạn sau 24 giờ.",
       "freshIntro": "Sau khi cài Proxmox VE, mở cửa sổ dòng lệnh với quyền root và dán lệnh dưới đây. Mã dùng một lần, hết hạn sau 24 giờ.",
       "terminal": "cửa sổ dòng lệnh",
@@ -1131,6 +1137,7 @@
         "agent": "Phần mềm máy chủ"
       },
       "ready": "Máy chủ đã sẵn sàng. Bấm Xong rồi cấp máy tính đầu tiên trên máy chủ này.",
+      "readyUbuntu": "Máy chủ đã kết nối và đang chuẩn bị mẫu Ubuntu, còn khoảng 15 phút. Sau đó bạn cấp máy cho từng người.",
       "connected": "Đã kết nối {name}"
     }
   },

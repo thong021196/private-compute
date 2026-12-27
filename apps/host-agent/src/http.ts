@@ -6,11 +6,14 @@ import http from 'node:http';
 import https from 'node:https';
 
 export interface HttpOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   headers?: Record<string, string>;
   body?: string | Buffer;
   timeoutMs?: number;
   ca?: string | Buffer;
+  /** Client certificate. */
+  cert?: string;
+  key?: string;
   rejectUnauthorized?: boolean;
   maxBytes?: number;
 }
@@ -50,7 +53,9 @@ export function httpRequest(url: string, opts: HttpOptions = {}): Promise<HttpRe
           ...opts.headers,
         },
         timeout: opts.timeoutMs ?? 30_000,
-        ...(isHttps ? { ca: opts.ca, rejectUnauthorized: opts.rejectUnauthorized ?? true } : {}),
+        ...(isHttps
+          ? { ca: opts.ca, cert: opts.cert, key: opts.key, rejectUnauthorized: opts.rejectUnauthorized ?? true }
+          : {}),
       },
       (res) => {
         const chunks: Buffer[] = [];

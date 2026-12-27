@@ -2,6 +2,7 @@
  * Full integration: real @pc/core services + PostgreSQL (fresh DB per file via createTestDb),
  * real gateway, real host agent (mock driver) over WebSockets, MCP via the official SDK client.
  */
+
 import fs from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
@@ -17,6 +18,7 @@ import {
   type TestDb,
 } from '@pc/core/testing';
 import { HostAgent, loadConfig, MockDriver, runCli, silentLogger } from '@pc/host-agent';
+import { AGENT_VERSION } from '@pc/protocol';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { createCoreAdapter, MAINTENANCE_LOCK } from '../src/core-adapter';
@@ -226,7 +228,7 @@ describe('real core + PostgreSQL', () => {
       'select os, agent_version, cpu_cores from hosts where id = $1',
       [hostId],
     );
-    expect(row).toMatchObject({ agent_version: '1.0.0', cpu_cores: 32 });
+    expect(row).toMatchObject({ agent_version: AGENT_VERSION, cpu_cores: 32 });
     expect(row?.os).toMatch(/^Mock hypervisor/);
     // the hardware changes while the agent is away; the next hello writes the real values back
     await t.db.$client.query('update hosts set cpu_cores = 8 where id = $1', [hostId]);

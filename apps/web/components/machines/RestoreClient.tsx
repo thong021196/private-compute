@@ -25,7 +25,8 @@ export interface RestoreBackup {
 interface MachineInfo {
   id: string;
   name: string;
-  kind: string;
+  /** Its files are backed up one by one, not the computer as a whole. */
+  filesOnly: boolean;
   status: string;
   ramMb: number;
 }
@@ -297,13 +298,13 @@ export function RestoreFileWizard({
   const [run, setRun] = useState<{ batchId: string; folderName: string } | null>(null);
   const [restoredTo, setRestoredTo] = useState<string | null>(null);
   const router = useRouter();
-  // Files of an added computer can go to another one, for when the first is lost.
+  // Such files can go to another computer, for when the first is lost.
   const [others, setOthers] = useState<{ id: string; name: string }[]>([]);
   const running = machine.status === 'running';
   const [target, setTarget] = useState(running ? machine.id : '');
   useEffect(() => {
-    if (machine.kind !== 'physical') return;
-    get<{ items: MachineDto[] }>(`/machines${qs({ kind: 'physical', limit: 100 })}`)
+    if (!machine.filesOnly) return;
+    get<{ items: MachineDto[] }>(`/machines${qs({ limit: 100 })}`)
       .then((r) => {
         const usable = r.items.filter((m) => m.id !== machine.id && m.backupMode === 'files' && m.status === 'running');
         setOthers(usable);

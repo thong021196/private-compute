@@ -12,7 +12,8 @@ import { useToast } from '../ui/Toast';
 import { useApiError } from '../ui/useApiError';
 import { useLatest } from '../ui/useLatest';
 
-type Os = 'hyperv' | 'proxmox' | 'fresh';
+type Os = 'incus' | 'hyperv' | 'proxmox' | 'fresh';
+const OS_KEYS: Os[] = ['incus', 'hyperv', 'proxmox', 'fresh'];
 
 /** "Connect server" button + 4-step wizard with a real registration code. Opens with ?connect=1. */
 export function ConnectHostLauncher({
@@ -52,7 +53,7 @@ function ConnectHostWizard({ onClose, gatewayUrl }: { onClose: () => void; gatew
   const errMsg = useApiError();
   const errRef = useLatest(errMsg);
   const [step, setStep] = useState(1);
-  const [os, setOs] = useState<Os>('hyperv');
+  const [os, setOs] = useState<Os>('incus');
   const [code, setCode] = useState<{ code: string; expiresAt: string } | null>(null);
   const [codeErr, setCodeErr] = useState<string | null>(null);
   const [host, setHost] = useState<HostDto | null>(null);
@@ -109,8 +110,10 @@ function ConnectHostWizard({ onClose, gatewayUrl }: { onClose: () => void; gatew
   const cmd = code
     ? os === 'hyperv'
       ? `iwr ${gatewayUrl}/install/win -UseBasicParsing | iex; Install-PcHost -Code ${code.code}`
-      : `curl -fsSL ${gatewayUrl}/install/linux | sudo sh -s -- --code ${code.code} --platform proxmox`
+      : `curl -fsSL ${gatewayUrl}/install/linux | sudo sh -s -- --code ${code.code} --platform ${os === 'incus' ? 'incus' : 'proxmox'}`
     : '';
+  // An Ubuntu server is shared out in smaller parts than one with virtual computers.
+  const enough = host?.platform === 'incus' ? { cores: 4, ramGb: 6, diskGb: 40 } : { cores: 8, ramGb: 32, diskGb: 200 };
   const titles = ['', t('hosts.wiz.t1'), t('hosts.wiz.t2'), t('hosts.wiz.t3'), t('hosts.wiz.t4')];
   const checks: [string, string, boolean][] = host
     ? [
@@ -119,12 +122,12 @@ function ConnectHostWizard({ onClose, gatewayUrl }: { onClose: () => void; gatew
         [
           t('hosts.wiz.c.cpuRam'),
           t('hosts.hw', { cores: host.cpuCores, ram: fmt.ram(host.ramMb), disk: fmt.disk(host.diskGb) }),
-          host.cpuCores >= 8 && host.ramMb >= 32 * 1024,
+          host.cpuCores >= enough.cores && host.ramMb >= enough.ramGb * 1024,
         ],
         [
           t('hosts.wiz.c.disk'),
-          t('hosts.wiz.c.diskFree', { free: fmt.disk(Math.max(0, host.diskGb - host.diskUsedGb)) }),
-          host.diskGb - host.diskUsedGb >= 200,
+          t('hosts.wiz.c.diskFree', { free: fmt.disk(host.diskFreeGb) }),
+          host.diskFreeGb >= enough.diskGb,
         ],
         [t('hosts.wiz.c.agent'), host.agentVersion || t('common.dash'), true],
       ]
@@ -191,7 +194,7 @@ function ConnectHostWizard({ onClose, gatewayUrl }: { onClose: () => void; gatew
       {step === 1 ? (
         <>
           <OptionGroup label={titles[1] ?? ''}>
-            {(['hyperv', 'proxmox', 'fresh'] as Os[]).map((o) => (
+            {OS_KEYS.map((o) => (
               <Option
                 key={o}
                 selected={os === o}
@@ -203,7 +206,7 @@ function ConnectHostWizard({ onClose, gatewayUrl }: { onClose: () => void; gatew
           </OptionGroup>
           <div className="note" style={{ marginTop: 16 }}>
             <Icon name="info" />
-            <span>{t('hosts.wiz.minimum')}</span>
+            <span>{t(os === 'incus' ? 'hosts.wiz.minimumUbuntu' : 'hosts.wiz.minimum')}</span>
           </div>
         </>
       ) : step === 2 ? (
@@ -211,7 +214,9 @@ function ConnectHostWizard({ onClose, gatewayUrl }: { onClose: () => void; gatew
           <p className="small muted" style={{ margin: '0 0 12px' }}>
             {os === 'fresh'
               ? t('hosts.wiz.freshIntro')
-              : t('hosts.wiz.cmdIntro', { shell: os === 'hyperv' ? 'PowerShell' : t('hosts.wiz.terminal') })}
+              : os === 'incus'
+                ? t('hosts.wiz.ubuntuIntro')
+                : t('hosts.wiz.cmdIntro', { shell: os === 'hyperv' ? 'PowerShell' : t('hosts.wiz.terminal') })}
           </p>
           {codeErr ? (
             <div className="note err" role="alert">
@@ -277,7 +282,7 @@ function ConnectHostWizard({ onClose, gatewayUrl }: { onClose: () => void; gatew
           </div>
           <div className="note" style={{ marginTop: 16 }}>
             <Icon name="check" />
-            <span>{t('hosts.wiz.ready')}</span>
+            <span>{t(host?.platform === 'incus' ? 'hosts.wiz.readyUbuntu' : 'hosts.wiz.ready')}</span>
           </div>
         </>
       )}

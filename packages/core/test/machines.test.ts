@@ -501,7 +501,7 @@ describe('templates and physical PCs', () => {
     const account = await machines.guestAccount(t.db, machineIds[0] as string);
     expect(account).toEqual({ username: 'pc', password: expect.stringMatching(/^Pc1-.{32}$/) });
     const [job] = await machines.claimJobsForHost(t.db, hostId, 1);
-    expect(job?.payload).toMatchObject({ templateRef: 'ref-Kho', account });
+    expect(job?.payload).toMatchObject({ templateRef: 'ref-Kho', account, timeZone: 'Asia/Ho_Chi_Minh' });
     const dump = await rows<{ x: string }>(
       t.db,
       sql`select payload::text as x from jobs union all select to_jsonb(m)::text from machines m`,

@@ -105,7 +105,7 @@ describe('files of added computers', () => {
     await expectCode(
       restores.restoreMachine(o.ctx.admin, mine, { mode: 'in_place', backupId: copy, confirmName: 'VPS cũ' }),
       'VALIDATION',
-      'physical',
+      'files_only',
     );
   });
 

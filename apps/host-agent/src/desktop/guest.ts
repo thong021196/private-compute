@@ -1,20 +1,20 @@
 /**
- * `pc-host guest`: how the Proxmox server's agent works inside an Ubuntu computer made from our template. The QEMU guest
- * agent runs it as root with one request on standard input (base64 of JSON) and reads the answer the same way back.
- * What an AI agent does is passed on to the account's own desktop service; root only sets the password and unpacks files.
+ * `pc-host guest`: how the server's agent works inside an Ubuntu computer made from our template. The QEMU guest agent
+ * (Proxmox VE) or Incus runs it as root with one request on standard input (base64 of JSON) and reads the answer the
+ * same way back. What an AI agent does, and file backups, are passed on to the account's own desktop service; root only
+ * sets the password and unpacks files.
  */
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { ToolName } from '@pc/protocol';
 import { DriverError, type GuestAccount } from '../drivers/types';
 import { SESSION_KEY } from './linux';
-import { type Answer, answerWith, askDesktop, DESKTOP_SOCKET } from './socket';
+import { type Answer, answerWith, askDesktop, DESKTOP_SOCKET, type DesktopRequest } from './socket';
 
 export type GuestRequest =
   | ({ do: 'account' } & GuestAccount)
-  | { do: 'action'; tool: ToolName; args: unknown }
+  | DesktopRequest
   /** `file`: base64 of a tar with the item. `path`: where the item was in this computer. */
   | { do: 'unpack'; file: string; path: string; folderName: string };
 
@@ -60,8 +60,12 @@ async function handle(request: GuestRequest, socketPath: string): Promise<unknow
       await command('chpasswd', [], `${request.username}:${request.password}\n`);
       // Empty in the template, so that no computer made from it can sign in to another one.
       await fs.writeFile(SESSION_KEY, randomBytes(24).toString('hex'));
+      // A clock that shows UTC is no reason to do without the computer.
+      if (request.timeZone) await command('timedatectl', ['set-timezone', request.timeZone], '').catch(() => undefined);
       return null;
     case 'action':
+    case 'backup':
+    case 'restore':
       return askDesktop(request, socketPath);
     case 'unpack':
       return unpack(request);

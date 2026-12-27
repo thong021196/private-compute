@@ -158,7 +158,13 @@ export default async function MePage({ params }: { params: Promise<{ locale: str
                       </a>
                       {own && m.backupMode !== 'na' ? (
                         <MyRestoreFileButton
-                          machine={{ id: m.id, name: m.name, kind: m.kind, status: m.status, ramMb: m.ramMb }}
+                          machine={{
+                            id: m.id,
+                            name: m.name,
+                            filesOnly: m.backupMode === 'files',
+                            status: m.status,
+                            ramMb: m.ramMb,
+                          }}
                         />
                       ) : null}
                       {own && m.kind !== 'physical' ? <RestartIcon machine={m} /> : null}

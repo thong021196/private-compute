@@ -112,9 +112,11 @@ M = {
   'platform': {
     'hyperv': ('Windows · Hyper-V', 'Windows · Hyper-V'),
     'proxmox': ('Linux · Proxmox VE', 'Linux · Proxmox VE'),
+    'incus': ('Ubuntu', 'Ubuntu'),
     'mock': ('Test server', 'Máy chủ thử nghiệm'),
   },
   'size': {
+    'basic': ('Basic', 'Cơ bản'),
     'small': ('Small', 'Nhỏ'),
     'medium': ('Medium', 'Vừa'),
     'medium_plus': ('Medium+', 'Vừa+'),

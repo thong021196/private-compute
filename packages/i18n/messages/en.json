@@ -134,9 +134,11 @@
     "platform": {
       "hyperv": "Windows · Hyper-V",
       "proxmox": "Linux · Proxmox VE",
+      "incus": "Ubuntu",
       "mock": "Test server"
     },
     "size": {
+      "basic": "Basic",
       "small": "Small",
       "medium": "Medium",
       "medium_plus": "Medium+",
@@ -236,6 +238,8 @@
       "multi_org_user": "This person also belongs to another organization, so their sign-in can’t be reset from here. Ask them to use a recovery code, or contact support.",
       "role": "Your role can’t do this for this person.",
       "physical": "Office PCs are managed on site: this isn’t available for them.",
+      "files_only": "Only the files of this computer are backed up. Restore them into another computer instead.",
+      "needs_ubuntu": "This works with Ubuntu only.",
       "machine_creating": "This computer is still being created.",
       "machine_stopped": "The computer is off. Start it first.",
       "machine_error": "This computer has a problem. Restore it from a backup or contact support.",
@@ -942,7 +946,7 @@
     "how": {
       "title": "How to make a template",
       "ubuntu": "Ubuntu, ready-made",
-      "ubuntuD": "Paste this in the shell of your Proxmox server. It downloads Ubuntu, installs a desktop and a browser and makes the template. It takes 10 to 30 minutes. AI agents need this one.",
+      "ubuntuD": "An Ubuntu server makes this one by itself. On Proxmox, paste this in the server’s shell. Run it again any time for a fresh one. It downloads Ubuntu, installs a desktop and a browser and makes the template. It takes 10 to 30 minutes. AI agents need this one.",
       "copy": "Copy command",
       "windows": "Windows, with your own licence and software",
       "proxmox": "Proxmox: set up a virtual machine with Windows Pro and the software people need, install the QEMU guest agent from the VirtIO drivers disc, turn on “QEMU Guest Agent” in its options, prepare it with Sysprep and choose “Convert to template”.",
@@ -969,7 +973,7 @@
       "agent": "AI agent",
       "agentD": "A dedicated computer where an AI agent works, with its own identity."
     },
-    "noTemplates": "No templates yet. The Templates tab shows how to make one.",
+    "noTemplates": "No templates yet. An Ubuntu server makes its own within 20 minutes after you connect it. For other servers the Templates tab shows how.",
     "noUbuntu": "AI agents need an Ubuntu computer, and there is no Ubuntu template yet. The Templates tab shows how to make one.",
     "noHosts": "No server connected yet. Connect a server first.",
     "noGroups": "No groups yet. Create one on the People page.",
@@ -1065,8 +1069,6 @@
       "hcConn": "Connection to Private Compute",
       "hcConnOk": "Reports every 30 seconds",
       "hcConnOff": "Not reporting",
-      "hcVirt": "CPU virtualization",
-      "hcVirtOk": "Enabled",
       "hcDisk": "Disk space",
       "hcDiskOk": "Plenty left",
       "hcDiskWarn": "{pct}% used, worth cleaning up",
@@ -1105,6 +1107,8 @@
       "t3": "Check the server",
       "t4": "Name it",
       "os": {
+        "incus": "A VPS or server with Ubuntu",
+        "incusD": "Also a rented VPS. It is shared out as an Ubuntu computer for each person. Install with one command.",
         "hyperv": "Windows with Hyper-V",
         "hypervD": "Windows Server or Windows 11 Pro. Install with PowerShell.",
         "proxmox": "Linux with Proxmox VE",
@@ -1113,6 +1117,8 @@
         "freshD": "Install Proxmox VE from its USB image, then run the command on the next step."
       },
       "minimum": "At least 8 CPU cores, 32 GB RAM, a 1 TB SSD and a wired network. Each employee uses about 4 to 8 GB of RAM.",
+      "minimumUbuntu": "Use an empty server with Ubuntu 24.04, for your company only. Best with 4 CPU cores, 8 GB of RAM and 150 GB of disk or more. Each person uses 3 to 8 GB of RAM. Windows needs one of the other choices.",
+      "ubuntuIntro": "For a VPS: on your computer open PowerShell (Windows) or Terminal (Mac), type ssh root@ and the VPS’s IP address, press Enter and type its password. Then paste this command. It takes about 20 minutes. The code works once and expires in 24 hours.",
       "cmdIntro": "Open {shell} on the server as an administrator and paste the command below. The code works once and expires in 24 hours.",
       "freshIntro": "After installing Proxmox VE, open its shell as root and paste the command below. The code works once and expires in 24 hours.",
       "terminal": "a terminal",
@@ -1131,6 +1137,7 @@
         "agent": "Server software"
       },
       "ready": "The server is ready. Click Done, then provision the first computer on it.",
+      "readyUbuntu": "The server is connected and is still preparing the Ubuntu template, for about 15 minutes. After that, provision computers for your people.",
       "connected": "Connected {name}"
     }
   },
