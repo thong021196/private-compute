@@ -197,6 +197,7 @@ try {
       vps("iptables-save | grep -c pcbr0; nft list tables | grep -c 'pc_host\\|incus'; true"),
       '0\n0',
     );
+    must('nothing of it runs', vps('pgrep -c "^(incus|lxc|pc-host|dnsmasq)" || true'), '0');
     must('the packages that were there', packages() === before.packages, true);
     must('no storage', vps('ls -d /var/lib/incus /etc/pc-host* /opt/pc-host 2>/dev/null; true'), '');
     must('the disk is free again', Math.abs(freeGb() - before.free) < 1, true);

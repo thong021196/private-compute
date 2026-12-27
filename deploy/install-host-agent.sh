@@ -147,6 +147,9 @@ delete_computers() {
       comm -23 - "$BESIDE_DIR/remove" | grep -q .; then
       say "Other programs now use the packages installed for the computers, so those stay: $(tr '\n' ' ' <"$BESIDE_DIR/remove")"
     else
+      # The packages leave Incus running when they go.
+      systemctl stop incus.socket incus-user.socket incus-startup.service incus.service incus-user.service lxcfs.service \
+        2>/dev/null || true
       apt-get purge -y -qq -o DPkg::Lock::Timeout=900 $(cat "$BESIDE_DIR/remove") >/dev/null
       nft delete table inet incus 2>/dev/null || true
       # Incus leaves small mounts of its own behind.
