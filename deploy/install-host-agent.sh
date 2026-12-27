@@ -151,7 +151,7 @@ delete_computers() {
       systemctl stop incus.socket incus-user.socket incus-startup.service incus.service incus-user.service lxcfs.service \
         2>/dev/null || true
       apt-get purge -y -qq -o DPkg::Lock::Timeout=900 $(cat "$BESIDE_DIR/remove") >/dev/null
-      nft delete table inet incus 2>/dev/null || true
+      for family in inet bridge; do nft delete table "$family" incus 2>/dev/null || true; done
       # Incus leaves small mounts of its own behind.
       awk '$2 ~ "^/var/lib/(incus|lxcfs)(/|$)" { print $2 }' /proc/mounts | sort -r | while read -r m; do umount -l "$m"; done
       rm -rf --one-file-system /var/lib/incus /var/lib/lxcfs /var/log/incus /var/cache/incus

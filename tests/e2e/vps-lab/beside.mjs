@@ -31,10 +31,13 @@ const services = () =>
   );
 const failures = () => Number(vps('docker logs app-beat-1 2>&1 | grep -c FAIL || true'));
 const website = () => vps('curl -s -o /dev/null -w "%{http_code}" http://10.0.2.15/ || true');
-/** The firewall without the rules of the computers' own network, counters and Docker's moving parts. */
+/**
+ * The firewall without the rules of the computers' own network. Every start gives containers other addresses and lets
+ * Docker and ufw come in another order; neither is a change.
+ */
 const firewall = () =>
   vps(
-    `iptables-save | grep -v 'pcbr0\\|^#\\|^:' | sed 's/^\\[[0-9:]*\\] //'; ufw status verbose; sysctl -n net.ipv4.ip_forward`,
+    `iptables-save | grep -v 'pcbr0\\|^#\\|^:' | sed -E 's/172\\.18\\.0\\.[0-9]+/container/' | sort; ufw status verbose; sysctl -n net.ipv4.ip_forward`,
   );
 const freeGb = () => Number(vps('df -BM --output=avail / | tail -1 | tr -dc 0-9')) / 1024;
 const packages = () => vps("dpkg -l | awk '/^ii/ { print $2, $3 }'");
@@ -92,6 +95,10 @@ try {
     if (!vps(`${command.replace(' --beside', '')} 2>&1 || true`).includes('Docker is installed here'))
       throw new Error('the ordinary one did not refuse');
     vps(command, 'inherit');
+    // The test server has less free memory than one this is for: half of it holds one computer, and two are wanted here.
+    vps(
+      'sed -i "s/\\"besideRamMb\\": *[0-9]*/\\"besideRamMb\\": 6200/" /etc/pc-host/config.json; systemctl restart pc-host',
+    );
     await until('the server on the page', async () => (await dialog.locator('.check-li').count()) > 0, MINUTES);
     await shot('beside-checks');
     await primary.click();

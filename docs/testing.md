@@ -159,6 +159,20 @@ a slow computer accented letters an AI agent typed were lost; computers showed U
 longer than one request may. Not covered: a rented VPS, Google Chrome's download (blocked here; Chromium was started by hand
 with its sandbox on), ARM servers, many people on one server at the same time.
 
+## Light computers next to other work (`tests/e2e/vps-lab/beside.mjs`)
+
+The same kind of server, made busy first (`busy.sh`): Docker 29 with four services that call each other, ufw closed, 26 GB of disk
+left. In VI, in a real browser: the ordinary command is refused, the one with `--beside` works; two light computers are made and
+one is opened. After every step the services are the same ones, never restarted, with no failed request between them, and the
+firewall rules that were there are unchanged. From a computer: the internet works; the other computer, the containers, their
+published ports, SSH and private networks do not. A computer that writes until it is full stops at 4 GB and takes nothing from
+the server. Everything comes back after a restart of the server and of Docker. Removal gives back the disk and leaves no process,
+package, network or rule.
+
+What this found: Incus kept running after its packages were removed, and an empty firewall table stayed. The run was made in parts
+with these fixed in between, not once from start to end. The server had less free memory than one this is for, so the memory for
+computers was raised by hand to hold two. Not covered: a rented server, Google Chrome's download, many people at the same time.
+
 ## Two servers (`tests/e2e/cluster/run.sh`)
 
 Two systemd containers installed with `setup.sh --node-address`, one PostgreSQL database and a load balancer that sends every
