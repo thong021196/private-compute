@@ -122,6 +122,19 @@ has_systemd() { [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>
 
 packages() { dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' | sed -n 's/^ii  *//p' | sort -u; }
 
+# What somebody else keeps in the Incus or ZFS that --beside installed. Prints nothing when there is nothing.
+others() {
+  if command -v incus >/dev/null 2>&1; then
+    # No answer is no proof that it is empty.
+    incus storage list --format csv || echo unknown
+    incus list --all-projects --format csv || echo unknown
+    incus image list --all-projects --format csv || echo unknown
+    incus project list --format csv | grep -v '^default[ ,]' || true
+    incus network list --format csv | grep ',YES,' || true
+  fi
+  ! command -v zpool >/dev/null 2>&1 || zpool list -H
+}
+
 # Everything --beside brought, and nothing else.
 delete_computers() {
   step "Deleting people's computers and what was installed for them"
@@ -138,7 +151,10 @@ delete_computers() {
   systemctl disable --now pc-host-firewall >/dev/null 2>&1 || true
   rm -f "$FIREWALL" /etc/pc-host-firewall.nft
   systemctl daemon-reload
-  if [ -s "$BESIDE_DIR/packages" ]; then
+  if [ -s "$BESIDE_DIR/packages" ] && [ -n "$(others 2>/dev/null)" ]; then
+    say "Incus or ZFS on this server now also holds something else, so both stay as they are."
+    rm -f "$BESIDE_DIR/zfs"
+  elif [ -s "$BESIDE_DIR/packages" ]; then
     export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1
     packages | comm -12 - "$BESIDE_DIR/packages" >"$BESIDE_DIR/remove"
     # Something installed since may need them: then they stay.
@@ -236,7 +252,8 @@ if [ "$PLATFORM" = "incus" ]; then
     *) die "this needs Ubuntu 24.04 or newer" ;;
   esac
   has_systemd || die "systemd is needed"
-  if [ ! -f "$FIREWALL" ]; then
+  # Nor when an earlier run of --beside was cut short: what it has set up already is not in the way.
+  if [ ! -f "$FIREWALL" ] && [ ! -f "$BESIDE_DIR/ram" ]; then
     ! systemd-detect-virt -cq || die "this server is itself a container and cannot be shared out. Rent a VPS of the kind KVM"
     [ ! -d /opt/private-compute/app ] || die "the compute.kong.ltd website runs on this server. People's computers need a server of their own"
     if [ "$BESIDE" = "1" ]; then
@@ -486,13 +503,13 @@ fi
 
 # ------------------------------------------------------------------ Incus: storage, network, and what the agent may do
 if [ "$PLATFORM" = "incus" ]; then
-  if [ "$BESIDE" = "1" ] && [ ! -d "$BESIDE_DIR" ]; then
+  if [ "$BESIDE" = "1" ] && [ ! -f "$BESIDE_DIR/ram" ]; then
     mkdir -p "$BESIDE_DIR"
-    packages >"$BESIDE_DIR/before"
-    # Half of what is free now, the same for good: the work already here may need more later.
-    awk '/^MemAvailable/ { print int($2 / 2048) }' /proc/meminfo >"$BESIDE_DIR/ram"
     # A server that uses ZFS itself has its own settings for it.
     [ -d /sys/module/zfs ] || touch "$BESIDE_DIR/zfs"
+    # Half of what is free now, the same for good: the work already here may need more later. Written last: with it,
+    # the same command can go on after it was cut short.
+    awk '/^MemAvailable/ { print int($2 / 2048) }' /proc/meminfo >"$BESIDE_DIR/ram"
   fi
   if ! command -v incus >/dev/null 2>&1 || ! command -v zpool >/dev/null 2>&1; then
     step "Installing Incus, which runs people's computers (a few minutes)"
@@ -501,12 +518,15 @@ if [ "$PLATFORM" = "incus" ]; then
     [ "$BESIDE" = "1" ] && [ ! -f "$BESIDE_DIR/zfs" ] ||
       echo 'options zfs zfs_arc_max=536870912' >/etc/modprobe.d/pc-host-zfs.conf
     for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do apt-get update -qq && break || sleep 10; done
-    apt-get install -y -qq --no-install-recommends --no-remove -o DPkg::Lock::Timeout=900 incus incus-client dnsmasq-base \
-      zfsutils-linux nftables debootstrap openssl zstd >/dev/null || die "installing Incus failed"
-  fi
-  if [ -f "$BESIDE_DIR/before" ]; then
-    packages | comm -13 "$BESIDE_DIR/before" - >"$BESIDE_DIR/packages"
-    rm "$BESIDE_DIR/before"
+    set -- incus incus-client dnsmasq-base zfsutils-linux nftables debootstrap openssl zstd
+    if [ "$BESIDE" = "1" ]; then
+      # What this will add, and no more: a removal takes these away again.
+      apt-get install -s --no-install-recommends --no-remove "$@" | awk '$1 == "Inst" && $3 ~ /^\(/ { print $2 }' |
+        sort -u - "$([ -f "$BESIDE_DIR/packages" ] && echo "$BESIDE_DIR/packages" || echo /dev/null)" >"$BESIDE_DIR/adding"
+      mv "$BESIDE_DIR/adding" "$BESIDE_DIR/packages"
+    fi
+    apt-get install -y -qq --no-install-recommends --no-remove -o DPkg::Lock::Timeout=900 "$@" >/dev/null ||
+      die "installing Incus failed"
   fi
   modprobe zfs || die "the kernel of this server has no ZFS. Ubuntu's own does: apt-get install linux-generic, restart, run this again"
   if ! incus storage show "$INCUS" >/dev/null 2>&1; then

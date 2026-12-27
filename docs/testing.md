@@ -169,6 +169,9 @@ published ports, SSH and private networks do not. A computer that writes until i
 the server. Everything comes back after a restart of the server and of Docker. Removal gives back the disk and leaves no process,
 package, network or rule.
 
+Tried by hand on the same server: an installation cut short is finished by the same command; removal keeps Incus when the owner has
+something of their own in it, and keeps packages they installed in the meantime.
+
 What this found: Incus kept running after its packages were removed, and an empty firewall table stayed. The run was made in parts
 with these fixed in between, not once from start to end. The server had less free memory than one this is for, so the memory for
 computers was raised by hand to hold two. Not covered: a rented server, Google Chrome's download, many people at the same time.
