@@ -5,3 +5,4 @@ export * from './repository';
 export * from './restore';
 export * from './steps';
 export * from './tools';
+export * from './version';

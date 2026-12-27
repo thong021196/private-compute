@@ -11,7 +11,7 @@ Thư mục này chứa mọi thứ cần để chạy Private Compute trên máy
 | `docker-compose.yml`     | Bộ chạy trên một máy: PostgreSQL 16, migration, gateway, web, guacd                                   |
 | `Dockerfile.gateway`     | Image gateway (nhiều giai đoạn, không chạy bằng root; đồng thời chạy migration và phục vụ bộ cài host agent) |
 | `Dockerfile.web`         | Image ứng dụng web (giao diện Next.js + REST API, nhiều giai đoạn, không chạy bằng root)                     |
-| `install-host-agent.sh`  | Cài `pc-host` trên máy chủ Linux / Proxmox VE thành dịch vụ systemd đã gia cố bảo mật                        |
+| `install-host-agent.sh`  | Cài `pc-host` trên máy chủ Ubuntu hoặc Proxmox VE thành dịch vụ systemd đã gia cố bảo mật                    |
 | `install-host-agent.ps1` | Cài `pc-host` trên Windows Server có Hyper-V thành dịch vụ Windows                                           |
 
 ## 1. Đưa lên internet
@@ -194,7 +194,40 @@ Trong trang quản trị, mở **Máy chủ › Kết nối máy chủ**, chọn
 một lần (`PCR-XXXX-XXXX-XXXX`, hiệu lực 24 giờ). Gateway phục vụ cả bộ cài lẫn chương trình agent, nên máy chủ chỉ cần
 truy cập được địa chỉ gateway (và nodejs.org một lần để tải Node.js).
 
-### Linux / Proxmox VE
+### Máy chủ hoặc VPS chạy Ubuntu
+
+Một máy trống cài Ubuntu 24.04 trở lên được chia thành mỗi người một máy: màn hình Ubuntu, file, tài khoản và phần CPU, RAM, ổ đĩa
+riêng. Không phải chuẩn bị gì trước, nhà cung cấp VPS cũng không cần cho phép tạo máy ảo.
+
+```sh
+curl -fsSL https://gw.example.com/install/linux | sudo sh -s -- --code PCR-XXXX-XXXX-XXXX --platform incus
+```
+
+Trang **Máy chủ › Kết nối máy chủ** hiện sẵn lệnh này kèm mã. Trong khoảng 20 phút, lệnh sẽ:
+
+1. từ chối máy không trống (có Docker, hoặc đang chạy web Private Compute), máy quá nhỏ, hoặc máy vốn là một container;
+2. cài Incus từ kho của Ubuntu, với ổ ZFS dùng hết đĩa trừ lại 15 GB, và một mạng riêng;
+3. kết nối máy chủ, máy chủ hiện ra trên trang;
+4. tạo mẫu `ubuntu-desktop` từ các gói của Ubuntu, có Xfce và Google Chrome.
+
+| Máy chủ | Số máy 3 GB (Cơ bản) | Số máy 4 GB (Nhỏ) |
+| --- | --- | --- |
+| RAM 8 GB, ổ 150 GB | 2 | 1 |
+| 12 GB, 200 GB | 3 | 2 |
+| 24 GB, 400 GB | 7 | 4 |
+| 48 GB, 800 GB | 15 | 9 |
+
+Máy chủ giữ lại 1,5 GB RAM cho nó. RAM và ổ đĩa không bao giờ hứa cho hai người; CPU thì dùng chung. Không phải mở cổng nào. Cách
+tách các máy với nhau: xem [docs/security.md](../docs/security.md).
+
+- **Mỗi máy chủ một công ty.** Các máy dùng chung phần lõi của máy chủ. Người của công ty khác nhau phải ở máy chủ khác nhau.
+- **Sao lưu** gồm file của người dùng, có mã hoá, gửi tới `PC_BACKUP_REMOTE`, nằm ngoài máy chủ. Chưa đặt thì chưa có sao lưu. Mất
+  máy chủ thì cấp máy trên máy chủ khác rồi khôi phục file vào đó.
+- **Cập nhật:** Ubuntu tự cập nhật trên máy chủ và trong từng máy. Chạy lại lệnh không có `--code` để cập nhật `pc-host`, thêm
+  `--ubuntu-template` để có mẫu mới.
+- **Gỡ:** `--uninstall` ngắt máy chủ khỏi hệ và để nguyên các máy; lệnh in ra cách xoá hẳn.
+
+### Proxmox VE
 
 ```sh
 curl -fsSL https://gw.example.com/install/linux | sudo sh -s -- --code PCR-XXXX-XXXX-XXXX
@@ -209,7 +242,7 @@ Bộ cài sẽ:
 4. đăng ký máy chủ (cấu hình ở `/etc/pc-host/config.json`, quyền 0600, thuộc người dùng `pc-host`);
 5. cài dịch vụ systemd `pc-host.service` (chạy bằng `pc-host`, `ProtectSystem=strict`, không có capability nào).
 
-Tuỳ chọn: `--server URL`, `--name TÊN`, `--platform proxmox|pc|mock`, `--pve-token-id ID --pve-token-secret SECRET`
+Tuỳ chọn: `--server URL`, `--name TÊN`, `--platform proxmox|incus|pc|mock`, `--pve-token-id ID --pve-token-secret SECRET`
 (dùng token có sẵn), `--pve-node`, `--pve-storage` (mặc định `local-lvm`), `--pve-backup-storage` (mặc định `local`),
 `--pve-bridge` (mặc định `vmbr0`), `--no-service`, `--uninstall [--purge]`. Chạy lại bộ cài để nâng cấp agent.
 
@@ -279,7 +312,7 @@ Register-ScheduledTask -TaskName pc-cred -Action $action -User SYSTEM -RunLevel 
 
 (Tệp tạm phải đọc được bởi SYSTEM; xoá tệp tạm và tác vụ sau khi xong.)
 
-### Máy hoặc VPS Ubuntu, mỗi người một máy
+### Một máy hoặc VPS Ubuntu cho một người
 
 Bấm **Thêm máy tính công ty**, chọn **Máy hoặc VPS Ubuntu**, chép lệnh rồi chạy bằng root trên máy đó (Ubuntu 24.04, từ 4 GB
 bộ nhớ). Lệnh cài màn hình Xfce, Google Chrome và `pc-host`, tạo tài khoản `pc` rồi in mật khẩu ra **một lần**. Màn hình chỉ
@@ -318,6 +351,8 @@ kết quả ở `tests/load/results/gateway-scale.json`.
 ## 5. Đã kiểm chứng ở đâu
 
 - Gateway, host agent, driver và giao thức: kiểm thử đơn vị + tích hợp (PostgreSQL thật, WebSocket thật, client MCP SDK).
+- Driver máy chủ Ubuntu: chạy với bản giả lập API của Incus, và chạy thật từ lệnh trên trang tới lúc làm việc trong trình duyệt, trên
+  Ubuntu 24.04 có nhân riêng (`tests/e2e/vps-lab`, trong QEMU). Chưa thử trên VPS đi thuê.
 - Driver Proxmox: chạy với bản giả lập REST API của Proxmox VE, và với máy ảo QEMU thật đứng sau một bản thay thế nhỏ của API
   đó (`tests/e2e/pve-lab`). Driver Hyper-V: kiểm tra lệnh PowerShell sinh ra và phân tích dữ liệu mẫu. Cả hai chưa chạy trên
   máy chủ Proxmox VE hay Hyper-V thật, và chưa khởi động máy ảo Windows nào.

@@ -42,7 +42,7 @@ try {
   await step('connect the server; its template appears by itself', async () => {
     await page.goto(`${BASE}/${L}/app/hosts?connect=1`);
     const option = page.locator('[role="dialog"] [role="radio"]');
-    await option.nth(1).click(); // Proxmox VE
+    await option.nth(2).click(); // Proxmox VE
     await primary.click();
     const command = await page.locator('[role="dialog"] .code').innerText();
     execFileSync(process.env.CONNECT, [/--code (\S+)/.exec(command)[1]], { stdio: 'inherit' });

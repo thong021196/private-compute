@@ -15,8 +15,9 @@ import { isStaff, orgOf, requireAdmin, requireStaff, userOf } from '../lib/rbac'
 import { arr, one, rows, searchWhere, where } from '../lib/sql';
 import { cleanName, defaultMachineName, normalizeEmail } from '../lib/text';
 import { dbTx, inTx } from '../lib/tx';
+import { freeDiskGb } from '../lib/ubuntu-servers';
 import { actorFields, recordAudit, writeAudit } from './audit';
-import { createJobs, provisionMachines, SIZES } from './machines';
+import { aiCapable, createJobs, provisionMachines, SIZES } from './machines';
 import { loadOrg } from './orgs';
 
 const INVITE_TTL_MS = 7 * 86_400_000;
@@ -133,12 +134,11 @@ async function pickHost(
   const r = await one<{ id: string }>(
     db,
     sql`select h.id from hosts h
-        left join lateral (select coalesce(sum(ram_mb) filter (where status <> 'deleting'), 0) as ram,
-                                  coalesce(sum(disk_gb) filter (where status = 'creating'), 0) as pdisk
+        left join lateral (select coalesce(sum(ram_mb) filter (where status <> 'deleting'), 0) as ram
                            from machines m where m.host_id = h.id) a on true
         where h.org_id = ${orgId} and h.kind = 'server' and h.status = 'online'
           and exists (select 1 from host_templates t where t.host_id = h.id and t.template_id = ${templateId})
-          and h.ram_mb - a.ram >= ${ramMb} and h.disk_gb - h.disk_used_gb - a.pdisk >= ${diskGb}
+          and h.ram_mb - a.ram >= ${ramMb} and ${freeDiskGb} >= ${diskGb}
         order by h.ram_mb - a.ram desc limit 1`,
   );
   return r?.id ?? null;
@@ -212,13 +212,14 @@ async function completeInvite(
       tx,
       sql`select count(*)::int as n from machines where org_id = ${inv.orgId} and owner_user_id = ${userId} and kind = 'employee'`,
     );
-    const tpl = await one<{ id: string }>(
+    const tpl = await one<{ id: string; os: string }>(
       tx,
-      sql`select coalesce((select g.template_id from groups g join templates t on t.id = g.template_id where g.id = ${inv.groupId}),
-                          (select t.id from templates t where t.org_id = ${inv.orgId} order by t.created_at, t.name limit 1)) as id`,
+      sql`select id, os from templates where id = coalesce((select g.template_id from groups g join templates t on t.id = g.template_id where g.id = ${inv.groupId}),
+                          (select t.id from templates t where t.org_id = ${inv.orgId} order by t.created_at, t.name limit 1))`,
     );
-    if ((owns?.n ?? 0) === 0 && tpl?.id) {
-      for (const size of ['medium', 'small'] as const) {
+    if ((owns?.n ?? 0) === 0 && tpl) {
+      for (const size of ['medium', 'small', 'basic'] as const) {
+        if (size === 'basic' && !aiCapable(tpl)) break; // too small for Windows
         const hostId = await pickHost(tx, inv.orgId, tpl.id, SIZES[size].ramMb, SIZES[size].diskGb);
         if (!hostId) continue;
         const org = await loadOrg(tx, inv.orgId);

@@ -9,6 +9,7 @@ import fs from 'node:fs/promises';
 import {
   type Action,
   AGENT_FEATURES,
+  AGENT_VERSION,
   type BackupListArgs,
   CLOSE_CODES,
   type DesktopConnectArgs,
@@ -33,7 +34,6 @@ import { type Driver, DriverError, errorCodeOf } from './drivers/types';
 import { errorMessage, executeJob } from './jobs';
 import { type Logger, silentLogger } from './log';
 import { openRelay } from './relay';
-import { AGENT_VERSION } from './version';
 
 export interface HostAgentOptions {
   server: string;

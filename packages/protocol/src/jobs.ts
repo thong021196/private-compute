@@ -15,6 +15,8 @@ export const createVmPayloadSchema = z.looseObject({
   diskGb: int(1, 64 * 1024, 80),
   /** The template on that server, as it reported it (Proxmox: VM number, Hyper-V: path of the disk). */
   templateRef: z.string().max(1000).nullish().catch(null),
+  /** The company's, for the clock of an Ubuntu computer. */
+  timeZone: z.string().max(64).nullish().catch(null),
   /** Account to set up in the new computer. The gateway adds it when it sends the job; it is never stored with it. */
   account: z.object({ username: z.string().min(1).max(20), password: z.string().min(12).max(120) }).optional(),
 });

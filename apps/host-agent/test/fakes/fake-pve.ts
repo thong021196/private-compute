@@ -524,6 +524,7 @@ export class FakePve {
       this.actions.push({ vmid: vm.vmid, tool: request.tool, args: request.args });
       return back(this.onAction(request.tool, request.args));
     }
+    if (request.do !== 'unpack') throw new Error(`${request.do}: not on Proxmox VE`);
     const file = path.join(os.tmpdir(), path.basename(request.file));
     await fs.writeFile(file, vm.fs.get(request.file) ?? '');
     return answerGuest(Buffer.from(JSON.stringify({ ...request, file })).toString('base64'));

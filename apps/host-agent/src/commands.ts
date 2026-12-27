@@ -4,18 +4,19 @@
  */
 import fs from 'node:fs/promises';
 import os from 'node:os';
+import path from 'node:path';
 import { text } from 'node:stream/consumers';
 import { parseArgs } from 'node:util';
+import { AGENT_VERSION } from '@pc/protocol';
 import { HostAgent } from './agent';
 import { defaultConfigPath, type HostConfig, loadConfig, saveConfig, statusPathFor } from './config';
 import { answerGuest } from './desktop/guest';
 import { serveDesktop } from './desktop/socket';
-import { createDriver, type DriverConfig, PLATFORMS } from './drivers';
+import { createDriver, type DriverConfig, type IncusOptions, PLATFORMS } from './drivers';
 import type { Platform } from './drivers/types';
 import { httpRequest } from './http';
 import { createLogger, type Logger } from './log';
 import { normalizeServer, registerHost } from './register';
-import { AGENT_VERSION } from './version';
 
 export interface CliIo {
   out: (line: string) => void;
@@ -29,7 +30,7 @@ export interface CliIo {
 export const HELP = `pc-host ${AGENT_VERSION} — compute.kong.ltd host agent
 
 Usage:
-  pc-host register --server <url> --code <PCR-XXXX-XXXX-XXXX> --platform proxmox|hyperv|pc|mock [--name <name>] [--config <path>]
+  pc-host register --server <url> --code <PCR-XXXX-XXXX-XXXX> --platform proxmox|hyperv|incus|pc|mock [--name <name>] [--config <path>]
   pc-host run      [--config <path>]
   pc-host status   [--config <path>] [--json]
   pc-host desktop  (started by systemd on an Ubuntu computer: carries out an AI agent's actions as this account)
@@ -47,6 +48,9 @@ Defaults: --server from $PC_SERVER, --platform from $PC_PLATFORM, --config from 
 
 Hyper-V options (register):
   --vm-path <dir>  --vhd-path <dir>  --switch <name>  --backup-path <dir>  --template-path <dir with the .vhdx templates>
+
+Ubuntu server options (register --platform incus):
+  --incus-dir <dir with client.crt, client.key and server.crt>
 
 Mock options (register):
   --data-dir <dir>  --mock-step-ms <ms>  --mock-desktop <host:port of a real RDP server>
@@ -75,6 +79,7 @@ const options = {
   switch: { type: 'string' },
   'backup-path': { type: 'string' },
   'template-path': { type: 'string' },
+  'incus-dir': { type: 'string' },
   'data-dir': { type: 'string' },
   'mock-step-ms': { type: 'string' },
   'mock-desktop': { type: 'string' },
@@ -94,6 +99,14 @@ async function driverConfigFrom(platform: Platform, v: Values, env: NodeJS.Proce
     };
   }
   if (platform === 'pc') return { pc: v['rdp-port'] ? { rdpPort: Number(v['rdp-port']) } : {} };
+  if (platform === 'incus') {
+    const dir = v['incus-dir'];
+    if (!dir) throw new Error('--incus-dir is needed: the folder with client.crt, client.key and server.crt');
+    const [cert, key, ca] = await Promise.all(
+      ['client.crt', 'client.key', 'server.crt'].map((f) => fs.readFile(path.join(dir, f), 'utf8')),
+    );
+    return { incus: { cert, key, ca } as IncusOptions };
+  }
   if (platform === 'proxmox') {
     const baseUrl = v['pve-url'] ?? env.PVE_URL;
     const node = v['pve-node'] ?? env.PVE_NODE;

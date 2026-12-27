@@ -1,4 +1,6 @@
 // Library surface of the host agent (used by the gateway integration tests and the scale harness).
+
+export { AGENT_VERSION } from '@pc/protocol';
 export { type AgentStatus, HostAgent, type HostAgentOptions } from './agent';
 export { Backoff } from './backoff';
 export { runCli } from './commands';
@@ -10,4 +12,3 @@ export { createLogger, type Logger, silentLogger } from './log';
 export { registerHost } from './register';
 export { openRelay } from './relay';
 export { type FileEntry, Sandbox, SandboxError } from './sandbox';
-export { AGENT_VERSION } from './version';

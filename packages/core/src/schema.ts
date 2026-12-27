@@ -21,7 +21,7 @@ import {
 
 export const roleEnum = pgEnum('role', ['owner', 'admin', 'support', 'member']);
 export const memberStatusEnum = pgEnum('member_status', ['active', 'invited', 'suspended']);
-export const platformEnum = pgEnum('platform', ['hyperv', 'proxmox', 'mock', 'pc']);
+export const platformEnum = pgEnum('platform', ['hyperv', 'proxmox', 'mock', 'pc', 'incus']);
 export const hostStatusEnum = pgEnum('host_status', ['registering', 'online', 'offline']);
 export const machineKindEnum = pgEnum('machine_kind', ['employee', 'shared', 'agent', 'physical']);
 export const machineStatusEnum = pgEnum('machine_status', ['creating', 'running', 'stopped', 'error', 'deleting']);

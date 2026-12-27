@@ -1,4 +1,4 @@
-import { agents } from '@pc/core';
+import { agents, sizeSchema } from '@pc/core';
 import { z } from 'zod';
 import { handler, listQuery, qBool, reply } from '@/lib/api';
 
@@ -24,7 +24,7 @@ export const POST = handler(
       machineId: z.string().max(64).optional(),
       hostId: z.string().max(64).optional(),
       templateId: z.string().max(64).optional(),
-      size: z.enum(['small', 'medium', 'large']).optional(),
+      size: sizeSchema.optional(),
       task: z.string().max(300).optional(),
       scopes: z.record(z.string(), z.unknown()).optional(),
     }),

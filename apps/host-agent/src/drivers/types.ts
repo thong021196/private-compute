@@ -12,11 +12,13 @@ import type {
   ToolName,
 } from '@pc/protocol';
 
-export type Platform = 'mock' | 'proxmox' | 'hyperv' | 'pc';
+export type Platform = 'mock' | 'proxmox' | 'hyperv' | 'incus' | 'pc';
 
 export interface GuestAccount {
   username: string;
   password: string;
+  /** What the clock shows, e.g. Asia/Ho_Chi_Minh. */
+  timeZone?: string;
 }
 
 export interface VmSpec {

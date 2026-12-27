@@ -21,7 +21,7 @@ M = {
   },
   'host': {
     't': ('Connect a server and provision computers', 'Kết nối máy chủ và cấp máy'),
-    'd': ('For companies that want many virtual computers on their own hardware. The server needs Windows with Hyper-V or Linux with Proxmox VE. An ordinary VPS can’t do this: add it as a computer instead.', 'Dành cho công ty muốn chạy nhiều máy ảo trên phần cứng của mình. Máy chủ cần Windows có Hyper-V hoặc Linux có Proxmox VE. VPS thường không làm được việc này: hãy thêm nó như một máy tính.'),
+    'd': ('For companies that want a computer for each person on one server. An empty VPS or server with Ubuntu 24.04 is shared out as Ubuntu computers: at least 6 GB of memory and 60 GB of free disk, without Docker or other services. Windows computers need a server with Hyper-V or Proxmox VE.', 'Dành cho công ty muốn một máy chủ chia ra mỗi người một máy. VPS hoặc máy chủ Ubuntu 24.04 còn trống được chia thành các máy Ubuntu: cần ít nhất 6 GB RAM và 60 GB ổ đĩa trống, không có Docker hay dịch vụ khác. Muốn máy Windows thì cần máy chủ có Hyper-V hoặc Proxmox VE.'),
     's1': ('Open Servers and choose Connect server. Pick the system and copy the command.', 'Mở Máy chủ, bấm Kết nối máy chủ. Chọn hệ điều hành rồi sao chép lệnh.'),
     's2': ('Run the command on the server as an administrator. The code works once, for 24 hours.', 'Chạy lệnh trên máy chủ bằng quyền quản trị. Mã dùng một lần, trong 24 giờ.'),
     's3': ('Open Computers and choose Provision computer. Pick the person, the template and the server.', 'Mở Máy tính, bấm Cấp máy tính. Chọn người, mẫu máy và máy chủ.'),

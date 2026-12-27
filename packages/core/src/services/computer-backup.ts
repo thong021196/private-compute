@@ -1,5 +1,5 @@
 /**
- * File backups of computers people added themselves (Ubuntu). Each computer has its own restic repository, encrypted
+ * File backups of Ubuntu computers people added themselves or that run on an Ubuntu server (`filesBackedUp`). Each computer has its own restic repository, encrypted
  * with its own password, in the storage named by PC_BACKUP_REMOTE. The computer reaches it only through the gateway,
  * with a pass that lasts for one job, can add but never delete, and opens no other computer's repository. Without
  * PC_BACKUP_REMOTE there are no such backups and the screens say so.
@@ -13,7 +13,8 @@ import { signInternalToken, verifyInternalToken } from '../lib/internal-token';
 import { decryptSecret, encryptSecret, SECRET_CONTEXT } from '../lib/secret-box';
 import { arr, one, rows } from '../lib/sql';
 import { dbTx } from '../lib/tx';
-import { createJobs } from './machines';
+import { filesBackedUp } from '../lib/ubuntu-servers';
+import { createJobs, linuxOs } from './machines';
 
 const AUDIENCE = 'computer_backup';
 const PASS_MS = 12 * 3_600_000;
@@ -54,13 +55,14 @@ async function findRepository(db: Db, orgId: string, machineId: string): Promise
 
 type Job = { type: string; machineId: string | null; payload: Record<string, unknown> };
 
-/** Adds the pass to backup and file-restore jobs of added computers, at the moment their agent collects them. */
+/** Adds the pass to backup and file-restore jobs of these computers, at the moment their agent collects them. */
 async function withRepositoryPass<T extends Job>(db: Db, hostId: string, jobs: T[]): Promise<T[]> {
   const ids = jobs.filter((j) => j.type === 'backup' || j.type === 'restore_file').map((j) => j.machineId);
   if (ids.length === 0) return jobs;
   const computers = await rows<{ id: string; orgId: string }>(
     db,
-    sql`select id, org_id as "orgId" from machines where id = any(${arr(ids as string[])}::text[]) and kind = 'physical'`,
+    sql`select m.id, m.org_id as "orgId" from machines m join hosts h on h.id = m.host_id
+        where m.id = any(${arr(ids as string[])}::text[]) and ${filesBackedUp}`,
   );
   return Promise.all(
     jobs.map(async (j) => {
@@ -101,7 +103,7 @@ async function chargeRepository(db: Db, repositoryId: string, bytes: number): Pr
   return !!r;
 }
 
-/** Starts the daily backup of every added Ubuntu computer that is on and was not backed up in the last hours. */
+/** Starts the daily backup of every such computer that is on and was not backed up in the last hours. */
 async function runComputerBackups(db: Db): Promise<{ jobs: number }> {
   if (!env.computerBackups) return { jobs: 0 };
   return dbTx(db, async (tx) => {
@@ -109,7 +111,7 @@ async function runComputerBackups(db: Db): Promise<{ jobs: number }> {
       tx,
       sql`select m.id, m.org_id as "orgId", m.host_id as "hostId", m.external_ref as "externalRef"
           from machines m join hosts h on h.id = m.host_id join orgs o on o.id = m.org_id
-          where m.kind = 'physical' and h.status = 'online' and o.deleted_at is null and m.os ~* 'ubuntu|debian|linux'
+          where ${filesBackedUp} and m.status = 'running' and h.status = 'online' and o.deleted_at is null and ${linuxOs(sql`m.os`)}
             and not exists (select 1 from backups b where b.machine_id = m.id
                   and b.started_at > now() - make_interval(hours => case when b.status = 'failed' then ${RETRY_HOURS}::int else ${EVERY_HOURS}::int end))
           order by m.last_backup_at nulls first, m.id limit ${START_AT_ONCE} for update of m skip locked`,

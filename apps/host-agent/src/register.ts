@@ -1,7 +1,7 @@
 import os from 'node:os';
+import { AGENT_VERSION } from '@pc/protocol';
 import type { Driver } from './drivers/types';
 import { httpRequest } from './http';
-import { AGENT_VERSION } from './version';
 
 export const CODE_PATTERN = /^PCR-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 

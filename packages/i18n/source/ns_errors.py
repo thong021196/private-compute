@@ -46,6 +46,8 @@ M = {
     'multi_org_user': ('This person also belongs to another organization, so their sign-in can’t be reset from here. Ask them to use a recovery code, or contact support.', 'Người này còn thuộc doanh nghiệp khác nên không đặt lại đăng nhập ở đây được. Nhờ họ dùng mã khôi phục, hoặc liên hệ hỗ trợ.'),
     'role': ('Your role can’t do this for this person.', 'Vai trò của bạn không làm được việc này với người này.'),
     'physical': ('Office PCs are managed on site: this isn’t available for them.', 'Máy thật quản lý tại chỗ nên không làm được việc này.'),
+    'files_only': ('Only the files of this computer are backed up. Restore them into another computer instead.', 'Máy này chỉ sao lưu file. Hãy khôi phục file sang một máy khác.'),
+    'needs_ubuntu': ('This works with Ubuntu only.', 'Chỉ dùng được với Ubuntu.'),
     'machine_creating': ('The computer is still being set up. Try again in a minute.', 'Máy đang được tạo. Thử lại sau ít phút.'),
     'machine_stopped': ('The computer is off. Start it first.', 'Máy đang tắt. Bật máy trước.'),
     'machine_error': ('The computer has a problem. Restart it or check its server.', 'Máy đang lỗi. Khởi động lại hoặc kiểm tra máy chủ.'),

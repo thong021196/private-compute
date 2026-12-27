@@ -3,6 +3,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { AGENT_VERSION } from '@pc/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runCli } from '../src/commands';
 import { loadConfig, saveConfig } from '../src/config';
@@ -89,7 +90,7 @@ describe('pc-host CLI', () => {
       cpuCores: 32,
       ramMb: 131072,
       diskGb: 4000,
-      agentVersion: '1.0.0',
+      agentVersion: AGENT_VERSION,
     });
     expect(String(lastBody?.os)).toMatch(/Mock hypervisor/);
     const st = await fs.stat(cfg);

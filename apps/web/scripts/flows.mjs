@@ -122,7 +122,7 @@ const main = async () => {
   await step('connect-server wizard: real code → pc-host register → auto-advance → name', async () => {
     await page.goto(`${BASE}/${L}/app/hosts?connect=1`);
     await page.waitForSelector('[role="dialog"]');
-    await page.locator('[role="radio"]').nth(1).click(); // Linux / Proxmox
+    await page.locator('[role="radio"]').nth(2).click(); // Linux / Proxmox
     await page.click('[role="dialog"] .m-f .btn-primary');
     const codeBox = page.locator('[role="dialog"] .code');
     await codeBox.waitFor();

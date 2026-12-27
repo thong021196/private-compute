@@ -54,8 +54,8 @@ export {
   type Repository,
   type RepositoryPass,
 } from './services/computer-backup';
-export { HOST_TOKEN_PREFIX, hosts, normalizeRegistrationCode, PC_REF } from './services/hosts';
-export { machines, SIZES } from './services/machines';
+export { HOST_TOKEN_PREFIX, hosts, normalizeRegistrationCode } from './services/hosts';
+export { machines, SIZES, sizeSchema } from './services/machines';
 export {
   createSmtpTransport,
   type DeliverOptions,

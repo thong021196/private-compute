@@ -12,7 +12,7 @@ hypervisor hosts to it.
 | `docker-compose.yml`     | Single-server stack: PostgreSQL 16, migrations, gateway, web, guacd                       |
 | `Dockerfile.gateway`     | Gateway image (multi-stage, non-root, also runs migrations and serves the host-agent installers) |
 | `Dockerfile.web`         | Web app image (Next.js UI + REST API, multi-stage, non-root)                                     |
-| `install-host-agent.sh`  | Installs `pc-host` on a Linux / Proxmox VE server as a hardened systemd service                  |
+| `install-host-agent.sh`  | Installs `pc-host` on an Ubuntu or Proxmox VE server as a hardened systemd service               |
 | `install-host-agent.ps1` | Installs `pc-host` on Windows Server with Hyper-V as a native Windows service                    |
 
 ## 1. Put it on the internet
@@ -197,7 +197,40 @@ It contains a one-time registration code (`PCR-XXXX-XXXX-XXXX`, valid 24 hours).
 installers and the agent itself, so the host only needs to reach the gateway URL (and nodejs.org once, for
 the Node.js runtime).
 
-### Linux / Proxmox VE
+### An Ubuntu server or VPS
+
+An empty server with Ubuntu 24.04 or newer becomes a computer for each person: their own Ubuntu desktop, files, account and
+share of the processor, memory and disk. Nothing has to be prepared, and the provider does not have to allow virtual machines.
+
+```sh
+curl -fsSL https://gw.example.com/install/linux | sudo sh -s -- --code PCR-XXXX-XXXX-XXXX --platform incus
+```
+
+The page **Servers › Connect server** shows this command with its code. In about 20 minutes it
+
+1. refuses a server that is not empty (Docker, the Private Compute website), too small, or itself a container;
+2. installs Incus from Ubuntu's archive, with ZFS storage that takes the disk except 15 GB, and a network of its own;
+3. connects the server, which then appears on the page;
+4. makes the template `ubuntu-desktop` from Ubuntu's packages, with Xfce and Google Chrome.
+
+| Server | Computers with 3 GB (Basic) | with 4 GB (Small) |
+| --- | --- | --- |
+| 8 GB of RAM, 150 GB of disk | 2 | 1 |
+| 12 GB, 200 GB | 3 | 2 |
+| 24 GB, 400 GB | 7 | 4 |
+| 48 GB, 800 GB | 15 | 9 |
+
+1.5 GB of the memory stays with the server. Memory and disk are never promised twice; the processor is shared. No port needs to
+be open. How the computers are kept apart is described in [docs/security.md](../docs/security.md).
+
+- **One server, one company.** The computers share the server's kernel. People of different companies belong on different servers.
+- **Backups** hold people's files, encrypted, and go to `PC_BACKUP_REMOTE` (see [Backups](#backups)), away from the server. Without it
+  there are none. If the server is lost, make computers on another one and restore the files there.
+- **Updates:** Ubuntu updates itself in the server and in the computers. Run the command without `--code` to update `pc-host`, and
+  with `--ubuntu-template` for a fresh template.
+- **Remove:** `--uninstall` disconnects the server and leaves the computers; it prints the command that deletes them.
+
+### Proxmox VE
 
 ```sh
 curl -fsSL https://gw.example.com/install/linux | sudo sh -s -- --code PCR-XXXX-XXXX-XXXX
@@ -212,7 +245,7 @@ The installer:
 4. registers the server (configuration in `/etc/pc-host/config.json`, mode 0600, owned by the `pc-host` user);
 5. installs the systemd unit `pc-host.service` (runs as `pc-host`, `ProtectSystem=strict`, no capabilities).
 
-Options: `--server URL`, `--name NAME`, `--platform proxmox|pc|mock`, `--pve-token-id ID --pve-token-secret SECRET`
+Options: `--server URL`, `--name NAME`, `--platform proxmox|incus|pc|mock`, `--pve-token-id ID --pve-token-secret SECRET`
 (use an existing token), `--pve-node`, `--pve-storage` (default `local-lvm`), `--pve-backup-storage` (default `local`),
 `--pve-bridge` (default `vmbr0`), `--no-service`, `--uninstall [--purge]`. Re-running the installer upgrades the agent.
 
@@ -284,7 +317,7 @@ Register-ScheduledTask -TaskName pc-cred -Action $action -User SYSTEM -RunLevel 
 
 (The temporary file must be readable by SYSTEM; delete it and the task afterwards.)
 
-### Ubuntu computers and VPSs, one per person
+### One Ubuntu computer or VPS for one person
 
 Choose **Add a computer**, then **Ubuntu computer or VPS**, copy the command and run it as root on that machine (Ubuntu 24.04,
 at least 4 GB of memory). It installs the Xfce desktop, Google Chrome and `pc-host`, creates the account `pc` and prints its
@@ -331,6 +364,8 @@ results in `tests/load/results/gateway-scale.json`.
 - Proxmox driver: against an in-process fake of the Proxmox VE REST API, and with real QEMU virtual machines behind a small
   stand-in for that API (`tests/e2e/pve-lab`). Hyper-V driver: generated PowerShell is asserted and fixture outputs parsed.
   Neither was run on a real Proxmox VE or Hyper-V server, and no Windows virtual computer was started.
+- Ubuntu server driver: against an in-process fake of the Incus API, and from the command on the page to working in the browser on a
+  real Ubuntu 24.04 with its own kernel (`tests/e2e/vps-lab`, in QEMU), not yet on a rented VPS.
 - `install-host-agent.sh`: executed end to end in tests (download, checksum, wrapper, registration as an
   unprivileged user, agent connects, upgrade, uninstall) with `--no-service`; the systemd unit is reviewed.
 - `install-host-agent.ps1`, the Dockerfiles and `docker-compose.yml`: reviewed and syntax-checked (YAML parsed);

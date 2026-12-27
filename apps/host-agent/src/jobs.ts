@@ -48,7 +48,7 @@ export async function executeJob(driver: Driver, job: JobSpec, emit: JobEmit): P
             ramMb: p.ramMb,
             diskGb: p.diskGb,
             templateRef: p.templateRef ?? null,
-            account: p.account ?? null,
+            account: p.account ? { ...p.account, timeZone: p.timeZone ?? undefined } : null,
           },
           running,
         );
