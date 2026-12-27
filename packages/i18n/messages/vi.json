@@ -138,6 +138,7 @@
       "mock": "Máy chủ thử nghiệm"
     },
     "size": {
+      "light": "Nhẹ",
       "basic": "Cơ bản",
       "small": "Nhỏ",
       "medium": "Vừa",
@@ -1182,6 +1183,8 @@
       "t4": "Đặt tên",
       "os": {
         "incus": "VPS hoặc máy chủ chạy Ubuntu",
+        "beside": "VPS Ubuntu đang chạy việc khác",
+        "besideD": "Ví dụ đang chạy Docker. Thêm vài máy nhẹ bên cạnh; việc đang chạy vẫn giữ nguyên và được ưu tiên.",
         "incusD": "Dùng được cả VPS đi thuê. Chia ra mỗi người một máy Ubuntu riêng. Cài bằng một dòng lệnh.",
         "hyperv": "Windows có Hyper-V",
         "hypervD": "Windows Server hoặc Windows 11 Pro. Cài bằng PowerShell.",
@@ -1193,6 +1196,7 @@
       "single": "PC văn phòng, hoặc VPS chỉ cho một người dùng? Thêm ở mục Máy tính.",
       "singleGo": "Thêm máy tính công ty",
       "minimum": "Tối thiểu 8 lõi CPU, 32 GB RAM, ổ SSD 1 TB, cắm dây mạng. Mỗi nhân viên dùng khoảng 4 đến 8 GB RAM.",
+      "minimumBeside": "Cần Ubuntu 24.04, còn trống 8 GB RAM và 24 GB ổ đĩa. Chỉ dùng tối đa một nửa RAM trống và luôn chừa ít nhất 12 GB ổ đĩa. Mọi người dùng chung máy chủ với việc đang chạy, nên chỉ cấp cho người bạn tin tưởng.",
       "minimumUbuntu": "Dùng máy trống, cài Ubuntu 24.04, chỉ cho công ty bạn. Nên có từ 4 lõi CPU, 8 GB RAM, ổ 150 GB trở lên. Mỗi người dùng 3 đến 8 GB RAM. Cần Windows thì chọn loại khác.",
       "ubuntuIntro": "Với VPS: trên máy của bạn mở PowerShell (Windows) hoặc Terminal (Mac), gõ ssh root@ rồi địa chỉ IP của VPS, bấm Enter và gõ mật khẩu của VPS. Sau đó dán lệnh này. Cài hết khoảng 20 phút. Mã dùng một lần, hết hạn sau 24 giờ.",
       "cmdIntro": "Mở {shell} trên máy chủ với quyền quản trị, dán lệnh dưới đây. Mã dùng một lần, hết hạn sau 24 giờ.",

@@ -230,6 +230,24 @@ be open. How the computers are kept apart is described in [docs/security.md](../
   with `--ubuntu-template` for a fresh template.
 - **Remove:** `--uninstall` disconnects the server and leaves the computers; it prints the command that deletes them.
 
+### An Ubuntu server that already does other work
+
+Where a server of its own is not possible, a few light computers can live next to what already runs, such as Docker. Choose
+**An Ubuntu VPS that already runs other things**; the command then ends in `--platform incus --beside`. It needs 8 GB of free
+memory, 24 GB of free disk and a kernel with ZFS (Ubuntu's own has it).
+
+- **What it takes, decided once:** half of the memory free at that moment, and the free disk except 13 GB, 60 GB at most. With
+  20 GB of memory and 26 GB of disk free that is two light computers (3 GB of memory, 4 GB for the person's own files).
+- **What it adds:** Incus and what it needs from Ubuntu's archive, one network, one service `pc-host-firewall` with four `iptables`
+  rules about that network only, and `pc-host`. Nothing is restarted, no package is removed, and the settings of Docker and ufw
+  stay as they are.
+- **Who goes first:** when the processor or the disk is busy, the other work does.
+- **What the computers reach:** the internet. Not the containers, their published ports, the server, or private networks
+  (including Tailscale).
+- **What remains:** everything on the server shares its kernel and its fate. Use it for people you trust, or to try things out.
+- **Remove everything:** `curl -fsSL https://gw.example.com/install/linux | sudo sh -s -- --uninstall --purge --delete-computers`
+  deletes the computers with the files in them, the storage, the network, the rules, and the packages that came with them.
+
 ### Proxmox VE
 
 ```sh

@@ -151,6 +151,18 @@ describe('Ubuntu server driver', () => {
     ]);
   });
 
+  it('next to other work it keeps to its share and stands back', async () => {
+    const beside = new IncusDriver({
+      url: incus.url,
+      cert: '',
+      key: '',
+      ca: '',
+      bootTimeoutMs: 1500,
+      besideRamMb: 9000,
+    });
+    expect(await beside.capacity()).toMatchObject({ ramMb: 9000, diskGb: 188 });
+  });
+
   it('never lets a name reach another part of the API', async () => {
     for (const ref of ['../projects/default', 'pc-a/../../x', 'web', 'pc-a?project=default'])
       await expect(driver.start(ref)).rejects.toMatchObject({ code: 'INVALID' });

@@ -52,7 +52,9 @@ guidance, not a certificate.
 - **Network.** Computers reach the internet and the server's name and address service. They do not reach each other, other
   services of the server or the provider's metadata address (169.254.169.254), and nobody outside reaches them. An address or
   hardware address that is not their own is dropped.
-- **A server for this alone.** The installer refuses one that runs Docker or the Private Compute website.
+- **A server for this alone.** The installer refuses one that runs Docker or the Private Compute website, unless it is told
+  `--beside`. Then the computers also share the kernel with that other work: they may reach the internet only, never the
+  containers, their published ports or any private network, and they get fixed, smaller shares.
 - **Known software.** The template is made from Ubuntu's signed packages and Google's Chrome package, and updates itself.
 - **What remains:** the computers share the server's kernel. A serious flaw in it could let someone out of their computer. So one
   server is for one company; where that is not enough, use virtual computers (Proxmox VE, Hyper-V).

@@ -37,6 +37,8 @@ import { applyRestoreJobResult } from './restores';
 // Sizes and constants
 // ---------------------------------------------------------------------------------------------
 export const SIZES = {
+  /** For a server that also does other work and has little disk to spare. The disk is for the person's own files. */
+  light: { vcpu: 2, ramMb: 3072, diskGb: 4 },
   /** For work in the browser. Not enough for Windows. */
   basic: { vcpu: 2, ramMb: 3072, diskGb: 40 },
   small: { vcpu: 2, ramMb: 4096, diskGb: 80 },
@@ -45,6 +47,7 @@ export const SIZES = {
   large: { vcpu: 8, ramMb: 16384, diskGb: 200 },
 } as const;
 export type SizeKey = keyof typeof SIZES;
+export const UBUNTU_ONLY: readonly SizeKey[] = ['light', 'basic'];
 export const sizeSchema = z.enum(Object.keys(SIZES) as [SizeKey, ...SizeKey[]]);
 
 const VIEW_REQUEST_TTL_MS = 5 * 60_000;
@@ -246,6 +249,7 @@ export async function createJobs(db: Db, jobs: NewJob[]): Promise<string[]> {
 }
 
 export interface HostCapacity {
+  platform: string;
   id: string;
   name: string;
   status: string;
@@ -256,9 +260,9 @@ export interface HostCapacity {
 
 /** Locks the host row and computes free capacity (SPEC §4). */
 export async function lockHostCapacity(db: Db, orgId: string, hostId: string): Promise<HostCapacity> {
-  const h = await one<{ id: string; name: string; status: string; ramMb: number }>(
+  const h = await one<{ id: string; name: string; platform: string; status: string; ramMb: number }>(
     db,
-    sql`select id, name, status, ram_mb as "ramMb"
+    sql`select id, name, platform, status, ram_mb as "ramMb"
         from hosts where id = ${hostId} and org_id = ${orgId} and kind = 'server' for update`,
   );
   if (!h) throw notFound('Host');
@@ -272,6 +276,7 @@ export async function lockHostCapacity(db: Db, orgId: string, hostId: string): P
   return {
     id: h.id,
     name: h.name,
+    platform: h.platform,
     status: h.status,
     ramMb: h.ramMb,
     freeRamMb: h.ramMb - (now?.ram ?? 0),
@@ -291,10 +296,11 @@ function assertCapacity(cap: HostCapacity, ramMb: number, diskGb: number): void 
   }
 }
 
-/** For an Ubuntu computer nobody chose a size for: small, or basic where only that fits. */
+/** For an Ubuntu computer nobody chose a size for: small, or a smaller one where only that fits. */
 export async function smallestComfortable(db: Db, orgId: string, hostId: string): Promise<SizeKey> {
   const cap = await lockHostCapacity(db, orgId, hostId);
-  return SIZES.small.ramMb <= cap.freeRamMb && SIZES.small.diskGb <= cap.freeDiskGb ? 'small' : 'basic';
+  const fits = (k: SizeKey) => SIZES[k].ramMb <= cap.freeRamMb && SIZES[k].diskGb <= cap.freeDiskGb;
+  return (['small', 'basic'] as const).find(fits) ?? (cap.platform === 'incus' ? 'light' : 'basic');
 }
 
 export interface MachineSpec {
@@ -348,8 +354,14 @@ export async function provisionMachines(
       field: 'templateId',
       reason: 'needs_ubuntu',
     });
-  if (input.size === 'basic' && !isLinux(tpl.os))
+  if (UBUNTU_ONLY.includes(input.size) && !isLinux(tpl.os))
     throw new AppError('VALIDATION', 'This size is for Ubuntu only', { field: 'size', reason: 'needs_ubuntu' });
+  // Elsewhere the disk has to hold Ubuntu too.
+  if (input.size === 'light' && cap.platform !== 'incus')
+    throw new AppError('VALIDATION', 'This size is for Ubuntu servers only', {
+      field: 'size',
+      reason: 'needs_ubuntu_server',
+    });
   const n = input.specs.length;
   assertCapacity(cap, size.ramMb * n, size.diskGb * n);
   const batchId = newId('bat');
@@ -767,7 +779,7 @@ export const machines: MachineService = {
         throw new AppError('VALIDATION', 'Physical PCs cannot be resized', { reason: 'physical' });
       if (m.status === 'creating' || m.status === 'deleting')
         throw new AppError('CONFLICT', 'Machine is busy', { reason: `machine_${m.status}` });
-      if (sz === 'basic' && !isLinux(m.os))
+      if (UBUNTU_ONLY.includes(sz) && !isLinux(m.os))
         throw new AppError('VALIDATION', 'This size is for Ubuntu only', { field: 'size', reason: 'needs_ubuntu' });
       const target = SIZES[sz];
       const diskGb = Math.max(m.diskGb, target.diskGb); // disks never shrink

@@ -227,6 +227,22 @@ tách các máy với nhau: xem [docs/security.md](../docs/security.md).
   `--ubuntu-template` để có mẫu mới.
 - **Gỡ:** `--uninstall` ngắt máy chủ khỏi hệ và để nguyên các máy; lệnh in ra cách xoá hẳn.
 
+### Máy chủ Ubuntu đang chạy việc khác
+
+Khi không có máy chủ riêng, có thể đặt vài máy nhẹ bên cạnh những gì đang chạy, ví dụ Docker. Chọn **VPS Ubuntu đang chạy việc
+khác**, lệnh sẽ kết thúc bằng `--platform incus --beside`. Cần còn trống 8 GB RAM, 24 GB ổ đĩa và nhân có ZFS (nhân của Ubuntu
+có sẵn).
+
+- **Phần nó lấy, chốt một lần:** một nửa RAM đang trống lúc cài, và phần ổ đĩa trống trừ lại 13 GB, tối đa 60 GB. Còn trống 20 GB
+  RAM và 26 GB ổ thì được hai máy nhẹ (3 GB RAM, 4 GB cho file riêng của mỗi người).
+- **Phần nó thêm vào:** Incus và các gói đi kèm từ kho Ubuntu, một mạng riêng, dịch vụ `pc-host-firewall` với bốn luật `iptables` chỉ
+  nói về mạng đó, và `pc-host`. Không khởi động lại gì, không gỡ gói nào, cài đặt của Docker và ufw giữ nguyên.
+- **Ai được ưu tiên:** khi CPU hoặc ổ đĩa bận, việc đang chạy sẵn được trước.
+- **Các máy vào được đâu:** internet. Không vào được container, cổng của container, máy chủ, hay mạng nội bộ (kể cả Tailscale).
+- **Điều còn lại:** mọi thứ dùng chung phần lõi của máy chủ. Chỉ cấp cho người bạn tin tưởng, hoặc để dùng thử.
+- **Gỡ hết:** `curl -fsSL https://gw.example.com/install/linux | sudo sh -s -- --uninstall --purge --delete-computers` xoá các máy
+  cùng file bên trong, ổ, mạng, các luật và những gói đã cài kèm.
+
 ### Proxmox VE
 
 ```sh

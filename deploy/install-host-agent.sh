@@ -25,6 +25,9 @@
 #   --server URL            gateway URL (default: the gateway that served this script)
 #   --code CODE             registration code from Servers › Connect server
 #   --platform P            proxmox | incus | pc | mock (default: proxmox when pveversion exists)
+#   --beside                with `--platform incus`: this server also does other work (e.g. Docker), which goes first.
+#                           Takes a small fixed part of the disk and of the memory. Settings of Docker and of the
+#                           server's firewall are not changed, and nothing is restarted
 #   --user NAME             with `--platform pc`: account people sign in with (default: pc; created when missing)
 #   --name NAME             display name (default: hostname)
 #   --pve-token-id ID       existing Proxmox API token id (user@realm!token); --pve-token-secret SECRET
@@ -34,6 +37,8 @@
 #   --ubuntu-template       make the Ubuntu template on this server
 #   --no-service            do not install the systemd unit (containers, testing)
 #   --uninstall [--purge]   remove the agent (and with --purge its configuration)
+#   --delete-computers      with --uninstall, on a server connected with --beside: also delete people's computers with
+#                           everything in them, and all that was installed for them
 #
 # Environment overrides (testing/packaging): PC_PREFIX, PC_CONFIG_DIR, PC_STATE_DIR, PC_BIN_DIR,
 # PC_NODE_VERSION, PC_USE_SYSTEM_NODE=1 (use an existing Node >= 22 on PATH), PC_SERVICE_USER.
@@ -54,6 +59,8 @@ INCUS=private-compute
 BRIDGE=pcbr0
 TEMPLATE=ubuntu-desktop
 FIREWALL=/etc/systemd/system/pc-host-firewall.service
+# With --beside: the memory computers may have together, and the packages that were not here before.
+BESIDE_DIR=/etc/pc-host-beside
 
 CODE=""
 PLATFORM=""
@@ -61,6 +68,8 @@ NAME=""
 SERVICE=1
 UNINSTALL=0
 PURGE=0
+BESIDE=0
+DELETE_COMPUTERS=0
 PVE_TOKEN_ID=""
 PVE_TOKEN_SECRET=""
 PVE_NODE=""
@@ -97,6 +106,8 @@ while [ $# -gt 0 ]; do
     --no-service) SERVICE=0; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
     --purge) PURGE=1; shift ;;
+    --beside) BESIDE=1; shift ;;
+    --delete-computers) DELETE_COMPUTERS=1; shift ;;
     -h | --help)
       sed -n '2,45p' "$0" 2>/dev/null || true
       exit 0
@@ -108,6 +119,49 @@ done
 [ "$(id -u)" = "0" ] || die "run as root, e.g. curl -fsSL <url> | sudo sh -s -- --code PCR-XXXX-XXXX-XXXX"
 
 has_systemd() { [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; }
+
+packages() { dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' | sed -n 's/^ii  *//p' | sort -u; }
+
+# Everything --beside brought, and nothing else.
+delete_computers() {
+  step "Deleting people's computers and what was installed for them"
+  if command -v incus >/dev/null 2>&1; then
+    for c in $(trusted); do incus config trust remove "$c"; done
+    if incus project show "$INCUS" >/dev/null 2>&1; then
+      for i in $(incus list --project "$INCUS" --format csv --columns n); do incus delete --force --project "$INCUS" "$i"; done
+      for i in $(incus image list --project "$INCUS" --format csv --columns F); do incus image delete --project "$INCUS" "$i"; done
+      incus project delete "$INCUS"
+    fi
+    ! incus network show "$BRIDGE" >/dev/null 2>&1 || incus network delete "$BRIDGE"
+    ! incus storage show "$INCUS" >/dev/null 2>&1 || incus storage delete "$INCUS"
+  fi
+  systemctl disable --now pc-host-firewall >/dev/null 2>&1 || true
+  rm -f "$FIREWALL" /etc/pc-host-firewall.nft
+  systemctl daemon-reload
+  if [ -s "$BESIDE_DIR/packages" ]; then
+    export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1
+    packages | comm -12 - "$BESIDE_DIR/packages" >"$BESIDE_DIR/remove"
+    # Something installed since may need them: then they stay.
+    # shellcheck disable=SC2046
+    if apt-get -s purge $(cat "$BESIDE_DIR/remove") | awk '/^(Purg|Remv) / { print $2 }' | sort -u |
+      comm -23 - "$BESIDE_DIR/remove" | grep -q .; then
+      say "Other programs now use the packages installed for the computers, so those stay: $(tr '\n' ' ' <"$BESIDE_DIR/remove")"
+    else
+      apt-get purge -y -qq -o DPkg::Lock::Timeout=900 $(cat "$BESIDE_DIR/remove") >/dev/null
+      nft delete table inet incus 2>/dev/null || true
+      # Incus leaves small mounts of its own behind.
+      awk '$2 ~ "^/var/lib/(incus|lxcfs)(/|$)" { print $2 }' /proc/mounts | sort -r | while read -r m; do umount -l "$m"; done
+      rm -rf --one-file-system /var/lib/incus /var/lib/lxcfs /var/log/incus /var/cache/incus
+    fi
+  fi
+  if [ -f "$BESIDE_DIR/zfs" ]; then
+    rm -f /etc/modprobe.d/pc-host-zfs.conf
+    modprobe -r zfs 2>/dev/null || true
+  fi
+  rm -rf "$BESIDE_DIR"
+  userdel "$SVC_USER" 2>/dev/null || true
+  ! command -v incus >/dev/null 2>&1 && { groupdel incus; groupdel incus-admin; } 2>/dev/null || true
+}
 
 # ------------------------------------------------------------------ uninstall
 if [ "$UNINSTALL" = "1" ]; then
@@ -127,7 +181,9 @@ if [ "$UNINSTALL" = "1" ]; then
   else
     say "Configuration kept in $CONFIG_DIR (use --purge to remove it)."
   fi
-  if [ -f "$FIREWALL" ]; then
+  if [ "$DELETE_COMPUTERS" = "1" ]; then
+    delete_computers
+  elif [ -f "$FIREWALL" ]; then
     for c in $(trusted); do incus config trust remove "$c"; done
     say "People's computers stay and keep running. To delete them with everything in them, for good:"
     say "  incus delete --force --project $INCUS \$(incus list --project $INCUS --format csv --columns n)"
@@ -166,7 +222,10 @@ if [ "$PLATFORM" = "pc" ]; then
   fi
 fi
 
+[ "$BESIDE" = 0 ] || [ "$PLATFORM" = "incus" ] || die "--beside goes with --platform incus"
+free_gb() { df -Pk /var/lib | awk 'NR == 2 { print int($4 / 1048576) }'; }
 if [ "$PLATFORM" = "incus" ]; then
+  [ ! -d "$BESIDE_DIR" ] || BESIDE=1
   case "$(. /etc/os-release && echo "$ID $VERSION_ID")" in
     "ubuntu 2"[4-9].* | "ubuntu "[3-9][0-9].*) ;;
     *) die "this needs Ubuntu 24.04 or newer" ;;
@@ -175,10 +234,19 @@ if [ "$PLATFORM" = "incus" ]; then
   if [ ! -f "$FIREWALL" ]; then
     ! systemd-detect-virt -cq || die "this server is itself a container and cannot be shared out. Rent a VPS of the kind KVM"
     [ ! -d /opt/private-compute/app ] || die "the compute.kong.ltd website runs on this server. People's computers need a server of their own"
-    # Docker closes the network for them, and whatever else runs here would share the server with them.
-    ! command -v docker >/dev/null 2>&1 || die "Docker is installed here. People's computers need an empty server"
-    [ "$(awk '/^MemTotal/ { print int($2 / 1024) }' /proc/meminfo)" -ge 4608 ] || die "at least 6 GB of memory is needed"
-    [ "$(df -Pk /var/lib | awk 'NR == 2 { print int($4 / 1048576) }')" -ge 60 ] || die "at least 60 GB of free disk space is needed"
+    if [ "$BESIDE" = "1" ]; then
+      # Ubuntu has an `lxc` command even without LXD, and running it would install LXD.
+      ! command -v incus >/dev/null 2>&1 && [ ! -e /snap/bin/lxc ] || die "Incus or LXD is already used on this server"
+      modinfo zfs >/dev/null 2>&1 || die "the kernel of this server has no ZFS"
+      [ "$(awk '/^MemAvailable/ { print int($2 / 1024) }' /proc/meminfo)" -ge 8192 ] || die "at least 8 GB of free memory is needed next to what already runs here"
+      [ "$(free_gb)" -ge 24 ] || die "at least 24 GB of free disk space is needed next to what is already here"
+      [ -n "$(ip -4 route show default)" ] || die "this server has no route to the internet"
+    else
+      # Docker closes the network for them, and whatever else runs here would share the server with them.
+      ! command -v docker >/dev/null 2>&1 || die "Docker is installed here. People's computers need an empty server. To add a few light ones next to what runs here, choose \"An Ubuntu VPS that already runs other things\" in Servers › Connect server"
+      [ "$(awk '/^MemTotal/ { print int($2 / 1024) }' /proc/meminfo)" -ge 4608 ] || die "at least 6 GB of memory is needed"
+      [ "$(free_gb)" -ge 60 ] || die "at least 60 GB of free disk space is needed"
+    fi
     ! ss -Hltn 'sport = :8443' | grep -q . || die "another program already uses port 8443 on this server"
   fi
 fi
@@ -413,19 +481,37 @@ fi
 
 # ------------------------------------------------------------------ Incus: storage, network, and what the agent may do
 if [ "$PLATFORM" = "incus" ]; then
+  if [ "$BESIDE" = "1" ] && [ ! -d "$BESIDE_DIR" ]; then
+    mkdir -p "$BESIDE_DIR"
+    packages >"$BESIDE_DIR/before"
+    # Half of what is free now, the same for good: the work already here may need more later.
+    awk '/^MemAvailable/ { print int($2 / 2048) }' /proc/meminfo >"$BESIDE_DIR/ram"
+    # A server that uses ZFS itself has its own settings for it.
+    [ -d /sys/module/zfs ] || touch "$BESIDE_DIR/zfs"
+  fi
   if ! command -v incus >/dev/null 2>&1 || ! command -v zpool >/dev/null 2>&1; then
     step "Installing Incus, which runs people's computers (a few minutes)"
     export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1
     # ZFS would take half of the memory as a cache.
-    echo 'options zfs zfs_arc_max=536870912' >/etc/modprobe.d/pc-host-zfs.conf
+    [ "$BESIDE" = "1" ] && [ ! -f "$BESIDE_DIR/zfs" ] ||
+      echo 'options zfs zfs_arc_max=536870912' >/etc/modprobe.d/pc-host-zfs.conf
     for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do apt-get update -qq && break || sleep 10; done
-    apt-get install -y -qq --no-install-recommends -o DPkg::Lock::Timeout=900 incus incus-client dnsmasq-base \
+    apt-get install -y -qq --no-install-recommends --no-remove -o DPkg::Lock::Timeout=900 incus incus-client dnsmasq-base \
       zfsutils-linux nftables debootstrap openssl zstd >/dev/null || die "installing Incus failed"
+  fi
+  if [ -f "$BESIDE_DIR/before" ]; then
+    packages | comm -13 "$BESIDE_DIR/before" - >"$BESIDE_DIR/packages"
+    rm "$BESIDE_DIR/before"
   fi
   modprobe zfs || die "the kernel of this server has no ZFS. Ubuntu's own does: apt-get install linux-generic, restart, run this again"
   if ! incus storage show "$INCUS" >/dev/null 2>&1; then
     # What is left on the disk is for the server itself.
-    size="$(df -Pk /var/lib | awk 'NR == 2 { print int($4 / 1048576) - 15 }')"
+    size="$(($(free_gb) - 15))"
+    if [ "$BESIDE" = "1" ]; then
+      size="$((size + 2))" # the server has shown already how much it needs
+      [ "$size" -ge 8 ] || die "at least 24 GB of free disk space is needed next to what is already here"
+      [ "$size" -le 60 ] || size=60
+    fi
     incus storage create "$INCUS" zfs "size=${size}GiB" >/dev/null
     fallocate -l "${size}G" "/var/lib/incus/disks/$INCUS.img" # taken for good, so that it cannot run out later
   fi
@@ -436,12 +522,36 @@ if [ "$PLATFORM" = "incus" ]; then
       -c restricted.containers.privilege=isolated -c restricted.devices.nic=managed -c restricted.devices.disk=managed \
       -c "restricted.networks.access=$BRIDGE" >/dev/null
   incus config set core.https_address 127.0.0.1:8443
-  if command -v ufw >/dev/null 2>&1 && ufw status | grep -q '^Status: active'; then
+  if [ "$BESIDE" = "0" ] && command -v ufw >/dev/null 2>&1 && ufw status | grep -q '^Status: active'; then
     ufw allow in on "$BRIDGE" >/dev/null # the rules below are stricter
     ufw route allow in on "$BRIDGE" >/dev/null
   fi
   # People's computers may use the internet, and nothing of the server but its name and address service. They cannot
   # reach each other or the provider's data about this server (169.254.169.254); nobody outside can reach them.
+  beyond="ip daddr 169.254.0.0/16 drop"
+  rules=""
+  if [ "$BESIDE" = "1" ]; then
+    # Nor may they reach the other work here, its networks, or a private network this server is in: only the internet.
+    wan="$(ip -4 route show default | sed -n '1s/.* dev \([^ ]*\).*/\1/p')"
+    beyond="oifname != \"$wan\" drop
+    iifname \"$BRIDGE\" ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } drop"
+    # Docker and ufw turn away what they do not know. These rules are about the computers' own network only, are added
+    # next to the ones that are there, and go when this service stops.
+    if command -v iptables >/dev/null 2>&1; then
+      while read -r chain rule; do
+        rules="$rules
+ExecStart=/bin/sh -c 'iptables -w -C $chain $rule 2>/dev/null || iptables -w -I $chain $rule'
+ExecStop=-/bin/sh -c 'iptables -w -D $chain $rule'"
+      done <<EOF
+FORWARD -i $BRIDGE -o $wan -j ACCEPT
+FORWARD -i $wan -o $BRIDGE -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+INPUT -i $BRIDGE -p udp -m multiport --dports 53,67 -j ACCEPT
+INPUT -i $BRIDGE -p tcp --dport 53 -j ACCEPT
+EOF
+    fi
+    rules="$rules
+ExecStop=-/usr/sbin/nft delete table inet pc_host"
+  fi
   cat >/etc/pc-host-firewall.nft <<EOF
 table inet pc_host
 delete table inet pc_host
@@ -458,7 +568,7 @@ table inet pc_host {
     type filter hook forward priority filter - 1
     ct state established,related accept
     oifname "$BRIDGE" drop
-    iifname "$BRIDGE" ip daddr 169.254.0.0/16 drop
+    iifname "$BRIDGE" $beyond
   }
 }
 EOF
@@ -467,12 +577,13 @@ EOF
 Description=compute.kong.ltd: what people's computers may reach
 DefaultDependencies=no
 Before=network-pre.target incus.service
+After=netfilter-persistent.service
 Wants=network-pre.target
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/sbin/nft -f /etc/pc-host-firewall.nft
+ExecStart=/usr/sbin/nft -f /etc/pc-host-firewall.nft$rules
 
 [Install]
 WantedBy=multi-user.target
@@ -508,6 +619,7 @@ elif [ -n "$CODE" ]; then
     before="$(trusted)"
     incus config trust add-certificate "$keys/client.crt" --name pc-host --restricted --projects "$INCUS"
     set -- "$@" --incus-dir "$keys"
+    [ "$BESIDE" = "0" ] || set -- "$@" --beside-ram "$(cat "$BESIDE_DIR/ram")"
   fi
   # The secret travels through the environment, never through the process list.
   PVE_TOKEN_SECRET="$PVE_TOKEN_SECRET" "$BIN_DIR/pc-host" "$@" || {

@@ -113,6 +113,7 @@ M = {
     'mock': ('Test server', 'Máy chủ thử nghiệm'),
   },
   'size': {
+    'light': ('Light', 'Nhẹ'),
     'basic': ('Basic', 'Cơ bản'),
     'small': ('Small', 'Nhỏ'),
     'medium': ('Medium', 'Vừa'),

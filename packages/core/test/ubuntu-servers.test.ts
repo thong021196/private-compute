@@ -27,7 +27,11 @@ const vps = async (size = {}) =>
 const template = async (os: 'Ubuntu' | 'Windows 11') =>
   (await one<{ id: string }>(t.db, sql`select id from templates where org_id = ${o.orgId} and os = ${os} limit 1`))
     ?.id as string;
-const give = async (hostId: string, size: 'basic' | 'small' | 'medium', os: 'Ubuntu' | 'Windows 11' = 'Ubuntu') =>
+const give = async (
+  hostId: string,
+  size: 'light' | 'basic' | 'small' | 'medium',
+  os: 'Ubuntu' | 'Windows 11' = 'Ubuntu',
+) =>
   machines.provision(o.ctx.admin, {
     target: { type: 'shared', name: 'Máy', userIds: [o.member.userId] },
     templateId: await template(os),
@@ -57,6 +61,19 @@ describe('room on an Ubuntu server', () => {
     await expectCode(give(h, 'basic'), 'CAPACITY');
     const big = await vps({ ramMb: 64_000 });
     await expectCode(give(big, 'basic', 'Windows 11'), 'VALIDATION', 'needs_ubuntu');
+  });
+
+  it('next to other work there is room for light ones only, and only an Ubuntu server has those', async () => {
+    const h = await vps({ ramMb: 10_000, diskGb: 9 });
+    await expectCode(give(h, 'basic'), 'CAPACITY');
+    for (const left of [5, 1]) {
+      await give(h, 'light');
+      expect(await freeOf(h)).toBe(left);
+    }
+    await expectCode(give(h, 'light'), 'CAPACITY');
+    await expectCode(give(await vps(), 'light', 'Windows 11'), 'VALIDATION', 'needs_ubuntu');
+    const pve = (await createHost(t.db, o.orgId, { platform: 'proxmox', ramMb: 64_000, diskGb: 500 })).hostId;
+    await expectCode(give(pve, 'light'), 'VALIDATION', 'needs_ubuntu_server');
   });
 
   it('an AI agent’s own computer takes the smallest size when only that fits', async () => {

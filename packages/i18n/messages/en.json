@@ -138,6 +138,7 @@
       "mock": "Test server"
     },
     "size": {
+      "light": "Light",
       "basic": "Basic",
       "small": "Small",
       "medium": "Medium",
@@ -1182,6 +1183,8 @@
       "t4": "Name it",
       "os": {
         "incus": "A VPS or server with Ubuntu",
+        "beside": "An Ubuntu VPS that already runs other things",
+        "besideD": "For example Docker. A few light computers next to what runs there, which keeps running and goes first.",
         "incusD": "Also a rented VPS. It is shared out as an Ubuntu computer for each person. Install with one command.",
         "hyperv": "Windows with Hyper-V",
         "hypervD": "Windows Server or Windows 11 Pro. Install with PowerShell.",
@@ -1193,6 +1196,7 @@
       "single": "An office PC, or a VPS that is for one person? Add it as a computer instead.",
       "singleGo": "Add a computer",
       "minimum": "At least 8 CPU cores, 32 GB RAM, a 1 TB SSD and a wired network. Each employee uses about 4 to 8 GB of RAM.",
+      "minimumBeside": "Needs Ubuntu 24.04, 8 GB of free RAM and 24 GB of free disk. Uses at most half of the free RAM and always leaves at least 12 GB of disk. People share the server with what runs there, so use it for people you trust.",
       "minimumUbuntu": "Use an empty server with Ubuntu 24.04, for your company only. Best with 4 CPU cores, 8 GB of RAM and 150 GB of disk or more. Each person uses 3 to 8 GB of RAM. Windows needs one of the other choices.",
       "ubuntuIntro": "For a VPS: on your computer open PowerShell (Windows) or Terminal (Mac), type ssh root@ and the VPS’s IP address, press Enter and type its password. Then paste this command. It takes about 20 minutes. The code works once and expires in 24 hours.",
       "cmdIntro": "Open {shell} on the server as an administrator and paste the command below. The code works once and expires in 24 hours.",

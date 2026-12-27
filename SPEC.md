@@ -81,7 +81,7 @@ See `packages/core/src/schema.ts` (authoritative; extend it, don't fork it). Mig
 - indexes needed by §11 (e.g. trigram or normalised-name index for search if used).
 
 Defaults:
-- Machine sizes: `small` 2 vCPU / 4 GB / 80 GB, `medium` 4 / 8 / 120, `medium_plus` 4 / 12 / 120 (resize only), `large` 8 / 16 / 200.
+- Machine sizes: `light` 2 vCPU / 3 GB / 4 GB for the person's files (Ubuntu servers only), `basic` 2 / 3 / 40 (Ubuntu only), `small` 2 vCPU / 4 GB / 80 GB, `medium` 4 / 8 / 120, `medium_plus` 4 / 12 / 120 (resize only), `large` 8 / 16 / 200.
 - Host capacity check: `sum(ram_mb of machines on host where status != 'deleting') + requested ≤ host.ram_mb`, and disk likewise against `disk_gb - disk_used_gb`. Violations → `CAPACITY` with `details { freeRamMb, freeDiskGb }`.
 - Templates are reported by the servers that have them (`host_templates`), never typed in; one name and OS on several servers is one template. AI agents need an Ubuntu one.
 - Default policies (`OrgPolicies` in contracts.ts): passkey ✓, totp ✓, sessionHours 12; clipboardOut ✗, clipboardIn ✓, download ✓, upload ✓, print ✗, watermark ✓, from anywhere, idle 15 (the gateway closes an untouched screen), selfAddPhysical ✓; remote locked trues; ai employeeAttach ✓, maxPerMachine 1; backup daily_2300.

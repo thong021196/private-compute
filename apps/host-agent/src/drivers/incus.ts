@@ -33,6 +33,8 @@ export interface IncusOptions {
   key: string;
   ca: string;
   url?: string;
+  /** On a server that also does other work: all the memory computers may have together. They also stand back for it. */
+  besideRamMb?: number;
   bootTimeoutMs?: number;
 }
 
@@ -45,6 +47,8 @@ const NETWORK = 'pcbr0';
 const RESERVED_RAM_MB = 1536;
 /** ZFS gets slow and cannot even delete any more when it is completely full. */
 const USABLE_DISK = 0.95;
+/** What the template takes of a small storage. */
+const TEMPLATE_GB = 2;
 const GiB = 1024 ** 3;
 const MAX_PROCESSES = 4000;
 /** Set once a computer is complete. One without it is what an interrupted attempt left. */
@@ -74,11 +78,13 @@ export class IncusDriver implements Driver {
   private readonly cpu = cpuMeter();
   private readonly url: string;
   private readonly bootTimeoutMs: number;
+  private readonly besideRamMb?: number;
   private readonly tls: { cert: string; key: string; ca: string };
 
-  constructor({ url = 'https://127.0.0.1:8443', bootTimeoutMs = 5 * 60_000, ...tls }: IncusOptions) {
+  constructor({ url = 'https://127.0.0.1:8443', bootTimeoutMs = 5 * 60_000, besideRamMb, ...tls }: IncusOptions) {
     this.url = url;
     this.bootTimeoutMs = bootTimeoutMs;
+    this.besideRamMb = besideRamMb;
     this.tls = tls;
   }
 
@@ -202,10 +208,13 @@ export class IncusDriver implements Driver {
 
   async capacity(): Promise<Capacity> {
     const { space } = await this.get<{ space: { total: number; used: number } }>(`/storage-pools/${POOL}/resources`);
-    const diskGb = Math.floor((space.total * USABLE_DISK) / GiB);
+    const diskGb = Math.max(
+      0,
+      Math.floor((space.total * USABLE_DISK) / GiB) - (this.besideRamMb === undefined ? 0 : TEMPLATE_GB),
+    );
     return {
       cpuCores: os.cpus().length,
-      ramMb: Math.max(0, Math.floor(os.totalmem() / 1024 ** 2) - RESERVED_RAM_MB),
+      ramMb: this.besideRamMb ?? Math.max(0, Math.floor(os.totalmem() / 1024 ** 2) - RESERVED_RAM_MB),
       diskGb,
       diskUsedGb: Math.min(diskGb, Math.ceil(space.used / GiB)),
     };
@@ -284,6 +293,8 @@ export class IncusDriver implements Driver {
         config: {
           ...this.limits(spec),
           'limits.processes': String(MAX_PROCESSES),
+          // When everything wants the processor or the disk at once, the server's other work goes first.
+          ...(this.besideRamMb === undefined ? {} : { 'limits.cpu.allowance': '20%', 'limits.disk.priority': '1' }),
           'security.idmap.isolated': 'true',
         },
         devices: {

@@ -646,7 +646,7 @@ export default async function MachineDetail({
               ) : null}
               <ResizeMachine
                 machineId={m.id}
-                current={sizeOf(m.ramMb)}
+                current={sizeOf(m.ramMb, m.diskGb)}
                 aiCapable={m.aiCapable}
                 freeRamGb={freeRamGb}
                 disabled={isPhys}

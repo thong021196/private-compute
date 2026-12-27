@@ -13,8 +13,8 @@ import { useToast } from '../ui/Toast';
 import { useApiError } from '../ui/useApiError';
 import { useLatest } from '../ui/useLatest';
 
-type Os = 'incus' | 'hyperv' | 'proxmox' | 'fresh';
-const OS_KEYS: Os[] = ['incus', 'hyperv', 'proxmox', 'fresh'];
+type Os = 'incus' | 'beside' | 'hyperv' | 'proxmox' | 'fresh';
+const OS_KEYS: Os[] = ['incus', 'beside', 'hyperv', 'proxmox', 'fresh'];
 
 /** "Connect server" button + 4-step wizard with a real registration code. Opens with ?connect=1. */
 export function ConnectHostLauncher({
@@ -111,10 +111,10 @@ function ConnectHostWizard({ onClose, gatewayUrl }: { onClose: () => void; gatew
   const cmd = code
     ? os === 'hyperv'
       ? `iwr ${gatewayUrl}/install/win -UseBasicParsing | iex; Install-PcHost -Code ${code.code}`
-      : `curl -fsSL ${gatewayUrl}/install/linux | sudo sh -s -- --code ${code.code} --platform ${os === 'incus' ? 'incus' : 'proxmox'}`
+      : `curl -fsSL ${gatewayUrl}/install/linux | sudo sh -s -- --code ${code.code} --platform ${os === 'incus' ? 'incus' : os === 'beside' ? 'incus --beside' : 'proxmox'}`
     : '';
-  // An Ubuntu server is shared out in smaller parts than one with virtual computers.
-  const enough = host?.platform === 'incus' ? { cores: 4, ramGb: 6, diskGb: 40 } : { cores: 8, ramGb: 32, diskGb: 200 };
+  // An Ubuntu server is shared out in smaller parts than one with virtual computers: room for one person is enough.
+  const enough = host?.platform === 'incus' ? { cores: 2, ramGb: 3, diskGb: 4 } : { cores: 8, ramGb: 32, diskGb: 200 };
   const titles = ['', t('hosts.wiz.t1'), t('hosts.wiz.t2'), t('hosts.wiz.t3'), t('hosts.wiz.t4')];
   const checks: [string, string, boolean][] = host
     ? [
@@ -207,7 +207,15 @@ function ConnectHostWizard({ onClose, gatewayUrl }: { onClose: () => void; gatew
           </OptionGroup>
           <div className="note" style={{ marginTop: 16 }}>
             <Icon name="info" />
-            <span>{t(os === 'incus' ? 'hosts.wiz.minimumUbuntu' : 'hosts.wiz.minimum')}</span>
+            <span>
+              {t(
+                os === 'incus'
+                  ? 'hosts.wiz.minimumUbuntu'
+                  : os === 'beside'
+                    ? 'hosts.wiz.minimumBeside'
+                    : 'hosts.wiz.minimum',
+              )}
+            </span>
           </div>
           <div className="note" style={{ marginTop: 8 }}>
             <Icon name="monitor" />
@@ -224,7 +232,7 @@ function ConnectHostWizard({ onClose, gatewayUrl }: { onClose: () => void; gatew
           <p className="small muted" style={{ margin: '0 0 12px' }}>
             {os === 'fresh'
               ? t('hosts.wiz.freshIntro')
-              : os === 'incus'
+              : os === 'incus' || os === 'beside'
                 ? t('hosts.wiz.ubuntuIntro')
                 : t('hosts.wiz.cmdIntro', { shell: os === 'hyperv' ? 'PowerShell' : t('hosts.wiz.terminal') })}
           </p>

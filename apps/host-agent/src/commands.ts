@@ -51,6 +51,7 @@ Hyper-V options (register):
 
 Ubuntu server options (register --platform incus):
   --incus-dir <dir with client.crt, client.key and server.crt>
+  --beside-ram <MB>  (the server also does other work: memory for all computers together)
 
 Mock options (register):
   --data-dir <dir>  --mock-step-ms <ms>  --mock-desktop <host:port of a real RDP server>
@@ -80,6 +81,7 @@ const options = {
   'backup-path': { type: 'string' },
   'template-path': { type: 'string' },
   'incus-dir': { type: 'string' },
+  'beside-ram': { type: 'string' },
   'data-dir': { type: 'string' },
   'mock-step-ms': { type: 'string' },
   'mock-desktop': { type: 'string' },
@@ -105,7 +107,8 @@ async function driverConfigFrom(platform: Platform, v: Values, env: NodeJS.Proce
     const [cert, key, ca] = await Promise.all(
       ['client.crt', 'client.key', 'server.crt'].map((f) => fs.readFile(path.join(dir, f), 'utf8')),
     );
-    return { incus: { cert, key, ca } as IncusOptions };
+    const besideRamMb = Number(v['beside-ram']);
+    return { incus: { cert, key, ca, ...(besideRamMb > 0 ? { besideRamMb } : {}) } as IncusOptions };
   }
   if (platform === 'proxmox') {
     const baseUrl = v['pve-url'] ?? env.PVE_URL;

@@ -8,7 +8,7 @@
 #   vps.sh put FILE DEST
 set -euo pipefail
 DIR="${LAB_DIR:-/srv/vps-lab}"
-PORT=2299
+PORT="${LAB_PORT:-2299}"
 SSH=(-i "$DIR/key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=20
   -o ServerAliveInterval=15 -o ServerAliveCountMax=40)
 
@@ -43,7 +43,7 @@ run() { ssh "${SSH[@]}" -p "$PORT" root@127.0.0.1 "$@"; }
 start() {
   local accel=tcg,thread=multi
   [ ! -e /dev/kvm ] || accel=kvm
-  qemu-system-x86_64 -name vps -accel "$accel" -cpu max -smp "$(nproc)" -m "${LAB_MB:-4096}" -display none -no-reboot \
+  qemu-system-x86_64 -name vps -accel "$accel" -cpu max -smp "$(nproc)" -m "${LAB_MB:-4096}" -display none \
     -kernel "$DIR/vmlinuz" -initrd "$DIR/initrd" -append 'root=LABEL=vps ro console=ttyS0' \
     -serial "file:$DIR/console.log" -drive "file=$DIR/disk.raw,if=virtio,format=raw,cache=unsafe" \
     -nic "user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:$PORT-:22" -daemonize -pidfile "$DIR/pid"
@@ -61,6 +61,15 @@ stop() {
   for _ in $(seq 60); do [ -d "/proc/$pid" ] || break; sleep 2; done
   kill -9 "$pid" 2>/dev/null || true
   rm -f "$DIR/pid"
+}
+
+# As its owner would: everything on it ends in the usual way and starts by itself.
+restart() {
+  run systemctl reboot || true
+  sleep 20
+  for _ in $(seq 90); do ! run true 2>/dev/null || return 0; sleep 5; done
+  echo 'the server did not come back' >&2
+  return 1
 }
 
 put() { scp -q "${SSH[@]}" -P "$PORT" -r "$1" "root@127.0.0.1:$2"; }

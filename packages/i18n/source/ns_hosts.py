@@ -76,6 +76,8 @@ M = {
     't4': ('Name it', 'Đặt tên'),
     'os': {
       'incus': ('A VPS or server with Ubuntu', 'VPS hoặc máy chủ chạy Ubuntu'),
+      'beside': ('An Ubuntu VPS that already runs other things', 'VPS Ubuntu đang chạy việc khác'),
+      'besideD': ('For example Docker. A few light computers next to what runs there, which keeps running and goes first.', 'Ví dụ đang chạy Docker. Thêm vài máy nhẹ bên cạnh; việc đang chạy vẫn giữ nguyên và được ưu tiên.'),
       'incusD': ('Also a rented VPS. It is shared out as an Ubuntu computer for each person. Install with one command.', 'Dùng được cả VPS đi thuê. Chia ra mỗi người một máy Ubuntu riêng. Cài bằng một dòng lệnh.'),
       'hyperv': ('Windows with Hyper-V', 'Windows có Hyper-V'),
       'hypervD': ('Windows Server or Windows 11 Pro. Install with PowerShell.', 'Windows Server hoặc Windows 11 Pro. Cài bằng PowerShell.'),
@@ -87,6 +89,7 @@ M = {
     'single': ('An office PC, or a VPS that is for one person? Add it as a computer instead.', 'PC văn phòng, hoặc VPS chỉ cho một người dùng? Thêm ở mục Máy tính.'),
     'singleGo': ('Add a computer', 'Thêm máy tính công ty'),
     'minimum': ('At least 8 CPU cores, 32 GB RAM, a 1 TB SSD and a wired network. Each employee uses about 4 to 8 GB of RAM.', 'Tối thiểu 8 lõi CPU, 32 GB RAM, ổ SSD 1 TB, cắm dây mạng. Mỗi nhân viên dùng khoảng 4 đến 8 GB RAM.'),
+    'minimumBeside': ('Needs Ubuntu 24.04, 8 GB of free RAM and 24 GB of free disk. Uses at most half of the free RAM and always leaves at least 12 GB of disk. People share the server with what runs there, so use it for people you trust.', 'Cần Ubuntu 24.04, còn trống 8 GB RAM và 24 GB ổ đĩa. Chỉ dùng tối đa một nửa RAM trống và luôn chừa ít nhất 12 GB ổ đĩa. Mọi người dùng chung máy chủ với việc đang chạy, nên chỉ cấp cho người bạn tin tưởng.'),
     'minimumUbuntu': ('Use an empty server with Ubuntu 24.04, for your company only. Best with 4 CPU cores, 8 GB of RAM and 150 GB of disk or more. Each person uses 3 to 8 GB of RAM. Windows needs one of the other choices.', 'Dùng máy trống, cài Ubuntu 24.04, chỉ cho công ty bạn. Nên có từ 4 lõi CPU, 8 GB RAM, ổ 150 GB trở lên. Mỗi người dùng 3 đến 8 GB RAM. Cần Windows thì chọn loại khác.'),
     'ubuntuIntro': ('For a VPS: on your computer open PowerShell (Windows) or Terminal (Mac), type ssh root@ and the VPS’s IP address, press Enter and type its password. Then paste this command. It takes about 20 minutes. The code works once and expires in 24 hours.', 'Với VPS: trên máy của bạn mở PowerShell (Windows) hoặc Terminal (Mac), gõ ssh root@ rồi địa chỉ IP của VPS, bấm Enter và gõ mật khẩu của VPS. Sau đó dán lệnh này. Cài hết khoảng 20 phút. Mã dùng một lần, hết hạn sau 24 giờ.'),
     'cmdIntro': ('Open {shell} on the server as an administrator and paste the command below. The code works once and expires in 24 hours.', 'Mở {shell} trên máy chủ với quyền quản trị, dán lệnh dưới đây. Mã dùng một lần, hết hạn sau 24 giờ.'),

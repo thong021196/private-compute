@@ -146,10 +146,14 @@ export function ProvisionWizard({
       return {
         freeRamGb,
         freeDiskGb,
-        fits: h.status === 'online' && freeRamGb >= needRamGb && freeDiskGb >= needDiskGb,
+        fits:
+          h.status === 'online' &&
+          (size !== 'light' || h.platform === 'incus') &&
+          freeRamGb >= needRamGb &&
+          freeDiskGb >= needDiskGb,
       };
     },
-    [needRamGb, needDiskGb],
+    [needRamGb, needDiskGb, size],
   );
   const tpl = templates.find((x) => x.id === tplId) ?? null;
   const hostsSorted = useMemo(
@@ -176,6 +180,7 @@ export function ProvisionWizard({
       hostsSorted.some(
         (h) =>
           h.status === 'online' &&
+          (k !== 'light' || h.platform === 'incus') &&
           h.ramMb - h.ramAllocatedMb >= SIZES[k].ramGb * 1024 * count &&
           h.diskFreeGb >= SIZES[k].diskGb * count,
       );
@@ -454,7 +459,9 @@ export function ProvisionWizard({
             </span>
             <div className="chips" role="radiogroup" aria-labelledby="size-lbl">
               {(tpl ? sizesFor(tpl) : [])
-                .filter((k) => k !== 'medium_plus')
+                .filter(
+                  (k) => k !== 'medium_plus' && (k !== 'light' || hostsSorted.some((h) => h.platform === 'incus')),
+                )
                 .map((k) => (
                   // biome-ignore lint/a11y/useSemanticElements: chip styled radio
                   <button

@@ -17,7 +17,7 @@ import { cleanName, defaultMachineName, normalizeEmail } from '../lib/text';
 import { dbTx, inTx } from '../lib/tx';
 import { freeDiskGb } from '../lib/ubuntu-servers';
 import { actorFields, recordAudit, writeAudit } from './audit';
-import { aiCapable, createJobs, provisionMachines, SIZES } from './machines';
+import { aiCapable, createJobs, provisionMachines, SIZES, type SizeKey, UBUNTU_ONLY } from './machines';
 import { loadOrg } from './orgs';
 
 const INVITE_TTL_MS = 7 * 86_400_000;
@@ -124,13 +124,8 @@ async function issueInvite(
 }
 
 /** Picks the online host with the most free RAM that has the template and room for `size` (for auto-provision on invite accept). */
-async function pickHost(
-  db: Db,
-  orgId: string,
-  templateId: string,
-  ramMb: number,
-  diskGb: number,
-): Promise<string | null> {
+async function pickHost(db: Db, orgId: string, templateId: string, size: SizeKey): Promise<string | null> {
+  const { ramMb, diskGb } = SIZES[size];
   const r = await one<{ id: string }>(
     db,
     sql`select h.id from hosts h
@@ -139,6 +134,7 @@ async function pickHost(
         where h.org_id = ${orgId} and h.kind = 'server' and h.status = 'online'
           and exists (select 1 from host_templates t where t.host_id = h.id and t.template_id = ${templateId})
           and h.ram_mb - a.ram >= ${ramMb} and ${freeDiskGb} >= ${diskGb}
+          and (${size !== 'light'} or h.platform = 'incus')
         order by h.ram_mb - a.ram desc limit 1`,
   );
   return r?.id ?? null;
@@ -218,9 +214,9 @@ async function completeInvite(
                           (select t.id from templates t where t.org_id = ${inv.orgId} order by t.created_at, t.name limit 1))`,
     );
     if ((owns?.n ?? 0) === 0 && tpl) {
-      for (const size of ['medium', 'small', 'basic'] as const) {
-        if (size === 'basic' && !aiCapable(tpl)) break; // too small for Windows
-        const hostId = await pickHost(tx, inv.orgId, tpl.id, SIZES[size].ramMb, SIZES[size].diskGb);
+      for (const size of ['medium', 'small', 'basic', 'light'] as const) {
+        if (UBUNTU_ONLY.includes(size) && !aiCapable(tpl)) break; // too small for Windows
+        const hostId = await pickHost(tx, inv.orgId, tpl.id, size);
         if (!hostId) continue;
         const org = await loadOrg(tx, inv.orgId);
         const res = await provisionMachines(userCtx, {
