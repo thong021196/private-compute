@@ -154,6 +154,8 @@ delete_computers() {
       for family in inet bridge; do nft delete table "$family" incus 2>/dev/null || true; done
       # Incus leaves small mounts of its own behind.
       awk '$2 ~ "^/var/lib/(incus|lxcfs)(/|$)" { print $2 }' /proc/mounts | sort -r | while read -r m; do umount -l "$m"; done
+      systemctl daemon-reload
+      systemctl reset-failed "lxcfs*" "incus*" 2>/dev/null || true
       rm -rf --one-file-system /var/lib/incus /var/lib/lxcfs /var/log/incus /var/cache/incus
     fi
   fi
