@@ -57,6 +57,8 @@ M = {
     'host': ('Server', 'Máy chủ'),
     'backup': ('Backup', 'Sao lưu'),
     'backupV': ('Every night on this server', 'Mỗi đêm, trên máy chủ này'),
+    'backupFiles': ('Files, once a day while the computer is on', 'File, mỗi ngày một lần khi máy bật'),
+    'backupOff': ('Not turned on', 'Chưa bật'),
   },
   'eta': ('It takes a few minutes, depending on the server’s disk. You can close this window; the work keeps running and the people get an email when their computer is ready.', 'Mất vài phút, tuỳ tốc độ ổ đĩa máy chủ. Bạn có thể đóng cửa sổ, việc vẫn chạy, người dùng nhận email khi máy sẵn sàng.'),
   'createOne': ('Create computer', 'Tạo máy'),

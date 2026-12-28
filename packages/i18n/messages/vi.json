@@ -1085,7 +1085,9 @@
       "template": "Mẫu",
       "host": "Máy chủ",
       "backup": "Sao lưu",
-      "backupV": "Mỗi đêm, trên máy chủ này"
+      "backupV": "Mỗi đêm, trên máy chủ này",
+      "backupFiles": "File, mỗi ngày một lần khi máy bật",
+      "backupOff": "Chưa bật"
     },
     "eta": "Mất vài phút, tuỳ tốc độ ổ đĩa máy chủ. Bạn có thể đóng cửa sổ, việc vẫn chạy, người dùng nhận email khi máy sẵn sàng.",
     "createOne": "Tạo máy",

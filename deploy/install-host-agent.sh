@@ -340,7 +340,7 @@ EOF
   unshare --mount --pid --fork --kill-child /bin/sh "$TMP/inside.sh" || die "preparing Ubuntu failed"
   : >"$root/etc/machine-id" # empty: every computer becomes one of its own at its first start
   apps=""
-  [ ! -e "$root/usr/bin/google-chrome" ] || apps="Google Chrome"
+  [ ! -e "$root/opt/google/chrome/chrome" ] || apps="Google Chrome"
   echo '{{ container.name }}' >"$TMP/image/templates/hostname.tpl"
   cat >"$TMP/image/metadata.yaml" <<EOF
 architecture: $(uname -m)
