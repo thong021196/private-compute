@@ -302,7 +302,9 @@ incus_template() {
   mkdir -p "$TMP/image/templates"
   # Ubuntu's own packages, checked against the keys of this server. Without AppArmor in the computer, with its rule for
   # Chrome, that browser does not start: it could not lock its tabs in.
-  debootstrap --variant=minbase --components=main,universe \
+  # It fetches packages one by one with wget, which waits two minutes for each address of the archive that does not answer.
+  printf 'prefer_family = IPv4\nconnect_timeout = 10\nread_timeout = 60\ntries = 5\n' >"$TMP/wgetrc"
+  WGETRC="$TMP/wgetrc" debootstrap --variant=minbase --components=main,universe \
     --include=systemd-sysv,apparmor,dbus,systemd-resolved,libpam-systemd,ca-certificates,curl,iproute2,iputils-ping,tzdata,nano,less,unzip,unattended-upgrades \
     noble "$root" "$mirror" >"$TMP/debootstrap.log" 2>&1 || {
     tail -5 "$TMP/debootstrap.log" >&2
