@@ -174,7 +174,15 @@ something of their own in it, and keeps packages they installed in the meantime.
 
 What this found: Incus kept running after its packages were removed, and an empty firewall table stayed. The run was made in parts
 with these fixed in between, not once from start to end. The server had less free memory than one this is for, so the memory for
-computers was raised by hand to hold two. Not covered: a rented server, Google Chrome's download, many people at the same time.
+computers was raised by hand to hold two. Not covered: many people at the same time.
+
+**On a real rented server** (28 December 2026, 8 cores, 23 GB of memory, 26 GB of disk left, 14 containers at work): connected
+and given two light computers by clicking in the website, both opened in a browser, files separate and still there after
+reconnecting. The containers were the same ones before and after, never restarted; the server was not restarted. Connections from one computer to the other's
+desktop, to Docker's address and to the server's own addresses were refused; the internet worked. As the server's own address
+is closed to them, the computers cannot open websites that run on the same server. Google Chrome is in the template and starts;
+browsing with it was not tried, nor was removal, a restart or a full disk on this server. The first installation hung on dead IPv6
+addresses of Ubuntu's archive; the installer now gives up on such an address after 10 seconds.
 
 ## Two servers (`tests/e2e/cluster/run.sh`)
 
@@ -225,7 +233,7 @@ provider.
   mở máy không cần mật khẩu và AI agent làm việc trên máy riêng đều đạt. Chưa thử với Proxmox VE, Hyper-V và máy ảo Windows thật.
 - **Chia một VPS cho nhiều người:** VPS là Ubuntu 24.04 thật chạy trong QEMU, chỉ vào được bằng SSH như VPS đi thuê. Chạy đúng lệnh
   trên trang, cấp máy, mở không cần mật khẩu, AI làm việc, sao lưu ra ngoài VPS và lấy lại file, khởi động lại VPS, đổi cỡ, xoá: đều
-  đạt. Máy của người này không vào được máy của người khác hay dịch vụ của VPS. Chưa thử trên VPS đi thuê, máy ARM và khi nhiều người
-  cùng dùng một VPS.
+  đạt. Máy của người này không vào được máy của người khác hay dịch vụ của VPS. Bản chạy cạnh Docker đã thử
+  trên một VPS đi thuê với 2 máy. Chưa thử máy ARM và khi nhiều người cùng dùng một VPS.
 - **Hai máy chủ sau bộ cân bằng tải:** tắt đột ngột từng máy, máy tính nối sang máy còn lại sau 1–4 giây, AI làm việc lại sau
   4–5 giây, màn hình đang mở hiện lại sau 7–8 giây.
