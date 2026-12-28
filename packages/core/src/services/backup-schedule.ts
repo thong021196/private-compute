@@ -10,6 +10,7 @@ import { newId } from '../ids';
 import { readPolicies } from '../lib/policies';
 import { rows } from '../lib/sql';
 import { dbTx } from '../lib/tx';
+import { filesBackedUp } from '../lib/ubuntu-servers';
 import { writeAudit } from './audit';
 import { createJobs } from './machines';
 
@@ -104,7 +105,7 @@ export async function runScheduledBackups(db: Db, now = new Date()): Promise<Sch
         tx,
         sql`select m.id, m.name, m.host_id as "hostId", m.external_ref as "externalRef"
             from machines m join hosts h on h.id = m.host_id
-            where m.org_id = ${o.id} and m.kind <> 'physical' and m.status in ('running', 'stopped')
+            where m.org_id = ${o.id} and not ${filesBackedUp} and m.status in ('running', 'stopped')
               and m.backup_mode = 'local' and h.status = 'online'
             order by m.created_at`,
       );

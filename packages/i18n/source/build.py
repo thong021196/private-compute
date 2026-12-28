@@ -5,7 +5,7 @@ import importlib.util, json, pathlib, sys, re
 
 ROOT = pathlib.Path(__file__).parent
 OUT = ROOT.parent / 'messages'
-ORDER = ['meta', 'common', 'nav', 'errors', 'cmd', 'landing', 'auth', 'invite', 'overview', 'machines', 'templates',
+ORDER = ['meta', 'common', 'nav', 'errors', 'cmd', 'landing', 'docs', 'status', 'auth', 'invite', 'overview', 'machines', 'templates',
          'provision', 'hosts', 'people', 'agents', 'backups', 'audit', 'settings', 'me', 'addpc', 'session', 'ops']
 
 def load(path):

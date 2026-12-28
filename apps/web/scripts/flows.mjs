@@ -122,7 +122,7 @@ const main = async () => {
   await step('connect-server wizard: real code → pc-host register → auto-advance → name', async () => {
     await page.goto(`${BASE}/${L}/app/hosts?connect=1`);
     await page.waitForSelector('[role="dialog"]');
-    await page.locator('[role="radio"]').nth(1).click(); // Linux / Proxmox
+    await page.locator('[role="radio"]').nth(2).click(); // Linux / Proxmox
     await page.click('[role="dialog"] .m-f .btn-primary');
     const codeBox = page.locator('[role="dialog"] .code');
     await codeBox.waitFor();
@@ -628,8 +628,13 @@ const main = async () => {
       await a.fill('input[type=email]', `new@${domain}`);
       await a.fill('input[autocomplete=name]', 'Người Mới');
       await a.click('button[type=submit]');
-      await a.locator('.note', { hasText: /Private Compute/ }).waitFor();
+      await a.locator('.note', { hasText: /compute\.kong\.ltd/ }).waitFor();
       await shot(a, `flow-sso-signup-exists-${L}`);
+      // No Google/Microsoft buttons here: a new company connects them later, in Settings.
+      await a.goto(`${BASE}/${L}/signup`);
+      await a.waitForSelector('input[type=email]');
+      if (await a.locator('button', { hasText: /Google|Microsoft/ }).count())
+        throw new Error('provider buttons on signup');
       await anon.close();
 
       // Remove the connection (also keeps the shared demo clean).

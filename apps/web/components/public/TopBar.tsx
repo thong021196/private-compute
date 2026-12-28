@@ -19,7 +19,7 @@ export function TopBar({ locale, t, minimal }: { locale: Locale; t: TFunction; m
             <a href={`/${locale}#product`}>{t('landing.nav.product')}</a>
             <a href={`/${locale}#security`}>{t('landing.nav.security')}</a>
             <a href={`/${locale}#pricing`}>{t('landing.nav.pricing')}</a>
-            <a href={`/${locale}#faq`}>{t('landing.nav.docs')}</a>
+            <Link href={`/${locale}/docs`}>{t('landing.nav.docs')}</Link>
           </nav>
         )}
       </div>

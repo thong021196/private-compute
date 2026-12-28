@@ -121,11 +121,19 @@ export function toXKeys(keys: string[]): string {
       if (KEYS[lower]) return KEYS[lower];
       if (/^f([1-9]|1[0-2])$/.test(lower)) return lower.toUpperCase();
       if (/^[a-z0-9]$/i.test(k)) return lower;
-      if ([...k].length === 1) return `U${(k.codePointAt(0) as number).toString(16).toUpperCase().padStart(4, '0')}`;
+      if ([...k].length === 1) return keyName(k);
       throw new DriverError('INVALID', `unknown key "${k}"`);
     })
     .join('+');
 }
+
+/** What `xmodmap` needs to put these characters on keys that have none, two on each (the second with Shift). */
+export function lettersOnSpareKeys(keymap: string[], letters: string[]): { key: string; letters: string[] }[] {
+  const spare = keymap.filter((l) => /^keycode +\d+ =\s*$/.test(l)).map((l) => l.replace(/\s*=\s*$/, ''));
+  return spare.map((key, i) => ({ key, letters: letters.slice(2 * i, 2 * i + 2) })).filter((k) => k.letters.length > 0);
+}
+
+const keyName = (c: string) => `U${(c.codePointAt(0) as number).toString(16).toUpperCase().padStart(4, '0')}`;
 
 /** Environment of this account's open xrdp desktop, or null when none is open. */
 async function openSession(): Promise<NodeJS.ProcessEnv | null> {
@@ -155,6 +163,8 @@ const BUTTONS = { left: '1', middle: '2', right: '3' } as const;
 
 export class LinuxDesktop {
   private starting: Promise<NodeJS.ProcessEnv> | null = null;
+  /** Characters that have got a key, with its line in the keymap. */
+  private readonly onKeys = new Map<string, string>();
 
   constructor(readonly home = os.homedir()) {}
 
@@ -171,11 +181,13 @@ export class LinuxDesktop {
       case 'type_text': {
         const { text } = call.args;
         const body = text.replace(/\n+$/, ''); // xdotool drops a line break at the very end: press Enter for those
+        await this.putOnKeys(body);
         if (body) await this.xdotool(['type', '--delay', '8', '--file', '-'], body);
         for (let i = body.length; i < text.length; i++) await this.xdotool(['key', 'Return']);
         return { typed: [...text].length };
       }
       case 'press_keys':
+        await this.putOnKeys(call.args.keys.filter((k) => [...k].length === 1).join(''));
         await this.xdotool(['key', toXKeys(call.args.keys)]);
         return { pressed: call.args.keys };
       case 'open_url': {
@@ -233,10 +245,41 @@ export class LinuxDesktop {
     throw new DriverError('TIMEOUT', 'the desktop did not start in time');
   }
 
-  private async xdotool(args: string[], input?: string) {
+  private xdotool(args: string[], input?: string) {
+    return this.onScreen('xdotool', args, input);
+  }
+
+  private async onScreen(program: string, args: string[], input?: string): Promise<string> {
     const env = { ...(await this.session()), LC_ALL: 'C.UTF-8' }; // text arrives as UTF-8 whatever the desktop's language
-    const r = await run('xdotool', args, { env, input, timeoutMs: 200_000 });
+    const r = await run(program, args, { env, input, timeoutMs: 200_000 });
     if (r.exitCode !== 0) throw new DriverError('BACKEND', r.stderr.trim() || 'the screen did not accept the input');
+    return r.stdout;
+  }
+
+  /**
+   * Accented letters are on no key. Left to itself xdotool puts one after the other on the same spare key as it goes,
+   * and a program that is slow to look finds the wrong letter or none. So they get keys of their own, which stay.
+   */
+  private async putOnKeys(text: string) {
+    const letters = [...new Set(text)].filter((c) => c > '\x7f');
+    if (letters.length === 0) return;
+    const keymap = async () => (await this.onScreen('xmodmap', ['-pke'])).split('\n');
+    const before = await keymap();
+    // Opening the computer in another window sets up its keys afresh.
+    for (const [c, line] of this.onKeys) if (!before.includes(line)) this.onKeys.delete(c);
+    const added = lettersOnSpareKeys(
+      before,
+      letters.filter((c) => !this.onKeys.has(c)),
+    );
+    if (added.length === 0) return;
+    await this.onScreen(
+      'xmodmap',
+      ['-'],
+      added.map((k) => `${k.key} = ${k.letters.map(keyName).join(' ')}\n`).join(''),
+    );
+    const after = await keymap();
+    for (const k of added)
+      for (const c of k.letters) this.onKeys.set(c, after.find((l) => l.startsWith(`${k.key} =`)) ?? '');
   }
 
   private async screenshot() {

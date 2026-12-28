@@ -93,7 +93,7 @@ export default async function SettingsGeneral({ params }: { params: Promise<{ lo
                     <div style={{ fontWeight: 500 }}>{t('settings.general.s2')}</div>
                     <div className="small muted">{t('settings.general.s2d')}</div>
                   </div>
-                  <Link href={`/${locale}#faq`} className="btn btn-ghost btn-sm">
+                  <Link href={`/${locale}/docs`} className="btn btn-ghost btn-sm">
                     {t('common.open')}
                     <Icon name="ext" />
                   </Link>
@@ -104,17 +104,12 @@ export default async function SettingsGeneral({ params }: { params: Promise<{ lo
                   </span>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: 500 }}>{t('settings.general.s3')}</div>
-                    <div className="small muted">
-                      <span className="st">
-                        <span className="dot d-green" aria-hidden="true" />
-                        {t('settings.general.s3d')}
-                      </span>
-                    </div>
+                    <div className="small muted">{t('settings.general.s3d')}</div>
                   </div>
-                  <a href="/api/v1/health" className="btn btn-ghost btn-sm">
+                  <Link href={`/${locale}/status`} className="btn btn-ghost btn-sm">
                     {t('common.view')}
                     <Icon name="ext" />
-                  </a>
+                  </Link>
                 </div>
               </div>
             </section>

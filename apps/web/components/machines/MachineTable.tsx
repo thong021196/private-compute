@@ -18,10 +18,13 @@ export function MachineTable({
   rows,
   canPower,
   emptyAction,
+  filtered,
 }: {
   rows: MachineDto[];
   canPower: boolean;
   emptyAction?: React.ReactNode;
+  /** A search or filter is on, so an empty table means no match rather than no computers. */
+  filtered: boolean;
 }) {
   const { t, locale } = useT();
   const router = useRouter();
@@ -143,8 +146,8 @@ export function MachineTable({
         </table>
         {rows.length === 0 ? (
           <div className="empty">
-            <div className="h3">{t('machines.emptyT')}</div>
-            <div className="small muted">{t('machines.emptyD')}</div>
+            <div className="h3">{t(filtered ? 'machines.emptyT' : 'machines.noneT')}</div>
+            <div className="small muted">{t(filtered ? 'machines.emptyD' : 'machines.noneD')}</div>
             {emptyAction}
           </div>
         ) : null}

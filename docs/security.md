@@ -38,6 +38,27 @@ Every control below is enforced in `packages/core` (so the web API, the gateway 
 - Every right to an open screen is revocable at once: sign-out, offboarding, role change, consent ended, computer reassigned or company closed end the tunnel (instant notice, plus a check every 60 s). Host tokens are validated at upgrade; malformed messages close the socket (4400); failed token attempts are rate-limited per IP.
 - Security headers and a Content-Security-Policy are set by the web app; `X-Powered-By` is disabled; logs redact tokens.
 
+## Computers on an Ubuntu server
+
+They are Linux system containers (Incus, LXC). NIST SP 800-190, *Application Container Security Guide*, is the yardstick; it is
+guidance, not a certificate.
+
+- **Separate administrators.** Every computer has a range of user ids of its own: root inside it is an ordinary, unknown user on
+  the server and in every other computer. Privileged containers, nesting and anything of the server's (folders, devices) are
+  refused by the Incus project itself.
+- **The agent is not root.** `pc-host` has a certificate for that one project, over loopback. Whoever took it over could harm the
+  computers on that server but not become its administrator.
+- **Fixed shares.** Processor, memory, number of processes, and disk space that is set aside in advance.
+- **Network.** Computers reach the internet and the server's name and address service. They do not reach each other, other
+  services of the server or the provider's metadata address (169.254.169.254), and nobody outside reaches them. An address or
+  hardware address that is not their own is dropped.
+- **A server for this alone.** The installer refuses one that runs Docker or the Private Compute website, unless it is told
+  `--beside`. Then the computers also share the kernel with that other work: they may reach the internet only, never the
+  containers, their published ports or any private network, and they get fixed, smaller shares.
+- **Known software.** The template is made from Ubuntu's signed packages and Google's Chrome package, and updates itself.
+- **What remains:** the computers share the server's kernel. A serious flaw in it could let someone out of their computer. So one
+  server is for one company; where that is not enough, use virtual computers (Proxmox VE, Hyper-V).
+
 ## Known limits
 - The RDP certificate of a computer is not pinned: the leg between the agent and a virtual machine inside the customer's network trusts that network (for an office PC the leg is loopback).
 - The Windows installer is unsigned until you build it with your own code-signing certificate; host agents do not update themselves.

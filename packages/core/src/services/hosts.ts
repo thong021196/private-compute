@@ -14,13 +14,14 @@ import { isAdmin, orgOf, requireAdmin, requireStaff, userOf } from '../lib/rbac'
 import { arr, one, rows, searchWhere, where } from '../lib/sql';
 import { cleanName } from '../lib/text';
 import { dbTx, inTx } from '../lib/tx';
+import { freeDiskGb } from '../lib/ubuntu-servers';
 import { recordAudit, writeAudit } from './audit';
 import { machineSelect, toMachineDto } from './machines';
 import { loadPolicies } from './orgs';
 
 const REG_CODE_TTL_MS = 24 * 3_600_000;
 /** external_ref of an office PC: its agent manages exactly one computer, the one it runs on. */
-export const PC_REF = 'this-pc';
+const PC_REF = 'this-pc';
 export const HOST_TOKEN_PREFIX = 'pch_';
 const idSchema = z.string().min(1).max(64);
 const HOST_OFFLINE_EMAIL_EVERY_SEC = 6 * 3600;
@@ -89,6 +90,7 @@ type HostRow = {
   ramAllocatedMb: number;
   diskGb: number;
   diskUsedGb: number;
+  diskFreeGb: number;
   machineCount: number;
   agentVersion: string;
   lastSeenAt: Date | null;
@@ -98,7 +100,7 @@ type HostRow = {
 };
 
 const hostColumns = sql`h.id, h.name, h.location, h.platform, h.status, h.os, h.cpu_cores as "cpuCores", h.cpu_pct as "cpuPct",
-    h.ram_mb as "ramMb", coalesce(a.ram, 0)::int as "ramAllocatedMb", h.disk_gb as "diskGb", h.disk_used_gb as "diskUsedGb",
+    h.ram_mb as "ramMb", coalesce(a.ram, 0)::int as "ramAllocatedMb", h.disk_gb as "diskGb", h.disk_used_gb as "diskUsedGb", ${freeDiskGb} as "diskFreeGb",
     coalesce(a.n, 0)::int as "machineCount", h.agent_version as "agentVersion", h.last_seen_at as "lastSeenAt",
     h.created_at as "createdAt", h.ip, h.created_at::text as _ck`;
 const hostFrom = sql`from hosts h
@@ -118,6 +120,7 @@ const toHostDto = (r: HostRow): HostDto & { ip: string | null } => ({
   ramAllocatedMb: r.ramAllocatedMb,
   diskGb: r.diskGb,
   diskUsedGb: r.diskUsedGb,
+  diskFreeGb: Math.max(0, r.diskFreeGb),
   machineCount: r.machineCount,
   agentVersion: r.agentVersion,
   lastSeenAt: r.lastSeenAt ? r.lastSeenAt.toISOString() : null,
@@ -143,7 +146,7 @@ export function hostFromJson(
 const registerSchema = z.object({
   code: z.string().min(1).max(64),
   name: z.string().transform(cleanName).pipe(z.string().min(1).max(80)),
-  platform: z.enum(['hyperv', 'proxmox', 'mock', 'pc']),
+  platform: z.enum(['hyperv', 'proxmox', 'incus', 'mock', 'pc']),
   os: z.string().trim().max(120).default(''),
   cpuCores: z.number().int().min(0).max(4096),
   ramMb: z

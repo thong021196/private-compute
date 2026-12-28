@@ -159,7 +159,7 @@ export function buildMcpServer(d: McpDeps, agent: AgentAuth, ip: string | null):
     { name: 'private-compute', version: d.version },
     {
       instructions:
-        'Tools act on your own Private Compute machine. File and web access is limited to the folders and sites your owner allowed; blocked calls return an error with the reason.',
+        'Tools act on your own compute.kong.ltd machine. File and web access is limited to the folders and sites your owner allowed; blocked calls return an error with the reason.',
     },
   );
   for (const tool of TOOL_NAMES) {

@@ -1,6 +1,6 @@
 # Private Compute — Engineering Specification v1
 
-Self-hosted computers for humans and AI agents. A business connects its own servers (Windows Hyper-V or Linux Proxmox VE); Private Compute turns them into one private computer per employee and per AI agent, opened from any browser, with consent-based support, least-privilege AI agents, 3-2-1-1-0 backups and an immutable audit log.
+Self-hosted computers for humans and AI agents. A business connects its own servers (Ubuntu server or VPS, Windows Hyper-V or Linux Proxmox VE); Private Compute turns them into one private computer per employee and per AI agent, opened from any browser, with consent-based support, least-privilege AI agents, 3-2-1-1-0 backups and an immutable audit log.
 
 This document is the contract between all workstreams. **Read it fully before writing code.**
 
@@ -43,7 +43,7 @@ apps/web         Next.js 16 (App Router, React 19). UI for /, /app, /me, /ops, /
 apps/gateway     Fastify 5 + ws. Host-agent WebSocket (/v1/agent), host registration, job dispatch,
                  heartbeat coalescing, offline sweeper, MCP server for AI agents (/v1/mcp/:agentId),
                  desktop tunnel + screen relay (/v1/desktop ⇄ guacd ⇄ /v1/agent/relay)
-apps/host-agent  CLI `pc-host` installed on customer hosts. Drivers: proxmox | hyperv | mock
+apps/host-agent  CLI `pc-host` installed on customer hosts. Drivers: proxmox | hyperv | incus | pc | mock
 packages/core    Drizzle schema + migrations, domain services (contracts.ts), RBAC, audit, auth
 packages/protocol Zod schemas for gateway⇄host-agent messages and MCP tool arguments
 packages/i18n    en.json / vi.json, `t()` helpers, parity test
@@ -68,7 +68,7 @@ Environment variables (document defaults in `.env.example`):
 - **Search**: `q` is diacritic-insensitive (`unaccent`-like: normalise both sides with `lower()` + `translate()` or a generated column). Vietnamese input "may cua lan" must match "Máy của Lan".
 - **Audit**: every mutation calls `audit.record` in the same transaction. Action names are dotted: `auth.login`, `org.create`, `policy.update`, `member.invite`, `member.offboard`, `host.register`, `host.offline`, `machine.provision`, `machine.power`, `machine.resize`, `machine.delete`, `machine.add_physical`, `desktop.open`, `view.request`, `view.accept`, `view.deny`, `view.end`, `agent.create`, `agent.status`, `agent.stop_all`, `agent.token_rotate`, `agent.action` (ok/blocked), `backup.run`.
 - **Time**: store UTC `timestamptz`; format in UI with the org timezone and locale.
-- **Money**: prices are "to be announced" — never invent prices.
+- **Money**: prices are not set. Say so in plain words, show usage only — never invent prices.
 - **Copy**: plain verbs ("Provision machine" / "Cấp máy tính"), no jargon in primary UI (VM → machine/máy tính, host → server/máy chủ). Status = coloured dot + words, never colour alone.
 - **Undo over confirm**: reversible actions run immediately and show a toast with Undo; irreversible ones (delete machine/org) require typing the name.
 
@@ -81,7 +81,7 @@ See `packages/core/src/schema.ts` (authoritative; extend it, don't fork it). Mig
 - indexes needed by §11 (e.g. trigram or normalised-name index for search if used).
 
 Defaults:
-- Machine sizes: `small` 2 vCPU / 4 GB / 80 GB, `medium` 4 / 8 / 120, `medium_plus` 4 / 12 / 120 (resize only), `large` 8 / 16 / 200.
+- Machine sizes: `light` 2 vCPU / 3 GB / 4 GB for the person's files (Ubuntu servers only), `basic` 2 / 3 / 40 (Ubuntu only), `small` 2 vCPU / 4 GB / 80 GB, `medium` 4 / 8 / 120, `medium_plus` 4 / 12 / 120 (resize only), `large` 8 / 16 / 200.
 - Host capacity check: `sum(ram_mb of machines on host where status != 'deleting') + requested ≤ host.ram_mb`, and disk likewise against `disk_gb - disk_used_gb`. Violations → `CAPACITY` with `details { freeRamMb, freeDiskGb }`.
 - Templates are reported by the servers that have them (`host_templates`), never typed in; one name and OS on several servers is one template. AI agents need an Ubuntu one.
 - Default policies (`OrgPolicies` in contracts.ts): passkey ✓, totp ✓, sessionHours 12; clipboardOut ✗, clipboardIn ✓, download ✓, upload ✓, print ✗, watermark ✓, from anywhere, idle 15 (the gateway closes an untouched screen), selfAddPhysical ✓; remote locked trues; ai employeeAttach ✓, maxPerMachine 1; backup daily_2300.
@@ -189,11 +189,12 @@ GET  /api/v1/ops/stats  GET /api/v1/ops/orgs
 
 ## 9. Host agent (`apps/host-agent`)
 
-`pc-host register --server <url> --code PCR-XXXX-XXXX-XXXX --platform proxmox|hyperv|pc|mock [--name]` saves `{ server, hostId, token }` to a config file (0600). `pc-host run` connects, sends `hello` with capacity + VM inventory, heartbeats, executes jobs and actions with exponential-backoff reconnect.
+`pc-host register --server <url> --code PCR-XXXX-XXXX-XXXX --platform proxmox|hyperv|incus|pc|mock [--name]` saves `{ server, hostId, token }` to a config file (0600). `pc-host run` connects, sends `hello` with capacity + VM inventory, heartbeats, executes jobs and actions with exponential-backoff reconnect.
 
 Driver interface: `capacity()`, `inventory()`, `templates()`, `createVm(spec, onProgress)`, `start`, `stop`, `restart`, `resize`, `delete`, `backup`, `action(vmRef, tool, args)`.
 - `mock`: in-memory VMs with realistic delays; actions operate on a per-VM sandbox directory on disk (so scope enforcement is testable end-to-end); screenshot returns a generated PNG.
 - `proxmox`: Proxmox VE REST API with API token (`PVEAPIToken=user@realm!id=secret`): clone template (`POST /nodes/{node}/qemu/{template}/clone`), poll task (`/nodes/{node}/tasks/{upid}/status`), config (`POST /nodes/{node}/qemu/{vmid}/config` cores/memory), resize disk, `status/start|shutdown|reboot`, `DELETE`, backups via `vzdump`. Ubuntu computers contain `pc-host guest`, which the QEMU guest agent runs to set the account's password, unpack restored files and pass AI actions to the desktop service; Windows ones are set up with PowerShell. Tested against an in-process fake PVE server and with real virtual machines in `tests/e2e/pve-lab`.
+- `incus`: an Ubuntu server or VPS shared out as system containers through the Incus REST API on loopback, with a client certificate restricted to one project. Create from the image `ubuntu-desktop`, limits for CPU, memory, processes and disk, start/stop/live resize/delete, `pc-host guest` through `exec`. Files are backed up off the server, not whole computers. Tested against an in-process fake and on a real Ubuntu server in `tests/e2e/vps-lab`.
 - `pc`: one Windows PC or Ubuntu computer. On Ubuntu a service running as the person's account carries out AI actions and file backups.
 - `hyperv`: Windows computers only. PowerShell command builder (`New-VM`, differencing VHDX from template, `Set-VMProcessor`, `Set-VMMemory`, `Start-VM`, `Stop-VM`, `Restart-VM`, `Remove-VM`, `Checkpoint-VM`/`Export-VM`) executed via an injectable executor; tested by asserting generated commands and parsing fixture outputs.
 

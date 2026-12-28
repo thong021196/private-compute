@@ -46,7 +46,7 @@ export interface Gateway {
 const registerBody = z.object({
   code: z.string().min(4).max(64),
   name: z.string().trim().min(1).max(100),
-  platform: z.enum(['hyperv', 'proxmox', 'mock', 'pc']),
+  platform: z.enum(['hyperv', 'proxmox', 'incus', 'mock', 'pc']),
   os: z.string().max(200).default(''),
   cpuCores: z.number().int().min(1).max(4096),
   ramMb: z

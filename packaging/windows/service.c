@@ -121,7 +121,7 @@ int wmain(void) {
   _snwprintf(g_log, MAXP - 1, L"%ls\\PrivateCompute\\pc-host.log", data);
   SERVICE_TABLE_ENTRYW table[] = {{(LPWSTR)NAME, service_main}, {NULL, NULL}};
   if (!StartServiceCtrlDispatcherW(table)) {
-    fputs("This program is the Private Compute background service. Windows starts it by itself.\n", stderr);
+    fputs("This program is the compute.kong.ltd background service. Windows starts it by itself.\n", stderr);
     return 2;
   }
   return 0;

@@ -127,6 +127,8 @@ const main = async () => {
       await visit(pp, `/${l}`, `landing-${l}`, problems);
       await visit(pp, `/${l}/signup`, `signup-${l}`, problems);
       await visit(pp, `/${l}/login`, `login-${l}`, problems);
+      await visit(pp, `/${l}/docs`, `docs-${l}`, problems);
+      await visit(pp, `/${l}/status`, `status-${l}`, problems);
     }
     await pub.close();
 

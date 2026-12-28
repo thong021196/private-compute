@@ -84,6 +84,7 @@ export default async function MachineDetail({
   const isAgent = m.kind === 'agent';
   const isShared = m.kind === 'shared';
   const isPhys = m.kind === 'physical';
+  const filesOnly = m.backupMode === 'files';
   const needConsent = (m.kind === 'employee' || isPhys) && !own;
   const ownerShort = (m.owner?.name ?? '').split(' ').slice(-1)[0] || t('machines.consent.theUser');
   const spec = isPhys ? fmt.ram(m.ramMb) : t('common.spec', { vcpu: m.vcpu, ram: fmt.ram(m.ramMb) });
@@ -505,7 +506,7 @@ export default async function MachineDetail({
                   <div className="v" style={{ fontSize: 20, lineHeight: '28px' }}>
                     {t(`common.backupMode.${m.backupMode}`)}
                   </div>
-                  <div className="s">{isPhys ? t('machines.bk.daily') : t('machines.bk.byPolicy')}</div>
+                  <div className="s">{filesOnly ? t('machines.bk.daily') : t('machines.bk.byPolicy')}</div>
                 </div>
               </div>
               <div
@@ -522,9 +523,9 @@ export default async function MachineDetail({
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                   {manage || own ? (
                     <RestoreLaunchers
-                      machine={{ id: m.id, name: m.name, kind: m.kind, status: m.status, ramMb: m.ramMb }}
+                      machine={{ id: m.id, name: m.name, filesOnly, status: m.status, ramMb: m.ramMb }}
                       backups={backups}
-                      canMachine={manage && !isPhys}
+                      canMachine={manage && !filesOnly}
                       locale={locale}
                       orgLocale={org.locale}
                     />
@@ -551,7 +552,7 @@ export default async function MachineDetail({
                     {backups.length === 0 ? (
                       <tr>
                         <td colSpan={3} className="small muted">
-                          {isPhys ? t('machines.bk.emptyFiles') : t('machines.bk.empty')}
+                          {filesOnly ? t('machines.bk.emptyFiles') : t('machines.bk.empty')}
                         </td>
                       </tr>
                     ) : (
@@ -645,7 +646,8 @@ export default async function MachineDetail({
               ) : null}
               <ResizeMachine
                 machineId={m.id}
-                current={sizeOf(m.ramMb)}
+                current={sizeOf(m.ramMb, m.diskGb)}
+                aiCapable={m.aiCapable}
                 freeRamGb={freeRamGb}
                 disabled={isPhys}
                 note={

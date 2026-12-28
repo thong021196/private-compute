@@ -41,9 +41,6 @@ M = {
   'perPageLabel': ('Rows per page', 'Số dòng mỗi trang'),
   'prevPage': ('Previous page', 'Trang trước'),
   'nextPage': ('Next page', 'Trang sau'),
-  'pricePlaceholder': ('To be announced', 'Công bố sau'),
-  'amountPlaceholder': ('[AMOUNT]', '[SỐ TIỀN]'),
-  'totalPlaceholder': ('[TOTAL]', '[TỔNG]'),
   'cannotUndo': ('This can’t be undone', 'Không hoàn tác được'),
   'appliesToOrg': ('Applies to the whole company', 'Áp dụng cho cả công ty'),
   'changePolicy': ('Change policy', 'Đổi chính sách'),
@@ -112,9 +109,12 @@ M = {
   'platform': {
     'hyperv': ('Windows · Hyper-V', 'Windows · Hyper-V'),
     'proxmox': ('Linux · Proxmox VE', 'Linux · Proxmox VE'),
+    'incus': ('Ubuntu', 'Ubuntu'),
     'mock': ('Test server', 'Máy chủ thử nghiệm'),
   },
   'size': {
+    'light': ('Light', 'Nhẹ'),
+    'basic': ('Basic', 'Cơ bản'),
     'small': ('Small', 'Nhỏ'),
     'medium': ('Medium', 'Vừa'),
     'medium_plus': ('Medium+', 'Vừa+'),

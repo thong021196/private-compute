@@ -16,6 +16,7 @@ import {
   type ToolName,
 } from '@pc/protocol';
 import { askDesktop } from '../desktop/socket';
+import { cpuMeter, osName } from './this-server';
 import { type Driver, DriverError } from './types';
 
 /** Must match PC_REF in @pc/core (services/hosts.ts). */
@@ -31,30 +32,16 @@ const unsupported = async (): Promise<never> => {
   throw new DriverError('UNSUPPORTED', 'An office PC is managed on site: this is not available for it.');
 };
 
-function cpuTimes() {
-  let idle = 0;
-  let total = 0;
-  for (const c of os.cpus()) {
-    idle += c.times.idle;
-    total += c.times.user + c.times.nice + c.times.sys + c.times.idle + c.times.irq;
-  }
-  return { idle, total };
-}
-
 export class PcDriver implements Driver {
   readonly platform = 'pc' as const;
-  private last = cpuTimes();
+  private readonly cpu = cpuMeter();
   private rdpPort: number | null;
 
   constructor(opts: PcOptions = {}) {
     this.rdpPort = opts.rdpPort ?? null;
   }
 
-  async describeOs(): Promise<string> {
-    if (process.platform === 'win32') return os.version(); // "Windows 11 Pro"
-    const release = await fs.readFile('/etc/os-release', 'utf8').catch(() => '');
-    return /^PRETTY_NAME="?([^"\n]+)/m.exec(release)?.[1] ?? `${os.type()} ${os.release()}`; // "Ubuntu 24.04.5 LTS"
-  }
+  describeOs = osName;
 
   async capacity(): Promise<Capacity> {
     const st = await fs
@@ -70,11 +57,7 @@ export class PcDriver implements Driver {
   }
 
   async cpuPct(): Promise<number> {
-    const now = cpuTimes();
-    const total = now.total - this.last.total;
-    const idle = now.idle - this.last.idle;
-    this.last = now;
-    return total > 0 ? Math.max(0, Math.min(100, Math.round((1 - idle / total) * 100))) : 0;
+    return this.cpu();
   }
 
   async inventory(): Promise<InventoryItem[]> {

@@ -293,7 +293,7 @@ export function LoginFlow({
               }}
             >
               <p className="small muted" style={{ margin: 0 }}>
-                {t('auth.code.sub', { email: email.trim() })}
+                {t('auth.login.codeSub', { email: email.trim() })}
               </p>
               <OtpField value={code} onChange={setCode} label={t('auth.code.label')} />
               <ErrorNote msg={err} />

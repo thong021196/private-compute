@@ -9,6 +9,8 @@ M = {
   'searchPh': ('Search by computer, user or server', 'Tìm theo tên máy, người dùng, máy chủ'),
   'unit': ('computers', 'máy'),
   'peopleCount': ('{count, plural, one {# person} other {# people}}', '{count} người'),
+  'noneT': ('No computers yet', 'Chưa có máy tính'),
+  'noneD': ('Add an office PC or an Ubuntu VPS you already have, or provision one on a connected server.', 'Thêm PC văn phòng hoặc VPS Ubuntu đang có, hoặc cấp máy trên máy chủ đã kết nối.'),
   'emptyT': ('No computers match', 'Không có máy nào khớp'),
   'emptyD': ('Try removing a filter or searching by the user’s name.', 'Thử bỏ bộ lọc hoặc tìm bằng tên người dùng.'),
   'col': {
@@ -161,7 +163,7 @@ M = {
     'resized': ('Resizing. The computer will restart', 'Đang đổi cấu hình, máy sẽ khởi động lại'),
     'deleteT': ('Delete computer', 'Xoá máy'),
     'deleteVm': ('Deletes the virtual computer and its disk. This can’t be undone here; copies already in the server’s backup storage stay there.', 'Xoá máy ảo và ổ đĩa của máy. Không hoàn tác được ở đây; bản sao đã có trong nơi lưu của máy chủ vẫn còn ở đó.'),
-    'deletePhys': ('Removes the physical PC from Private Compute. The PC and its data stay intact.', 'Gỡ máy thật khỏi Private Compute. Máy và dữ liệu trên máy vẫn còn nguyên.'),
+    'deletePhys': ('Removes the physical PC from compute.kong.ltd. The PC and its data stay intact.', 'Gỡ máy thật khỏi compute.kong.ltd. Máy và dữ liệu trên máy vẫn còn nguyên.'),
     'deleteLabel': ('Type the computer name to confirm', 'Gõ tên máy để xác nhận'),
     'deleteBtn': ('Delete computer', 'Xoá máy'),
     'deleted': ('Deleted {name}', 'Đã xoá {name}'),

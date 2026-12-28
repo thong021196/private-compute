@@ -16,7 +16,7 @@ Private Compute turns servers a business already owns into private computers for
                              │ outbound TLS WebSocket (no inbound ports on the customer side)                    │
                      ┌───────▼──────────────────── Customer site ───────────────────────────────────────────────▼───────┐
                      │ apps/host-agent `pc-host` (systemd / Windows service)                                             │
-                     │   drivers: proxmox (PVE REST API) · hyperv (PowerShell) · pc (one office PC) · mock (tests)       │
+                     │   drivers: proxmox · hyperv · incus (Ubuntu server or VPS) · pc (one office PC) · mock (tests)     │
                      │   VMs: employee · shared · AI agent ; physical office PCs register themselves                     │
                      │   backups: nightly, kept in the server's own backup storage                                       │
                      └──────────────────────────────────────────────────────────────────────────────────────────────────┘

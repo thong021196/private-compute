@@ -18,11 +18,12 @@ bash scripts/ci.sh --scale       # + scale dataset, load tests and gateway WebSo
 | --- | --- | --- |
 | Types (strict TypeScript, every workspace) | `npm run typecheck` | **pass** |
 | Lint and format (Biome) | `npx biome check .` | **pass** |
-| Unit and integration tests | `npm test` | **518 tests in 52 files, all pass** |
+| Unit and integration tests | `npm test` | **533 tests in 54 files, all pass** |
 | Production build (web, gateway, host agent) | `npm run build` | **pass** |
 | End-to-end: every page, EN and VI, 1440 px and 390 px | `tests/e2e/run.sh` | **160 / 160 page loads OK** |
 | A new server, one Ubuntu computer and an AI agent, EN and VI | `tests/e2e/internet.mjs` | **all steps pass**, with file backups |
 | Real virtual computers from the Ubuntu template, EN and VI | `tests/e2e/pve-lab/run.sh` | **5 / 5 steps pass** |
+| An empty VPS shared out among people, EN and VI | `tests/e2e/vps-lab/run.sh` | **10 / 10 steps pass** |
 | Two servers behind a load balancer, each switched off in turn | `tests/e2e/cluster/run.sh` | **pass**: computers move in 1–4 s, AI agents work after 4–5 s, open screens are back after 7–8 s |
 | End-to-end: interactive flows, EN and VI | `tests/e2e/run.sh` | **23 / 23 flows pass in each language** |
 | Lighthouse (mobile preset), landing page EN / VI | Lighthouse 13.9.1 | performance 96 / 95 · accessibility 100 · best practices 100 · SEO 100 |
@@ -41,10 +42,10 @@ Tests run against real PostgreSQL. `@pc/core/testing` clones a migrated template
 
 | Workspace | Files | Tests | What they cover |
 | --- | --- | --- | --- |
-| `packages/core` | 22 | 244 | Every service. Tenant isolation: ids from another org return NOT_FOUND, never FORBIDDEN. The RBAC matrix (SPEC §5). Audit is append-only, enforced by database triggers. Auth: email codes, TOTP replay protection, passkeys, recovery codes, rate limits, session rotation and lifetime, constant-time comparisons. Consent for screen viewing. AI agent scope checks (paths, URLs, tools). SSO (OIDC with PKCE, state, nonce and issuer/audience checks) and SCIM 2.0. Secret encryption and key rotation. Restores and the backup schedule. Mail outbox delivery. Query performance guards. Demo seed. |
+| `packages/core` | 23 | 249 | Every service. Tenant isolation: ids from another org return NOT_FOUND, never FORBIDDEN. The RBAC matrix (SPEC §5). Audit is append-only, enforced by database triggers. Auth: email codes, TOTP replay protection, passkeys, recovery codes, rate limits, session rotation and lifetime, constant-time comparisons. Consent for screen viewing. AI agent scope checks (paths, URLs, tools). SSO (OIDC with PKCE, state, nonce and issuer/audience checks) and SCIM 2.0. Secret encryption and key rotation. Restores and the backup schedule. Mail outbox delivery. Query performance guards. Demo seed. |
 | `apps/web` | 9 | 51 | The REST API through the real route handlers: cookie flow sign-up → MFA → org, CSRF origin check, input validation, error mapping, rate limits, passkey routes, and every route group (org and members, machines and hosts, agents, audit and ops, restore) with happy paths plus auth, tenancy and RBAC failures. |
 | `apps/gateway` | 9 | 99 | Unit tests (config, desktop tokens). Integration against a fake core and against the real core with PostgreSQL: host registration and rate limits, heartbeats batched into one write, job dispatch by NOTIFY and fallback poll, provisioning end to end on the mock host, offboarding, restores, capacity changes, graceful shutdown and reconnect, MCP tools allowed inside scope and blocked outside it (traversal, sites, shell, paused or stopped agents, all audited), and desktop tokens refused when invalid, expired or replayed. The screen relay with a scripted guacd: consent, revocation, reasons, lost first size, guacd failures, several guacd servers. The Linux installer end to end. File backups with real restic and rclone: a computer can add copies, not read or delete another's. Two gateways and one database: AI calls and screens reach the server through either, and go on when one stops. |
-| `apps/host-agent` | 9 | 90 | The `pc-host` CLI, the agent's protocol loop and reconnects, the mock driver (sandbox and path-traversal defence), the Proxmox driver against a fake Proxmox VE API, the Hyper-V driver's generated PowerShell, restores on all three, and what runs inside an Ubuntu computer: AI actions, scopes on the real file system, file backups, unpacking restored files. |
+| `apps/host-agent` | 10 | 100 | The `pc-host` CLI, the agent's protocol loop and reconnects, the mock driver (sandbox and path-traversal defence), the Proxmox driver against a fake Proxmox VE API, the Hyper-V driver's generated PowerShell, restores on all three, the Ubuntu server driver against a fake Incus API, and what runs inside an Ubuntu computer: AI actions, scopes on the real file system, file backups, unpacking restored files. |
 | `packages/protocol` | 2 | 20 | Host-agent protocol and MCP tool schemas. |
 | `packages/i18n` | 1 | 14 | Same keys and placeholders in English and Vietnamese, no empty strings, balanced braces, every core error code translated, plural/select formatting, time zones, number and size formatting, Vietnamese search normalisation. |
 
@@ -135,6 +136,46 @@ This found what no fake could: copies without a machine identity got no network 
 it had one, and answers over 64 KB were cut off. Not covered: Proxmox VE itself, its storage and permissions; Ubuntu's own
 cloud image and Google Chrome (blocked here: an equivalent image was built from Ubuntu's packages); Windows guests.
 
+## A VPS shared out among people (`tests/e2e/vps-lab/run.sh`)
+
+The VPS is a plain Ubuntu 24.04 with Ubuntu's own kernel in QEMU, reached by SSH only, like a rented one; Incus, ZFS and the
+containers on it are the real ones. The site runs outside it. In EN and VI, in a real browser:
+
+1. A new company opens **Connect server** and runs the command shown there on the VPS. While the VPS is in use by something
+   else (Docker) it is refused, and the code stays good. Afterwards the page moves on by itself.
+2. The template appears by itself.
+3. A computer is made for a person, who is told by email. The wizard has chosen a size that fits the VPS.
+4. The person opens it without a password and works in it; its clock shows the company's time.
+5. An AI agent works on the same screen, types Vietnamese, handles a large file and is refused outside its folder.
+6. The person's files are backed up to the storage away from the VPS; a deleted one comes back.
+7. From inside a computer: the internet works; the computer next to it, the services of the server, the provider's metadata
+   address and the internet with somebody else's address do not. Disk, memory and administrator are its own. With the agent's
+   certificate nobody gets a privileged or nested container, raw settings or a folder of the server.
+8. The VPS restarts: computer, network rules, connection and files are back without anybody doing anything.
+9. The size changes while the computer runs; it is turned off, on and deleted.
+
+What this found and no fake could: Chrome would not have started in the computers (Ubuntu's rule for it was missing in them); on
+a slow computer accented letters an AI agent typed were lost; computers showed UTC; the first computer from a new template took
+longer than one request may. Not covered: a rented VPS, Google Chrome's download (blocked here; Chromium was started by hand
+with its sandbox on), ARM servers, many people on one server at the same time.
+
+## Light computers next to other work (`tests/e2e/vps-lab/beside.mjs`)
+
+The same kind of server, made busy first (`busy.sh`): Docker 29 with four services that call each other, ufw closed, 26 GB of disk
+left. In VI, in a real browser: the ordinary command is refused, the one with `--beside` works; two light computers are made and
+one is opened. After every step the services are the same ones, never restarted, with no failed request between them, and the
+firewall rules that were there are unchanged. From a computer: the internet works; the other computer, the containers, their
+published ports, SSH and private networks do not. A computer that writes until it is full stops at 4 GB and takes nothing from
+the server. Everything comes back after a restart of the server and of Docker. Removal gives back the disk and leaves no process,
+package, network or rule.
+
+Tried by hand on the same server: an installation cut short is finished by the same command; removal keeps Incus when the owner has
+something of their own in it, and keeps packages they installed in the meantime.
+
+What this found: Incus kept running after its packages were removed, and an empty firewall table stayed. The run was made in parts
+with these fixed in between, not once from start to end. The server had less free memory than one this is for, so the memory for
+computers was raised by hand to hold two. Not covered: a rented server, Google Chrome's download, many people at the same time.
+
 ## Two servers (`tests/e2e/cluster/run.sh`)
 
 Two systemd containers installed with `setup.sh --node-address`, one PostgreSQL database and a load balancer that sends every
@@ -165,7 +206,7 @@ provider.
 ## Tóm tắt tiếng Việt
 
 - **Kiểm tra kiểu, lint, build:** đạt toàn bộ.
-- **Kiểm thử đơn vị và tích hợp:** 518 bài trong 52 tệp, tất cả đạt, chạy trên PostgreSQL thật. Các bài bao phủ cách
+- **Kiểm thử đơn vị và tích hợp:** 533 bài trong 54 tệp, tất cả đạt, chạy trên PostgreSQL thật. Các bài bao phủ cách
   ly giữa các doanh nghiệp, phân quyền, nhật ký không sửa được, đăng nhập hai bước, đồng ý xem màn hình, giới hạn
   quyền AI agent, SSO/SCIM, mã hóa bí mật, sao lưu và khôi phục, và toàn bộ REST API.
 - **Kiểm thử đầu-cuối trên Chrome thật:** 160/160 lượt mở trang đạt (40 trang × 2 ngôn ngữ × màn hình máy tính và
@@ -182,5 +223,9 @@ provider.
   chủ Proxmox và một máy chủ Windows Hyper-V thật.
 - **Máy ảo thật:** không có Proxmox VE ở đây nên dùng bản thay thế nhỏ chạy máy ảo QEMU thật: lệnh tạo mẫu Ubuntu, tạo máy,
   mở máy không cần mật khẩu và AI agent làm việc trên máy riêng đều đạt. Chưa thử với Proxmox VE, Hyper-V và máy ảo Windows thật.
+- **Chia một VPS cho nhiều người:** VPS là Ubuntu 24.04 thật chạy trong QEMU, chỉ vào được bằng SSH như VPS đi thuê. Chạy đúng lệnh
+  trên trang, cấp máy, mở không cần mật khẩu, AI làm việc, sao lưu ra ngoài VPS và lấy lại file, khởi động lại VPS, đổi cỡ, xoá: đều
+  đạt. Máy của người này không vào được máy của người khác hay dịch vụ của VPS. Chưa thử trên VPS đi thuê, máy ARM và khi nhiều người
+  cùng dùng một VPS.
 - **Hai máy chủ sau bộ cân bằng tải:** tắt đột ngột từng máy, máy tính nối sang máy còn lại sau 1–4 giây, AI làm việc lại sau
   4–5 giây, màn hình đang mở hiện lại sau 7–8 giây.

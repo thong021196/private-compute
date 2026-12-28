@@ -23,6 +23,7 @@ import { encryptSecret, SECRET_CONTEXT } from '../lib/secret-box';
 import { arr, one, rows } from '../lib/sql';
 import { cleanName } from '../lib/text';
 import { inTx } from '../lib/tx';
+import { FILES_BACKED_UP, freeDiskGb } from '../lib/ubuntu-servers';
 import { recordAudit } from './audit';
 import { aiCapable, createJobs, guestAccount, lockHostCapacity } from './machines';
 import { loadOrg } from './orgs';
@@ -45,6 +46,8 @@ export interface BackupBrowseRequest {
   backupId: string;
   location: string;
   path: string;
+  /** Kept file by file in the gateway's storage (computer-backup.ts), not on the server. */
+  filesOnly: boolean;
 }
 export interface BackupBrowseResult {
   path: string;
@@ -179,6 +182,7 @@ interface RestoreMachine {
   ramMb: number;
   diskGb: number;
   backupMode: string;
+  hostPlatform: string | null;
 }
 interface RestoreBackup {
   id: string;
@@ -200,7 +204,8 @@ async function loadForRestore(
   const m = await one<RestoreMachine>(
     ctx.db,
     sql`select id, name, kind, status, host_id as "hostId", owner_user_id as "ownerUserId", external_ref as "externalRef",
-               template_id as "templateId", os, vcpu, ram_mb as "ramMb", disk_gb as "diskGb", backup_mode as "backupMode"
+               template_id as "templateId", os, vcpu, ram_mb as "ramMb", disk_gb as "diskGb", backup_mode as "backupMode",
+               (select h.platform from hosts h where h.id = host_id) as "hostPlatform"
         from machines where id = ${parse(idSchema, machineId)} and org_id = ${orgId} ${lock ? sql`for update` : sql``}`,
   );
   if (!m) throw notFound('Machine');
@@ -220,8 +225,8 @@ async function loadForRestore(
       });
     throw notFound('Machine');
   }
-  if (m.kind === 'physical' && need === 'machine')
-    throw new AppError('VALIDATION', 'Only the files of added computers are backed up', { reason: 'physical' });
+  if (need === 'machine' && FILES_BACKED_UP.includes(m.hostPlatform))
+    throw new AppError('VALIDATION', 'Only the files of this computer are backed up', { reason: 'files_only' });
   if (!backupId) return { m, b: null };
   const b = await one<RestoreBackup>(
     ctx.db,
@@ -265,6 +270,7 @@ export const restores: RestoreService = {
       backupId: b.id,
       location: b.location,
       path: dir,
+      filesOnly: FILES_BACKED_UP.includes(m.hostPlatform),
     });
     const entries: BackupEntryDto[] = (Array.isArray(res.entries) ? res.entries : [])
       .slice(0, 5000)
@@ -300,8 +306,10 @@ export const restores: RestoreService = {
       if (p.targetMachineId && p.targetMachineId !== source.id) {
         // Files of a lost computer go to another one of the same person (or, for admins, of anyone).
         m = (await loadForRestore(c, p.targetMachineId, null, 'file', true)).m;
-        if (source.kind !== 'physical' || !aiCapable(m) || m.kind !== 'physical')
-          throw new AppError('VALIDATION', 'Choose another added Ubuntu computer', { field: 'targetMachineId' });
+        if (![source, m].every((x) => FILES_BACKED_UP.includes(x.hostPlatform) && aiCapable(x)))
+          throw new AppError('VALIDATION', 'Choose another Ubuntu computer whose files are backed up', {
+            field: 'targetMachineId',
+          });
       }
       if (!m.hostId || !m.externalRef)
         throw new AppError('CONFLICT', 'The machine has no server', { reason: 'machine_no_host' });
@@ -492,35 +500,25 @@ export const restores: RestoreService = {
       id: string;
       name: string;
       status: RestoreTargetDto['status'];
-      ramMb: number;
-      diskGb: number;
-      diskUsedGb: number;
-      usedRam: number;
-      pendingDisk: number;
+      freeRamMb: number;
+      freeDiskGb: number;
     }>(
       ctx.db,
-      sql`select h.id, h.name, h.status, h.ram_mb as "ramMb", h.disk_gb as "diskGb", h.disk_used_gb as "diskUsedGb",
-                 coalesce(u.ram, 0)::int as "usedRam", coalesce(u.pending_disk, 0)::int as "pendingDisk"
+      sql`select h.id, h.name, h.status, ${freeDiskGb} as "freeDiskGb",
+                 (h.ram_mb - (select coalesce(sum(ram_mb), 0) from machines where host_id = h.id and status <> 'deleting'))::int as "freeRamMb"
           from hosts h
-          left join lateral (
-            select sum(ram_mb) filter (where status <> 'deleting') as ram, sum(disk_gb) filter (where status = 'creating') as pending_disk
-            from machines where host_id = h.id) u on true
-          where h.org_id = ${orgId} and h.kind = 'server'
+          where h.org_id = ${orgId} and h.kind = 'server' and h.platform <> 'incus'
           order by (h.id = ${m.hostId}) desc, (h.status = 'online') desc, h.name`,
     );
-    return hs.map((h) => {
-      const freeRamMb = h.ramMb - h.usedRam;
-      const freeDiskGb = h.diskGb - h.diskUsedGb - h.pendingDisk;
-      return {
-        hostId: h.id,
-        name: h.name,
-        status: h.status,
-        freeRamMb: Math.max(0, freeRamMb),
-        freeDiskGb: Math.max(0, freeDiskGb),
-        fits: freeRamMb >= m.ramMb && freeDiskGb >= m.diskGb,
-        holdsBackup: h.id === m.hostId,
-      };
-    });
+    return hs.map((h) => ({
+      hostId: h.id,
+      name: h.name,
+      status: h.status,
+      freeRamMb: Math.max(0, h.freeRamMb),
+      freeDiskGb: Math.max(0, h.freeDiskGb),
+      fits: h.freeRamMb >= m.ramMb && h.freeDiskGb >= m.diskGb,
+      holdsBackup: h.id === m.hostId,
+    }));
   },
 };
 

@@ -93,7 +93,8 @@ export function OtpField({
         inputMode={length === 6 ? 'numeric' : 'text'}
         autoComplete={autoComplete}
         pattern={length === 6 ? '[0-9]*' : undefined}
-        maxLength={length === 6 ? 6 : 24}
+        // No limit for 6-digit codes: a pasted "123 456" must reach onChange whole, which keeps the digits.
+        maxLength={length === 6 ? undefined : 24}
         value={value}
         onChange={(e) =>
           onChange(
@@ -297,6 +298,9 @@ export function RecoveryCodes({ codes, onContinue }: { codes: string[]; onContin
 }
 
 export function codeError(e: unknown, errMsg: (e: unknown) => string, t: (k: 'auth.code.wrong') => string) {
+  // An expired or used-up code needs a new one, not another look at the inbox.
+  if (e instanceof ApiError && (e.details?.reason === 'code_expired' || e.details?.reason === 'code_used'))
+    return errMsg(e);
   if (e instanceof ApiError && (e.code === 'VALIDATION' || e.code === 'UNAUTHENTICATED')) return t('auth.code.wrong');
   return errMsg(e);
 }

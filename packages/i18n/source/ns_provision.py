@@ -19,7 +19,7 @@ M = {
     'agent': ('AI agent', 'AI agent'),
     'agentD': ('A dedicated computer where an AI agent works, with its own identity.', 'Máy riêng để AI agent làm việc, có danh tính riêng.'),
   },
-  'noTemplates': ('No templates yet. The Templates tab shows how to make one.', 'Chưa có mẫu máy. Xem cách tạo ở tab Mẫu máy.'),
+  'noTemplates': ('No templates yet. An Ubuntu server makes its own within 20 minutes after you connect it. For other servers the Templates tab shows how.', 'Chưa có mẫu máy. Máy chủ Ubuntu tự tạo mẫu trong 20 phút sau khi kết nối. Loại máy chủ khác thì xem cách tạo ở tab Mẫu máy.'),
   'noUbuntu': ('AI agents need an Ubuntu computer, and there is no Ubuntu template yet. The Templates tab shows how to make one.', 'AI agent cần máy Ubuntu mà hiện chưa có mẫu Ubuntu. Xem cách tạo ở tab Mẫu máy.'),
   'noHosts': ('No server connected yet. Connect a server first.', 'Chưa có máy chủ. Kết nối máy chủ trước.'),
   'noGroups': ('No groups yet. Create one on the People page.', 'Chưa có nhóm. Tạo nhóm ở trang Thành viên.'),

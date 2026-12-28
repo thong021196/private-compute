@@ -1,7 +1,7 @@
 import os from 'node:os';
+import { AGENT_VERSION } from '@pc/protocol';
 import type { Driver } from './drivers/types';
 import { httpRequest } from './http';
-import { AGENT_VERSION } from './version';
 
 export const CODE_PATTERN = /^PCR-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 
@@ -73,7 +73,7 @@ export async function registerHost(opts: {
   ) {
     throw new Error(
       opts.driver.platform === 'pc'
-        ? 'The connection code is invalid, expired or already used. Get a new one in Private Compute › Add a computer.'
+        ? 'The connection code is invalid, expired or already used. Get a new one in compute.kong.ltd › Add a computer.'
         : 'The registration code is invalid, expired or already used. Create a new code in Servers › Connect server.',
     );
   }

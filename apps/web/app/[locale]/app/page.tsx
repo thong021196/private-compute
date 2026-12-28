@@ -41,13 +41,15 @@ export default async function Overview({ params }: { params: Promise<{ locale: s
   const today = formatLongDate(new Date(), locale, org.timezone);
   const allRunning = ov.hosts.online === ov.hosts.total;
   const summary =
-    attention.length === 0
-      ? t('overview.subAllGood', { date: today })
-      : t('overview.sub', {
-          date: today,
-          count: attention.length,
-          state: allRunning ? t('overview.stateOk') : t('overview.stateIssue'),
-        });
+    ov.machines.total === 0
+      ? today
+      : attention.length === 0
+        ? t('overview.subAllGood', { date: today })
+        : t('overview.sub', {
+            date: today,
+            count: attention.length,
+            state: allRunning ? t('overview.stateOk') : t('overview.stateIssue'),
+          });
 
   const setup: SetupStep[] = (
     [

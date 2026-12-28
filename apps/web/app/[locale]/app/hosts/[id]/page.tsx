@@ -1,4 +1,5 @@
 import { audit, type HostDto, hosts, machines } from '@pc/core';
+import { AGENT_VERSION } from '@pc/protocol';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { HostNameForm, RemoveHost } from '@/components/hosts/HostsClient';
@@ -16,8 +17,7 @@ import { canManage, requireStaff, type SearchParams, soft } from '@/lib/server';
 
 const TABS = ['overview', 'machines', 'activity', 'settings'] as const;
 type Tab = (typeof TABS)[number];
-const LATEST_AGENT = '2.4.1';
-const atLeast = (v: string, min: string) => v.localeCompare(min, 'en', { numeric: true }) >= 0;
+const upToDate = (v: string) => v.localeCompare(AGENT_VERSION, 'en', { numeric: true }) >= 0;
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { t } = serverT(await resolveLocale(params));
@@ -60,8 +60,7 @@ export default async function HostDetail({
   const diskRatio = h.diskGb ? h.diskUsedGb / h.diskGb : 0;
   const warn = diskRatio >= 0.8;
   const freeRam = Math.max(0, h.ramMb - h.ramAllocatedMb);
-  const freeDisk = Math.max(0, h.diskGb - h.diskUsedGb);
-  const free = t('hosts.d.free', { ram: fmt.ram(freeRam), disk: fmt.disk(freeDisk) });
+  const free = t('hosts.d.free', { ram: fmt.ram(freeRam), disk: fmt.disk(h.diskFreeGb) });
   const hw = t('hosts.hw', { cores: h.cpuCores, ram: fmt.ram(h.ramMb), disk: fmt.disk(h.diskGb) });
   const online = h.status === 'online';
   const lastBackup = bk?.lastRunAt ?? null;
@@ -149,17 +148,16 @@ export default async function HostDetail({
                   {(
                     [
                       [online, t('hosts.d.hcConn'), online ? t('hosts.d.hcConnOk') : t('hosts.d.hcConnOff')],
-                      [h.cpuCores > 0, t('hosts.d.hcVirt'), h.cpuCores > 0 ? t('hosts.d.hcVirtOk') : t('common.dash')],
                       [
                         !warn,
                         t('hosts.d.hcDisk'),
                         warn ? t('hosts.d.hcDiskWarn', { pct: Math.round(diskRatio * 100) }) : t('hosts.d.hcDiskOk'),
                       ],
                       [
-                        !h.agentVersion || atLeast(h.agentVersion, LATEST_AGENT),
+                        !h.agentVersion || upToDate(h.agentVersion),
                         t('hosts.d.hcAgent'),
                         h.agentVersion
-                          ? h.agentVersion >= LATEST_AGENT
+                          ? upToDate(h.agentVersion)
                             ? t('hosts.d.hcAgentOk', { v: h.agentVersion })
                             : t('hosts.d.hcAgentOld', { v: h.agentVersion })
                           : t('common.dash'),

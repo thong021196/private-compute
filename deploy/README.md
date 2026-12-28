@@ -12,7 +12,7 @@ hypervisor hosts to it.
 | `docker-compose.yml`     | Single-server stack: PostgreSQL 16, migrations, gateway, web, guacd                       |
 | `Dockerfile.gateway`     | Gateway image (multi-stage, non-root, also runs migrations and serves the host-agent installers) |
 | `Dockerfile.web`         | Web app image (Next.js UI + REST API, multi-stage, non-root)                                     |
-| `install-host-agent.sh`  | Installs `pc-host` on a Linux / Proxmox VE server as a hardened systemd service                  |
+| `install-host-agent.sh`  | Installs `pc-host` on an Ubuntu or Proxmox VE server as a hardened systemd service               |
 | `install-host-agent.ps1` | Installs `pc-host` on Windows Server with Hyper-V as a native Windows service                    |
 
 ## 1. Put it on the internet
@@ -171,7 +171,7 @@ All variables are listed with defaults in `.env.example`. The most relevant:
 | `GATEWAY_OFFLINE_AFTER_MS`      | `120000`             | a host silent for this long is marked offline (sweeper every 30 s)                                                                                                                                         |
 | `GATEWAY_STALE_JOB_MS`          | `900000`             | jobs that stop reporting progress for this long are re-queued                                                                                                                                              |
 | `GATEWAY_MAINTENANCE_MS`        | `600000`             | housekeeping: deletes machines of offboarded members after the 30-day grace period and purges expired sessions/codes (one replica at a time)                                                               |
-| `SMTP_URL`                      | —                    | outgoing email (`smtps://user:pass@host:465` or `smtp://…:587` with STARTTLS); the gateway sends the outbox every `GATEWAY_MAIL_MS` (15 s). Empty → mail stays queued                                      |
+| `SMTP_URL`                      | —                    | outgoing email (`smtps://user:pass@host:465` or `smtp://…:587` with STARTTLS); the gateway sends the outbox every `GATEWAY_MAIL_MS` (2 s). Empty → mail stays queued                                      |
 | `GATEWAY_ACTION_TIMEOUT_MS`     | `30000`              | AI agent tool call timeout                                                                                                                                                                                 |
 | `GATEWAY_TRUST_PROXY`           | `0`                  | trust `X-Forwarded-*` from your reverse proxy                                                                                                                                                              |
 | `GATEWAY_AUTH_FAILURES_PER_MIN` | `120`                | failed token checks per client IP per minute before further attempts get 429 (no database lookups)                                                                                                         |
@@ -197,7 +197,58 @@ It contains a one-time registration code (`PCR-XXXX-XXXX-XXXX`, valid 24 hours).
 installers and the agent itself, so the host only needs to reach the gateway URL (and nodejs.org once, for
 the Node.js runtime).
 
-### Linux / Proxmox VE
+### An Ubuntu server or VPS
+
+An empty server with Ubuntu 24.04 or newer becomes a computer for each person: their own Ubuntu desktop, files, account and
+share of the processor, memory and disk. Nothing has to be prepared, and the provider does not have to allow virtual machines.
+
+```sh
+curl -fsSL https://gw.example.com/install/linux | sudo sh -s -- --code PCR-XXXX-XXXX-XXXX --platform incus
+```
+
+The page **Servers › Connect server** shows this command with its code. In about 20 minutes it
+
+1. refuses a server that is not empty (Docker, the Private Compute website), too small, or itself a container;
+2. installs Incus from Ubuntu's archive, with ZFS storage that takes the disk except 15 GB, and a network of its own;
+3. connects the server, which then appears on the page;
+4. makes the template `ubuntu-desktop` from Ubuntu's packages, with Xfce and Google Chrome.
+
+| Server | Computers with 3 GB (Basic) | with 4 GB (Small) |
+| --- | --- | --- |
+| 8 GB of RAM, 150 GB of disk | 2 | 1 |
+| 12 GB, 200 GB | 3 | 2 |
+| 24 GB, 400 GB | 7 | 4 |
+| 48 GB, 800 GB | 15 | 9 |
+
+1.5 GB of the memory stays with the server. Memory and disk are never promised twice; the processor is shared. No port needs to
+be open. How the computers are kept apart is described in [docs/security.md](../docs/security.md).
+
+- **One server, one company.** The computers share the server's kernel. People of different companies belong on different servers.
+- **Backups** hold people's files, encrypted, and go to `PC_BACKUP_REMOTE` (see [Backups](#backups)), away from the server. Without it
+  there are none. If the server is lost, make computers on another one and restore the files there.
+- **Updates:** Ubuntu updates itself in the server and in the computers. Run the command without `--code` to update `pc-host`, and
+  with `--ubuntu-template` for a fresh template.
+- **Remove:** `--uninstall` disconnects the server and leaves the computers; it prints the command that deletes them.
+
+### An Ubuntu server that already does other work
+
+Where a server of its own is not possible, a few light computers can live next to what already runs, such as Docker. Choose
+**An Ubuntu VPS that already runs other things**; the command then ends in `--platform incus --beside`. It needs 8 GB of free
+memory, 24 GB of free disk and a kernel with ZFS (Ubuntu's own has it).
+
+- **What it takes, decided once:** half of the memory free at that moment, and the free disk except 13 GB, 60 GB at most. With
+  20 GB of memory and 26 GB of disk free that is two light computers (3 GB of memory, 4 GB for the person's own files).
+- **What it adds:** Incus and what it needs from Ubuntu's archive, one network, one service `pc-host-firewall` with four `iptables`
+  rules about that network only, and `pc-host`. Nothing is restarted, no package is removed, and the settings of Docker and ufw
+  stay as they are.
+- **Who goes first:** when the processor or the disk is busy, the other work does.
+- **What the computers reach:** the internet. Not the containers, their published ports, the server, or private networks
+  (including Tailscale).
+- **What remains:** everything on the server shares its kernel and its fate. Use it for people you trust, or to try things out.
+- **Remove everything:** `curl -fsSL https://gw.example.com/install/linux | sudo sh -s -- --uninstall --purge --delete-computers`
+  deletes the computers with the files in them, the storage, the network, the rules, and the packages that came with them.
+
+### Proxmox VE
 
 ```sh
 curl -fsSL https://gw.example.com/install/linux | sudo sh -s -- --code PCR-XXXX-XXXX-XXXX
@@ -212,7 +263,7 @@ The installer:
 4. registers the server (configuration in `/etc/pc-host/config.json`, mode 0600, owned by the `pc-host` user);
 5. installs the systemd unit `pc-host.service` (runs as `pc-host`, `ProtectSystem=strict`, no capabilities).
 
-Options: `--server URL`, `--name NAME`, `--platform proxmox|pc|mock`, `--pve-token-id ID --pve-token-secret SECRET`
+Options: `--server URL`, `--name NAME`, `--platform proxmox|incus|pc|mock`, `--pve-token-id ID --pve-token-secret SECRET`
 (use an existing token), `--pve-node`, `--pve-storage` (default `local-lvm`), `--pve-backup-storage` (default `local`),
 `--pve-bridge` (default `vmbr0`), `--no-service`, `--uninstall [--purge]`. Re-running the installer upgrades the agent.
 
@@ -284,7 +335,7 @@ Register-ScheduledTask -TaskName pc-cred -Action $action -User SYSTEM -RunLevel 
 
 (The temporary file must be readable by SYSTEM; delete it and the task afterwards.)
 
-### Ubuntu computers and VPSs, one per person
+### One Ubuntu computer or VPS for one person
 
 Choose **Add a computer**, then **Ubuntu computer or VPS**, copy the command and run it as root on that machine (Ubuntu 24.04,
 at least 4 GB of memory). It installs the Xfce desktop, Google Chrome and `pc-host`, creates the account `pc` and prints its
@@ -331,6 +382,8 @@ results in `tests/load/results/gateway-scale.json`.
 - Proxmox driver: against an in-process fake of the Proxmox VE REST API, and with real QEMU virtual machines behind a small
   stand-in for that API (`tests/e2e/pve-lab`). Hyper-V driver: generated PowerShell is asserted and fixture outputs parsed.
   Neither was run on a real Proxmox VE or Hyper-V server, and no Windows virtual computer was started.
+- Ubuntu server driver: against an in-process fake of the Incus API, and from the command on the page to working in the browser on a
+  real Ubuntu 24.04 with its own kernel (`tests/e2e/vps-lab`, in QEMU), not yet on a rented VPS.
 - `install-host-agent.sh`: executed end to end in tests (download, checksum, wrapper, registration as an
   unprivileged user, agent connects, upgrade, uninstall) with `--no-service`; the systemd unit is reviewed.
 - `install-host-agent.ps1`, the Dockerfiles and `docker-compose.yml`: reviewed and syntax-checked (YAML parsed);

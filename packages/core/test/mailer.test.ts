@@ -107,12 +107,12 @@ const smtp = () => createSmtpTransport(`smtp://127.0.0.1:${port}`);
 describe('bilingual templates', () => {
   it('render plain text + HTML in Vietnamese and English with escaping', () => {
     const vi = MAIL.emailCode('vi', '123456');
-    expect(vi.subject).toBe('123456 là mã đăng nhập Private Compute');
+    expect(vi.subject).toBe('123456 là mã đăng nhập compute.kong.ltd');
     expect(vi.body).toContain('Mã hết hạn sau 10 phút');
     expect(vi.html).toContain('<html lang="vi">');
     expect(vi.html).toContain('123456');
     const en = MAIL.invite('en', 'Acme <Corp>', 'Jane', 'https://app.example/en/invite/tok');
-    expect(en.subject).toBe('Jane invited you to Acme <Corp> on Private Compute');
+    expect(en.subject).toBe('Jane invited you to Acme <Corp> on compute.kong.ltd');
     expect(en.html).toContain('Acme &lt;Corp&gt;');
     expect(en.html).toContain('href="https://app.example/en/invite/tok"');
     expect(en.body).toContain('Accept the invitation: https://app.example/en/invite/tok');
@@ -181,7 +181,7 @@ describe('deliverOutbox (SMTP relay)', () => {
     }
     expect(inbox.map((m) => m.to[0]).sort()).toEqual(['new.hire@example.test', 'nguoi.dung@example.test']);
     const codeMail = inbox.find((m) => m.to[0] === 'nguoi.dung@example.test') as Received;
-    expect(header(codeMail.raw, 'Subject')).toMatch(/^\d{6} là mã đăng nhập Private Compute$/);
+    expect(header(codeMail.raw, 'Subject')).toMatch(/^\d{6} là mã đăng nhập compute.kong.ltd$/);
     expect(header(codeMail.raw, 'From')).toContain('no-reply@privatecompute.example');
     expect(header(codeMail.raw, 'Message-ID')).toMatch(/^<out_[a-z0-9]+@privatecompute\.example>$/);
     expect(header(codeMail.raw, 'Auto-Submitted')).toBe('auto-generated');

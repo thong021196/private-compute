@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { type ToolName, toolTimeoutMs } from '@pc/protocol';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { LinuxDesktop, run, toXKeys } from '../src/desktop/linux';
+import { LinuxDesktop, lettersOnSpareKeys, run, toXKeys } from '../src/desktop/linux';
 import { askDesktop, serveDesktop } from '../src/desktop/socket';
 
 let dir: string;
@@ -80,6 +80,15 @@ describe('AI agent actions on an Ubuntu computer', () => {
       code: 'UNSUPPORTED',
     });
     await expect(run('no-such-program', [])).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+  });
+
+  it('gives accented letters spare keys, two on each, and never touches a key that is in use', () => {
+    const keymap = ['keycode  38 = a A a A', 'keycode  92 =', 'keycode  93 = ', 'keycode 100 = Henkan_Mode', ''];
+    expect(lettersOnSpareKeys(keymap, ['á', 'ấ', '₫'])).toEqual([
+      { key: 'keycode  92', letters: ['á', 'ấ'] },
+      { key: 'keycode  93', letters: ['₫'] },
+    ]);
+    expect(lettersOnSpareKeys(keymap, [])).toEqual([]);
   });
 
   it('maps key names to X11', () => {

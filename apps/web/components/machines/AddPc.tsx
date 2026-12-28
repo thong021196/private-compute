@@ -1,7 +1,7 @@
 'use client';
 
 import type { MachineDto } from '@pc/core';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { get, patch, post, put } from '@/lib/client-api';
 import { Icon } from '../Icon';
@@ -23,23 +23,51 @@ interface Code {
 
 /**
  * Add one computer: a Windows PC (an installer that carries the one-time code) or an Ubuntu computer or VPS (one
- * command). It appears here by itself. Employees add their own; admins (`admin`) first choose who will use it.
+ * command). It appears here by itself. Opens with ?add=1, or ?add=linux to start on Ubuntu. Employees add their own; admins (`admin`) first choose who will use it.
  */
 export function AddPcLauncher({ gatewayUrl, admin = false }: { gatewayUrl: string; admin?: boolean }) {
   const { t } = useT();
+  const sp = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const wanted = sp.get('add');
+  useEffect(() => {
+    if (wanted) setOpen(true);
+  }, [wanted]);
+  const close = () => {
+    setOpen(false);
+    if (wanted) router.replace(pathname, { scroll: false });
+  };
   return (
     <>
       <button type="button" className="btn btn-secondary" onClick={() => setOpen(true)}>
         <Icon name="plus" />
         {t('addpc.add')}
       </button>
-      {open ? <AddPcWizard gatewayUrl={gatewayUrl} admin={admin} onClose={() => setOpen(false)} /> : null}
+      {open ? (
+        <AddPcWizard
+          gatewayUrl={gatewayUrl}
+          admin={admin}
+          start={wanted === 'linux' ? 'linux' : 'windows'}
+          onClose={close}
+        />
+      ) : null}
     </>
   );
 }
 
-function AddPcWizard({ gatewayUrl, admin, onClose }: { gatewayUrl: string; admin: boolean; onClose: () => void }) {
+function AddPcWizard({
+  gatewayUrl,
+  admin,
+  start,
+  onClose,
+}: {
+  gatewayUrl: string;
+  admin: boolean;
+  start: System;
+  onClose: () => void;
+}) {
   const { t, fmt } = useT();
   const router = useRouter();
   const toast = useToast();
@@ -49,7 +77,7 @@ function AddPcWizard({ gatewayUrl, admin, onClose }: { gatewayUrl: string; admin
   const [step, setStep] = useState(first);
   const [who, setWho] = useState<For>('me');
   const [person, setPerson] = useState<Person[]>([]);
-  const [system, setSystem] = useState<System>('windows');
+  const [system, setSystem] = useState<System>(start);
   const [code, setCode] = useState<Code | null>(null);
   const [expired, setExpired] = useState(false);
   const [err, setErr] = useState<string | null>(null);

@@ -146,7 +146,7 @@ RP_ID=$DOMAIN
 DESKTOP_TOKEN_KEY=$(openssl rand -hex 32)
 DATA_ENC_KEY=$(openssl rand -hex 32)
 SMTP_URL=$SMTP_URL
-MAIL_FROM=Private Compute <${MAIL_FROM:-no-reply@$DOMAIN}>
+MAIL_FROM=compute.kong.ltd <${MAIL_FROM:-no-reply@$DOMAIN}>
 SIGNUP_ALLOWED=$SIGNUP_ALLOWED
 ADMIN_EMAIL=$ADMIN_EMAIL
 BACKUP_AGE_RECIPIENT=$(age-keygen -y "$RECOVERY")
@@ -337,7 +337,7 @@ if [ -n "$NODE_ADDRESS" ]; then
   echo "This server is ready. The load balancer can send https://$DOMAIN to it: http://$NODE_ADDRESS:80, health check /api/v1/health"
   exit 0
 fi
-echo "Private Compute is running: https://$DOMAIN"
+echo "compute.kong.ltd is running: https://$DOMAIN"
 curl -fsS -o /dev/null --max-time 20 "https://$DOMAIN/api/v1/health" 2>/dev/null ||
   echo "It does not answer at that address yet: check that the domain points to this server and ports 80 and 443 are open."
 if [ -f "$RECOVERY" ]; then

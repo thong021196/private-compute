@@ -1,4 +1,4 @@
-import { machines } from '@pc/core';
+import { machines, sizeSchema } from '@pc/core';
 import { z } from 'zod';
 import { handler, reply } from '@/lib/api';
 
@@ -14,7 +14,7 @@ export const POST = handler(
     body: z.object({
       target,
       templateId: z.string().max(64),
-      size: z.enum(['small', 'medium', 'large']),
+      size: sizeSchema,
       hostId: z.string().max(64),
     }),
   },

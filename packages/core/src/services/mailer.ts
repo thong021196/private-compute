@@ -14,7 +14,7 @@ import { rows } from '../lib/sql';
  * one statement, so concurrent workers never send the same row twice at the same time. A crash between SMTP
  * acceptance and `sent_at` re-sends after the lease (at-least-once); the stable `Message-ID` lets receivers dedupe.
  * Transient failures retry with exponential backoff + jitter; 5xx SMTP replies or too many attempts dead-letter
- * the row (`failed_at`). Bodies of sensitive kinds (login codes, invite links) are redacted once delivered.
+ * the row (`failed_at`). Bodies of sensitive kinds (login codes, invite links) are redacted once delivered, and so is the code in the subject.
  * Nothing secret is logged: only outbox ids, attempt counts and SMTP status codes.
  */
 export interface OutgoingMail {
@@ -123,7 +123,7 @@ export async function deliverOutbox(
         : renderHtml(lang, {
             title: row.subject,
             lines: row.body.split('\n').filter(Boolean),
-            footer: 'Private Compute',
+            footer: 'compute.kong.ltd',
           });
       try {
         await transport.sendMail({
@@ -138,6 +138,7 @@ export async function deliverOutbox(
         const redact = SENSITIVE_MAIL_KINDS.has(kind);
         await db.execute(
           sql`update outbox set sent_at = now(), last_error = null,
+                subject = case when ${redact} then regexp_replace(subject, '[0-9]{6}', '••••••') else subject end,
                 body = case when ${redact} then ${REDACTED} else body end,
                 html = case when ${redact} then null else html end
               where id = ${row.id} and sent_at is null`,

@@ -11,7 +11,7 @@ Unicode true
 !include WinVer.nsh
 !include nsDialogs.nsh
 
-!define APP "Private Compute"
+!define APP "compute.kong.ltd"
 !define SVC "pc-host"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\PrivateCompute"
 !define STATE "Software\PrivateCompute"
@@ -56,7 +56,7 @@ Page custom ConnectPage ConnectLeave
   LangString ${name} ${LANG_VIETNAMESE} "${vi}"
 !macroend
 !insertmacro T WELCOME_T "Open this computer from anywhere" "Mở máy tính này từ bất cứ đâu"
-!insertmacro T WELCOME_D "This connects the computer to your company's Private Compute. You can then open it from any browser, after signing in.$\r$\n$\r$\nIt turns on Windows Remote Desktop for this computer only. No port is opened on your network, and nothing here is visible to others without your permission." "Phần mềm này kết nối máy với Private Compute của công ty. Sau đó bạn đăng nhập và mở máy từ mọi trình duyệt.$\r$\n$\r$\nPhần mềm bật Remote Desktop của Windows trên máy này. Không mở cổng nào ra mạng, và không ai xem được máy nếu bạn chưa đồng ý."
+!insertmacro T WELCOME_D "This connects the computer to your company on compute.kong.ltd. You can then open it from any browser, after signing in.$\r$\n$\r$\nIt turns on Windows Remote Desktop for this computer only. No port is opened on your network, and nothing here is visible to others without your permission." "Phần mềm này kết nối máy với công ty của bạn trên compute.kong.ltd. Sau đó bạn đăng nhập và mở máy từ mọi trình duyệt.$\r$\n$\r$\nPhần mềm bật Remote Desktop của Windows trên máy này. Không mở cổng nào ra mạng, và không ai xem được máy nếu bạn chưa đồng ý."
 !insertmacro T CONNECT_T "Connect this computer" "Kết nối máy này"
 !insertmacro T CONNECT_D "Usually already filled in. If not, copy both from the Add an office PC page." "Thường đã điền sẵn. Nếu chưa, chép từ trang Thêm máy tính công ty."
 !insertmacro T L_SERVER "Company address" "Địa chỉ của công ty"
@@ -69,7 +69,7 @@ Page custom ConnectPage ConnectLeave
 !insertmacro T E_REG "This computer could not be connected.$\r$\n$\r$\n" "Chưa kết nối được máy này.$\r$\n$\r$\n"
 !insertmacro T E_SVC "The background service could not be installed." "Không cài được dịch vụ chạy ngầm."
 !insertmacro T FINISH_T "This computer is connected" "Máy đã kết nối"
-!insertmacro T FINISH_D "Leave it switched on. Open it from any browser at your company's Private Compute, and sign in with the Windows account of this computer (it must have a password)." "Cứ để máy bật. Mở máy từ mọi trình duyệt trong Private Compute của công ty, đăng nhập bằng tài khoản Windows của máy này (tài khoản phải có mật khẩu)."
+!insertmacro T FINISH_D "Leave it switched on. Open it from any browser at compute.kong.ltd, and sign in with the Windows account of this computer (it must have a password)." "Cứ để máy bật. Mở máy từ mọi trình duyệt tại compute.kong.ltd, đăng nhập bằng tài khoản Windows của máy này (tài khoản phải có mật khẩu)."
 
 Function .onInit
   SetRegView 64
@@ -235,7 +235,7 @@ Section "Install"
     ${EndIf}
   ${EndIf}
 
-  nsExec::ExecToStack 'sc.exe create ${SVC} binPath= "\"$INSTDIR\pc-host-service.exe\"" start= auto DisplayName= "Private Compute"'
+  nsExec::ExecToStack 'sc.exe create ${SVC} binPath= "\"$INSTDIR\pc-host-service.exe\"" start= auto DisplayName= "compute.kong.ltd"'
   Pop $0
   Pop $1
   ${If} $0 != 0
@@ -244,7 +244,7 @@ Section "Install"
     SetErrorLevel 14
     Abort
   ${EndIf}
-  nsExec::ExecToLog 'sc.exe description ${SVC} "Lets the user of this computer open it through Private Compute."'
+  nsExec::ExecToLog 'sc.exe description ${SVC} "Lets the user of this computer open it through compute.kong.ltd."'
   Pop $0
   nsExec::ExecToLog 'sc.exe failure ${SVC} reset= 86400 actions= restart/5000/restart/10000/restart/30000'
   Pop $0

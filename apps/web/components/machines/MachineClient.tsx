@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import Link from '@/components/ui/Link';
 import { del, get, patch, post, put } from '@/lib/client-api';
-import { SIZES, type SizeKey } from '@/lib/machine-ui';
+import { SIZES, type SizeKey, sizesFor } from '@/lib/machine-ui';
 import { Icon } from '../Icon';
 import { useT } from '../i18n/I18nProvider';
 import { Modal } from '../ui/Modal';
@@ -369,12 +369,14 @@ export function RenameMachine({ machineId, name }: { machineId: string; name: st
 export function ResizeMachine({
   machineId,
   current,
+  aiCapable,
   freeRamGb,
   disabled,
   note,
 }: {
   machineId: string;
   current: SizeKey;
+  aiCapable: boolean;
   freeRamGb: number | null;
   disabled?: boolean;
   note: string;
@@ -386,6 +388,7 @@ export function ResizeMachine({
   const [value, setValue] = useState<SizeKey>(current);
   const [busy, setBusy] = useState(false);
   const fits = (k: SizeKey) => freeRamGb === null || SIZES[k].ramGb - SIZES[current].ramGb <= freeRamGb;
+  const sizes = sizesFor({ aiCapable }).filter((k) => k !== 'light' || current === 'light');
   return (
     <section className="card" aria-labelledby="resize-h">
       <div className="card-b">
@@ -403,7 +406,7 @@ export function ResizeMachine({
             onChange={(e) => setValue(e.target.value as SizeKey)}
             style={{ maxWidth: 360 }}
           >
-            {(Object.keys(SIZES) as SizeKey[]).map((k) => (
+            {sizes.map((k) => (
               <option key={k} value={k} disabled={!fits(k)}>
                 {t('machines.settings.sizeOpt', {
                   size: t(`common.size.${k}`),

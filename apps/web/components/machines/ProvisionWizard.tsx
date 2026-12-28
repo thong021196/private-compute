@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { get, post, qs } from '@/lib/client-api';
 import { jobErrorMessage } from '@/lib/job-errors';
-import { SIZES } from '@/lib/machine-ui';
+import { SIZES, type SizeKey, sizesFor } from '@/lib/machine-ui';
 import { Icon } from '../Icon';
 import { useT } from '../i18n/I18nProvider';
 import { Modal, Option, OptionGroup } from '../ui/Modal';
@@ -15,9 +15,7 @@ import { useApiError } from '../ui/useApiError';
 import { useLatest } from '../ui/useLatest';
 
 type Who = 'user' | 'group' | 'shared' | 'agent';
-type Size = 'small' | 'medium' | 'large';
 const WHO: Who[] = ['user', 'group', 'shared', 'agent'];
-const SIZE_KEYS: Size[] = ['small', 'medium', 'large'];
 
 interface Data {
   templates: TemplateDto[];
@@ -83,7 +81,7 @@ export function ProvisionWizard({
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [who, setWho] = useState<Who>('user');
   const [tplId, setTplId] = useState<string | null>(initialTemplate ?? null);
-  const [size, setSize] = useState<Size>('medium');
+  const [size, setSize] = useState<SizeKey>('medium');
   const [hostId, setHostId] = useState<string | null>(initialHost ?? null);
   const [person, setPerson] = useState<Person[]>([]);
   const [groupId, setGroupId] = useState<string | null>(null);
@@ -144,14 +142,18 @@ export function ProvisionWizard({
   const hostFit = useCallback(
     (h: HostDto) => {
       const freeRamGb = (h.ramMb - h.ramAllocatedMb) / 1024;
-      const freeDiskGb = h.diskGb - h.diskUsedGb;
+      const freeDiskGb = h.diskFreeGb;
       return {
         freeRamGb,
         freeDiskGb,
-        fits: h.status === 'online' && freeRamGb >= needRamGb && freeDiskGb >= needDiskGb,
+        fits:
+          h.status === 'online' &&
+          (size !== 'light' || h.platform === 'incus') &&
+          freeRamGb >= needRamGb &&
+          freeDiskGb >= needDiskGb,
       };
     },
-    [needRamGb, needDiskGb],
+    [needRamGb, needDiskGb, size],
   );
   const tpl = templates.find((x) => x.id === tplId) ?? null;
   const hostsSorted = useMemo(
@@ -171,6 +173,19 @@ export function ProvisionWizard({
       if (best) setHostId(best.id);
     }
   }, [step, data, hostId, hostFit, hostsSorted]);
+
+  // Before the sizes are shown: the usual one, or the largest that fits somewhere.
+  const suggestSize = () => {
+    const roomFor = (k: SizeKey) =>
+      hostsSorted.some(
+        (h) =>
+          h.status === 'online' &&
+          (k !== 'light' || h.platform === 'incus') &&
+          h.ramMb - h.ramAllocatedMb >= SIZES[k].ramGb * 1024 * count &&
+          h.diskFreeGb >= SIZES[k].diskGb * count,
+      );
+    if (tpl) setSize(sizesFor(tpl).findLast((k) => SIZES[k].ramGb <= SIZES[size].ramGb && roomFor(k)) ?? size);
+  };
 
   const host = data?.hosts.find((h) => h.id === hostId) ?? null;
   const hostOk = host ? hostFit(host).fits : false;
@@ -308,6 +323,11 @@ export function ProvisionWizard({
     (step === 4 && !step4Ok) ||
     (step === 5 && submitting);
 
+  const next = () => {
+    if (step === 2) suggestSize();
+    setStep(step + 1);
+  };
+
   const footer = (
     <>
       <button
@@ -319,7 +339,7 @@ export function ProvisionWizard({
         {t('common.back')}
       </button>
       {step < 5 ? (
-        <button type="button" className="btn btn-primary" onClick={() => setStep((s) => s + 1)} disabled={nextDisabled}>
+        <button type="button" className="btn btn-primary" onClick={next} disabled={nextDisabled}>
           {t('common.continue')}
         </button>
       ) : step === 5 ? (
@@ -438,19 +458,23 @@ export function ProvisionWizard({
               {t('provision.sizeEach')}
             </span>
             <div className="chips" role="radiogroup" aria-labelledby="size-lbl">
-              {SIZE_KEYS.map((k) => (
-                // biome-ignore lint/a11y/useSemanticElements: chip styled radio
-                <button
-                  key={k}
-                  type="button"
-                  role="radio"
-                  aria-checked={size === k}
-                  className={`chip${size === k ? ' on' : ''}`}
-                  onClick={() => setSize(k)}
-                >
-                  {t(`common.size.${k}`)} · {t('common.spec', { vcpu: SIZES[k].vcpu, ram: `${SIZES[k].ramGb} GB` })}
-                </button>
-              ))}
+              {(tpl ? sizesFor(tpl) : [])
+                .filter(
+                  (k) => k !== 'medium_plus' && (k !== 'light' || hostsSorted.some((h) => h.platform === 'incus')),
+                )
+                .map((k) => (
+                  // biome-ignore lint/a11y/useSemanticElements: chip styled radio
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={size === k}
+                    className={`chip${size === k ? ' on' : ''}`}
+                    onClick={() => setSize(k)}
+                  >
+                    {t(`common.size.${k}`)} · {t('common.spec', { vcpu: SIZES[k].vcpu, ram: `${SIZES[k].ramGb} GB` })}
+                  </button>
+                ))}
             </div>
             <span className="help">{t('provision.need', { ram: needRamGb, disk: needDiskGb, count })}</span>
           </div>

@@ -100,6 +100,7 @@ export default async function MachinesPage({
             <MachineTable
               rows={page.items}
               canPower
+              filtered={!!(q || kind)}
               emptyAction={
                 q || kind ? (
                   <Link href={`${base}/machines`} className="btn btn-secondary btn-sm">
