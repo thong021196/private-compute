@@ -1085,7 +1085,9 @@
       "template": "Template",
       "host": "Server",
       "backup": "Backup",
-      "backupV": "Every night on this server"
+      "backupV": "Every night on this server",
+      "backupFiles": "Files, once a day while the computer is on",
+      "backupOff": "Not turned on"
     },
     "eta": "It takes a few minutes, depending on the server’s disk. You can close this window; the work keeps running and the people get an email when their computer is ready.",
     "createOne": "Create computer",

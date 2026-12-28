@@ -28,9 +28,12 @@ interface Data {
 export function ProvisionLauncher({
   label,
   variant = 'primary',
+  fileBackups,
 }: {
   label?: string;
   variant?: 'primary' | 'secondary';
+  /** Whether files on Ubuntu servers' computers are backed up here (PC_BACKUP_REMOTE). */
+  fileBackups: boolean;
 }) {
   const { t } = useT();
   const sp = useSearchParams();
@@ -57,7 +60,14 @@ export function ProvisionLauncher({
         <Icon name="plus" />
         {label ?? t('machines.provision')}
       </button>
-      {open ? <ProvisionWizard onClose={close} initialTemplate={sp.get('tpl')} initialHost={sp.get('host')} /> : null}
+      {open ? (
+        <ProvisionWizard
+          onClose={close}
+          initialTemplate={sp.get('tpl')}
+          initialHost={sp.get('host')}
+          fileBackups={fileBackups}
+        />
+      ) : null}
     </>
   );
 }
@@ -66,10 +76,12 @@ export function ProvisionWizard({
   onClose,
   initialTemplate,
   initialHost,
+  fileBackups,
 }: {
   onClose: () => void;
   initialTemplate?: string | null;
   initialHost?: string | null;
+  fileBackups: boolean;
 }) {
   const { t, td, fmt } = useT();
   const router = useRouter();
@@ -584,7 +596,15 @@ export function ProvisionWizard({
             <dt>{t('provision.r.host')}</dt>
             <dd>{host?.name}</dd>
             <dt>{t('provision.r.backup')}</dt>
-            <dd>{t('provision.r.backupV')}</dd>
+            <dd>
+              {t(
+                host?.platform !== 'incus'
+                  ? 'provision.r.backupV'
+                  : fileBackups
+                    ? 'provision.r.backupFiles'
+                    : 'provision.r.backupOff',
+              )}
+            </dd>
           </dl>
           <div className="note" style={{ marginTop: 16 }}>
             <Icon name="clock" />

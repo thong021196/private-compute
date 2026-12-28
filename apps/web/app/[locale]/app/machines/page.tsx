@@ -1,4 +1,4 @@
-import { type MachineKind, machines } from '@pc/core';
+import { env, type MachineKind, machines } from '@pc/core';
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { Icon } from '@/components/Icon';
@@ -68,7 +68,7 @@ export default async function MachinesPage({
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {view === 'all' ? <AddPcLauncher gatewayUrl={publicUrls().gatewayUrl} admin /> : null}
               <Suspense fallback={null}>
-                <ProvisionLauncher />
+                <ProvisionLauncher fileBackups={env.computerBackups} />
               </Suspense>
             </div>
           ) : null}
